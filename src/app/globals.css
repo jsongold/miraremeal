@@ -67,6 +67,7 @@ button:disabled { cursor: default; }
 
 /* 押して選ぶボタン。選択中は aria-pressed="true" か、中の input が checked */
 .chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;

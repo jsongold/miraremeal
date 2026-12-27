@@ -27,7 +27,7 @@ select id, 'order_cutoff', 3, '18:00', '2026-01-01T00:00:00Z' from providers;
 
 -- 今日から5週間、昼（11:00）と夜（17:00）に全商品を出す
 insert into offers (menu_id, pickup_start, capacity)
-select m.id, (d.day + t.at) at time zone 'Asia/Tokyo', 20
+select m.id, (d.day::date + t.at) at time zone 'Asia/Tokyo', 20
 from menus m,
   generate_series((now() at time zone 'Asia/Tokyo')::date,
     (now() at time zone 'Asia/Tokyo')::date + 34, interval '1 day') as d (day),
