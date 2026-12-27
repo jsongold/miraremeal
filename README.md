@@ -1,1 +1,36 @@
-# miraremeal
+# MiraReMeal
+
+近くのお店の食事を、1週間分まとめて予約できるサービスです。今あるのは、会員登録、好みの登録、チャット（おすすめと検索）です。
+
+## 動かす
+
+Node.js 22以上、pnpm、PostgreSQL 16以上を使います。
+
+```sh
+createdb miraremeal
+createdb miraremeal_test
+cp .env.example .env.local   # 接続先と AUTH_SECRET を書き換える
+pnpm install
+pnpm db:reset                # 表を作り、見本のデータを入れる（中身は消える）
+pnpm dev                     # http://localhost:3000
+```
+
+ログインは仮のもので、メールアドレスを入れるだけで入れます。見本の食事は今日から5週間分なので、日がたったら `pnpm db:reset` をやり直してください。
+
+## 確認する
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test                    # TEST_DATABASE_URL のデータベースを初期化して使う
+```
+
+## 中身
+
+- `supabase/migrations/` 表の定義。標準の PostgreSQL の機能だけを使う
+- `src/lib/planner.ts` 献立を組むルール。データベースにも画面にも依存しない
+- `src/lib/chat.ts` チャットの読み書きと、おすすめ、検索
+- `src/lib/auth.ts` 仮のログイン。Supabase のログインに替えるときは、ここだけを差し替える
+- `src/app/` 画面
+
+お店、料理、価格、栄養値、料理の絵はすべて見本です。
