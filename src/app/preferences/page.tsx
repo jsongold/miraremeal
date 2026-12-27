@@ -1,26 +1,33 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import { getUser } from "@/lib/auth";
+import { getLocale, getMessages } from "@/lib/i18n/server";
 import { getPreferences, listAllergens, listAreas } from "@/lib/preferences";
 import { PreferencesForm } from "./preferences-form";
 import styles from "./preferences.module.css";
 
-export const metadata: Metadata = { title: "好み" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getMessages()).preferences.pageTitle };
+}
 
 export default async function PreferencesPage() {
   const user = await getUser();
   if (!user) redirect("/login");
+  const locale = await getLocale();
+  const m = (await getMessages()).preferences;
   const [saved, areas, allergens] = await Promise.all([
     getPreferences(user.id),
-    listAreas(),
-    listAllergens(),
+    listAreas(locale),
+    listAllergens(locale),
   ]);
 
   return (
     <main className={styles.page}>
+      <LanguageSwitcher />
       <div>
-        <h1>好みを教えてください</h1>
-        <p className={styles.lead}>あとからいつでも変えられます。</p>
+        <h1>{m.title}</h1>
+        <p className={styles.lead}>{m.lead}</p>
       </div>
       <PreferencesForm
         areas={areas}

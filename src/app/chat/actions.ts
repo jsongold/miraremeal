@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { dismissProposal, searchByPanel, sendText } from "@/lib/chat";
+import { getMessages } from "@/lib/i18n/server";
 import { getPreferences } from "@/lib/preferences";
 import type { SearchConditions } from "@/lib/types";
 import { parseConditions, TEXT_MAX } from "./conditions";
@@ -33,20 +34,23 @@ async function run(work: Promise<void>, message: string): Promise<string | null>
 
 export async function search(input: SearchConditions): Promise<string | null> {
   const { userId, prefs } = await requireMember();
+  const m = (await getMessages()).chat;
   const conditions = parseConditions(input);
-  if (!conditions) return "この条件ではさがせません。操作パネルで選び直してください。";
-  return run(searchByPanel(userId, prefs, conditions), "さがせませんでした。もう一度試してください。");
+  if (!conditions) return m.invalidConditions;
+  return run(searchByPanel(userId, prefs, conditions), m.searchFailed);
 }
 
 export async function send(input: string): Promise<string | null> {
   const { userId } = await requireMember();
+  const m = (await getMessages()).chat;
   const text = typeof input === "string" ? input.trim() : "";
-  if (text.length < 1 || text.length > TEXT_MAX) return `1〜${TEXT_MAX}文字で書いてください。`;
-  return run(sendText(userId, text), "送れませんでした。もう一度試してください。");
+  if (text.length < 1 || text.length > TEXT_MAX) return m.textLength(TEXT_MAX);
+  return run(sendText(userId, text), m.sendFailed);
 }
 
 export async function dismiss(proposalId: string): Promise<string | null> {
   const { userId } = await requireMember();
-  if (typeof proposalId !== "string" || !UUID.test(proposalId)) return "この提案は見送れません。";
-  return run(dismissProposal(userId, proposalId), "見送れませんでした。もう一度試してください。");
+  const m = (await getMessages()).chat;
+  if (typeof proposalId !== "string" || !UUID.test(proposalId)) return m.cannotDismiss;
+  return run(dismissProposal(userId, proposalId), m.dismissFailed);
 }

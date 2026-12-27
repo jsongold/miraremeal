@@ -2,13 +2,16 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { ensureWeeklySuggestion, getChat } from "@/lib/chat";
+import { getLocale, getMessages } from "@/lib/i18n/server";
 import { getPreferences, listAllergens } from "@/lib/preferences";
 import styles from "./chat.module.css";
 import { ChatScreen, OpenPanelButton } from "./chat-screen";
 import { lastSearchedDraft, registeredDraft } from "./conditions";
 import { Entry } from "./entry";
 
-export const metadata: Metadata = { title: "チャット" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getMessages()).chat.title };
+}
 
 export default async function ChatPage() {
   const user = await getUser();
@@ -16,9 +19,11 @@ export default async function ChatPage() {
   const prefs = await getPreferences(user.id);
   if (!prefs) redirect("/preferences");
 
+  const locale = await getLocale();
+  const m = (await getMessages()).chat;
   const now = new Date();
   await ensureWeeklySuggestion(user.id, prefs, now);
-  const [entries, allergens] = await Promise.all([getChat(user.id, now), listAllergens()]);
+  const [entries, allergens] = await Promise.all([getChat(user.id, locale), listAllergens(locale)]);
   const registered = registeredDraft(prefs);
 
   return (
@@ -31,7 +36,7 @@ export default async function ChatPage() {
       {entries.map((entry) => <Entry key={entry.id} entry={entry} now={now} />)}
       {entries.length === 0 && (
         <div className={styles.entry}>
-          <p>操作パネルで食べる日や予算を選ぶと、食事をさがせます。</p>
+          <p>{m.empty}</p>
           <OpenPanelButton />
         </div>
       )}

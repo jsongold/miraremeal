@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import type { Locale } from "./i18n/locales";
 import type { Allergen, Area, Preferences } from "./types";
 
 export async function getPreferences(userId: string): Promise<Preferences | null> {
@@ -24,10 +25,14 @@ export async function savePreferences(userId: string, p: Preferences): Promise<v
       suggestions_enabled = excluded.suggestions_enabled, updated_at = now()`;
 }
 
-export async function listAreas(): Promise<Area[]> {
-  return db()<Area[]>`select id, name from areas order by name`;
+export async function listAreas(locale: Locale): Promise<Area[]> {
+  return db()<Area[]>`
+    select id, coalesce(name_translations ->> ${locale}::text, name) as name
+    from areas order by areas.name`;
 }
 
-export async function listAllergens(): Promise<Allergen[]> {
-  return db()<Allergen[]>`select id, name, required from allergens order by sort`;
+export async function listAllergens(locale: Locale): Promise<Allergen[]> {
+  return db()<Allergen[]>`
+    select id, coalesce(name_translations ->> ${locale}::text, name) as name, required
+    from allergens order by sort`;
 }

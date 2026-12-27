@@ -32,7 +32,7 @@
 .planRow { grid-template-columns: 44px 72px minmax(0, 1fr) auto; column-gap: 8px; }
 .itemRow { grid-template-columns: 72px minmax(0, 1fr) auto; padding-block: 8px; }
 
-.day { line-height: 20px; white-space: nowrap; }
+.day { line-height: 20px; white-space: pre; }
 .day b { display: block; font-size: 16px; }
 .day span { color: var(--muted); font-size: 12px; }
 

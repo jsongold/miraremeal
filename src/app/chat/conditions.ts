@@ -1,12 +1,12 @@
-import { GOAL_NAMES, KIND_NAMES } from "@/lib/labels";
+import { GOALS, KINDS } from "@/lib/options";
 import type { ChatEntry, Preferences, SearchConditions, Weekday } from "@/lib/types";
 
 type Mode = SearchConditions["mode"];
 
 /** 予算のスライダーの範囲（円）。献立は1週間、商品は1食 */
 export const BUDGET_RANGES = {
-  plan: { label: "週の予算", min: 2000, max: 10000, step: 500 },
-  items: { label: "1食の予算", min: 700, max: 1000, step: 50 },
+  plan: { min: 2000, max: 10000, step: 500 },
+  items: { min: 700, max: 1000, step: 50 },
 } as const;
 
 export const TEXT_MAX = 500;
@@ -39,7 +39,8 @@ export function registeredDraft(prefs: Preferences): Draft {
 export function lastSearchedDraft(entries: ChatEntry[], registered: Draft): Draft {
   return entries.reduce((draft, entry) => {
     const conditions =
-      entry.kind === "items" ? entry.results.conditions
+      entry.kind === "request" ? entry.conditions
+      : entry.kind === "items" ? entry.results.conditions
       : entry.kind === "proposal" && entry.plan.source === "panel" ? entry.plan.conditions
       : null;
     if (!conditions) return draft;
@@ -64,10 +65,8 @@ export function parseConditions(input: unknown): SearchConditions | null {
   if (!lunch || !dinner || lunch.length + dinner.length === 0) return null;
   const { min, max, step } = BUDGET_RANGES[mode];
   if (typeof budget !== "number" || !(budget >= min && budget <= max) || budget % step !== 0) return null;
-  if (typeof kind !== "string" || !Object.hasOwn(KIND_NAMES, kind)) return null;
-  if (typeof goal !== "string" || !Object.hasOwn(GOAL_NAMES, goal)) return null;
-  return {
-    mode, lunchDays: lunch, dinnerDays: dinner, budget,
-    kind: kind as SearchConditions["kind"], goal: goal as SearchConditions["goal"],
-  };
+  const knownKind = KINDS.find((k) => k === kind);
+  const knownGoal = GOALS.find((g) => g === goal);
+  if (!knownKind || !knownGoal) return null;
+  return { mode, lunchDays: lunch, dinnerDays: dinner, budget, kind: knownKind, goal: knownGoal };
 }

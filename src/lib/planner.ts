@@ -1,5 +1,5 @@
 import { weekdayOf } from "./dates";
-import type { MealTime, NutritionGoal, Offer, PlanLine, SearchConditions, Weekday } from "./types";
+import type { MealTime, NutritionGoal, Offer, PlanLine, ReasonCode, SearchConditions, Weekday } from "./types";
 
 // 献立を組むルール。同じ入力なら、必ず同じ結果になる。
 
@@ -12,18 +12,6 @@ const MAX_PER_PROVIDER = 2;
 const MAX_PRICE_RATIO = 1.5;
 /** 候補の平均をこの点数以上うわまわる項目だけを、選んだ理由として見せる */
 const MIN_REASON_POINTS = 3;
-
-const KIND_REASONS = {
-  meat: "肉の希望に合う",
-  fish: "魚の希望に合う",
-  vegetable: "野菜の希望に合う",
-} as const;
-const GOAL_REASONS: Record<NutritionGoal, string> = {
-  balance: "栄養が目安に近い",
-  protein: "たんぱく質が多め",
-  salt: "塩分が少なめ",
-  kcal: "カロリーが控えめ",
-};
 
 export type Slot = { day: Weekday; mealTime: MealTime };
 type Days = Pick<SearchConditions, "lunchDays" | "dinnerDays">;
@@ -59,7 +47,7 @@ function distanceFromGoal(offer: Offer, goal: NutritionGoal): number {
   return outside(energy[0], 13, 20) + outside(energy[1], 20, 30) + outside(energy[2], 50, 65);
 }
 
-type Scored = { offer: Offer; score: number; reason: string | null };
+type Scored = { offer: Offer; score: number; reason: ReasonCode | null };
 
 function scoreAll(offers: Offer[], { kind, goal }: SearchConditions): Scored[] {
   const distances = offers.map((offer) => distanceFromGoal(offer, goal));
@@ -80,13 +68,13 @@ function scoreAll(offers: Offer[], { kind, goal }: SearchConditions): Scored[] {
   return offers.map((offer, i) => {
     const part = parts[i]!;
     const reasons = [
-      { points: part.nutrition - nutritionAverage, text: GOAL_REASONS[goal] },
-      ...(kind === "any" ? [] : [{ points: part.kind - kindAverage, text: KIND_REASONS[kind] }]),
+      { points: part.nutrition - nutritionAverage, reason: "nutrition" as const },
+      ...(kind === "any" ? [] : [{ points: part.kind - kindAverage, reason: "kind" as const }]),
     ]
       .filter((r) => r.points >= MIN_REASON_POINTS)
       .sort((a, b) => b.points - a.points);
     const score = part.kind + part.nutrition + HISTORY_AND_NOVELTY_SCORE;
-    return { offer, score: Math.round(score * 10) / 10, reason: reasons[0]?.text ?? null };
+    return { offer, score: Math.round(score * 10) / 10, reason: reasons[0]?.reason ?? null };
   });
 }
 

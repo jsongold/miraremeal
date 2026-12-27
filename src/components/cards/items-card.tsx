@@ -1,34 +1,34 @@
-import { dateWithDay, MEAL_TIME_NAMES } from "@/lib/dates";
-import { yen } from "@/lib/labels";
+import { getMessages } from "@/lib/i18n/server";
 import type { ItemResults } from "@/lib/types";
 import styles from "./cards.module.css";
-import { conditionsText } from "./format";
 import { MealImage, MealName } from "./meal-row";
 
 /** 1食ずつの検索結果 */
-export function ItemsCard({ results }: { results: ItemResults }) {
+export async function ItemsCard({ results }: { results: ItemResults }) {
+  const m = await getMessages();
   return (
-    <section className="card" aria-label="見つかった商品">
+    <section className="card" aria-label={m.cards.items}>
       <div className={styles.title}>
-        <h2>見つかった商品</h2>
-        <span className="muted">{results.offers.length}件</span>
+        <h2>{m.cards.items}</h2>
+        <span className="muted">{m.cards.itemCount(results.offers.length)}</span>
       </div>
-      <p className={`muted ${styles.conditions}`}>{conditionsText(results.conditions)}</p>
+      <p className={`muted ${styles.conditions}`}>{m.cards.conditions(results.conditions)}</p>
       <ul className={styles.rows}>
         {results.offers.map((offer) => (
           <li key={offer.id} className={styles.itemRow}>
             <MealImage src={offer.image} width={72} />
             <MealName offer={offer}>
-              <div>{dateWithDay(offer.pickupDate)} {MEAL_TIME_NAMES[offer.mealTime]}</div>
+              <div>{m.date(offer.pickupDate)} {m.mealTimes[offer.mealTime]}</div>
             </MealName>
-            <button type="button" className={styles.price} disabled aria-label={`${offer.name}を${yen(offer.price)}で予約`}>
-              {yen(offer.price)}
+            <button type="button" className={styles.price} disabled
+              aria-label={m.cards.reserve(offer.name, m.yen(offer.price))}>
+              {m.yen(offer.price)}
             </button>
           </li>
         ))}
       </ul>
       {results.offers.length > 0 && (
-        <div className={styles.footer}><p className="muted">購入の確認は、次に作ります。</p></div>
+        <div className={styles.footer}><p className="muted">{m.cards.confirmLater}</p></div>
       )}
     </section>
   );

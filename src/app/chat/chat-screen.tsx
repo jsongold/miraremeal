@@ -4,6 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { createContext, use, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/icon";
 import { TabBar } from "@/components/tab-bar";
+import { useMessages } from "@/lib/i18n/client";
 import { search, send } from "./actions";
 import styles from "./chat.module.css";
 import { type Draft, TEXT_MAX, toConditions } from "./conditions";
@@ -14,10 +15,11 @@ const OpenPanel = createContext<(opener: HTMLElement) => void>(() => {});
 /** チャットの中から操作パネルを開くボタン */
 export function OpenPanelButton() {
   const open = use(OpenPanel);
+  const m = useMessages().chat;
   return (
     <button type="button" className={`chip ${styles.openPanel}`} onClick={(e) => open(e.currentTarget)}>
       <Icon name="sliders" />
-      操作パネルを開く
+      {m.openPanel}
     </button>
   );
 }
@@ -32,6 +34,7 @@ type Props = {
 
 /** 会話の並びと、その下の入力欄、操作パネル */
 export function ChatScreen({ newestId, registered, searched, excluded, children }: Props) {
+  const m = useMessages().chat;
   const log = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement>(null);
   const shownId = useRef<string | null>(undefined);
@@ -75,7 +78,7 @@ export function ChatScreen({ newestId, registered, searched, excluded, children 
         message = await action();
       } catch (thrown) {
         unstable_rethrow(thrown);
-        message = "通信できませんでした。もう一度試してください。";
+        message = m.networkError;
       }
       startTransition(() => {
         setError(message);
@@ -87,20 +90,20 @@ export function ChatScreen({ newestId, registered, searched, excluded, children 
   function handleSearch(draft: Draft) {
     setRequested(draft);
     setPanelOpen(false);
-    request("さがしています…", () => search(toConditions(draft)));
+    request(m.searching, () => search(toConditions(draft)));
   }
 
   function handleSend(event: React.FormEvent) {
     event.preventDefault();
     if (pending || !text.trim()) return;
-    request("送っています…", () => send(text), () => setText(""));
+    request(m.sending, () => send(text), () => setText(""));
   }
 
   return (
     <OpenPanel value={openPanel}>
       <main className={styles.main}>
-        <header className={styles.header}><h1>チャット</h1></header>
-        <div ref={log} className={styles.log} role="log" aria-label="会話" aria-busy={pending} tabIndex={0}>
+        <header className={styles.header}><h1>{m.title}</h1></header>
+        <div ref={log} className={styles.log} role="log" aria-label={m.log} aria-busy={pending} tabIndex={0}>
           {children}
         </div>
       </main>
@@ -119,7 +122,7 @@ export function ChatScreen({ newestId, registered, searched, excluded, children 
       <div className={styles.dock} hidden={panelOpen}>
         {error && <p className="error" role="alert">{error}</p>}
         <form className={styles.composer} onSubmit={handleSend}>
-          <button type="button" className={styles.sliders} aria-label="操作パネルを開く" aria-expanded={panelOpen}
+          <button type="button" className={styles.sliders} aria-label={m.openPanel} aria-expanded={panelOpen}
             onClick={(e) => openPanel(e.currentTarget)}>
             <Icon name="sliders" size={22} />
           </button>
@@ -130,20 +133,20 @@ export function ChatScreen({ newestId, registered, searched, excluded, children 
             readOnly={pending}
             autoComplete="off"
             enterKeyHint="send"
-            aria-label="変えたいこと、食べたいもの"
+            aria-label={m.placeholder}
             aria-describedby="composer-note"
-            placeholder="変えたいこと、食べたいもの"
+            placeholder={m.placeholder}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               // Safari では、変換を決める Enter の isComposing が false になり、keyCode だけが 229 になる
               if (e.key === "Enter" && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault();
             }}
           />
-          <button type="submit" className={styles.send} aria-label="送る" aria-disabled={pending}>
+          <button type="submit" className={styles.send} aria-label={m.send} aria-disabled={pending}>
             <Icon name="send" />
           </button>
         </form>
-        <p id="composer-note" className={styles.note} hidden={pending}>氏名や住所は書かないでください。</p>
+        <p id="composer-note" className={styles.note} hidden={pending}>{m.privacy}</p>
         <p className={styles.note} role="status">{pending && status}</p>
       </div>
       <div hidden={panelOpen}><TabBar current="chat" /></div>

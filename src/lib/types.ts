@@ -60,7 +60,10 @@ export type SearchConditions = {
   goal: NutritionGoal;
 };
 
-export type PlanLine = { offer: Offer; price: number; score: number; reason: string | null };
+/** 選んだ理由。食べたいものに合うか、栄養の目標に近いか */
+export type ReasonCode = "kind" | "nutrition";
+
+export type PlanLine = { offer: Offer; price: number; score: number; reason: ReasonCode | null };
 
 export type PlanStatus = "proposed" | "superseded" | "dismissed";
 
@@ -83,9 +86,36 @@ export type ItemResults = {
   offers: Offer[];
 };
 
-/** チャットの1件。文章とカードを時系列に並べる */
-export type ChatEntry = { id: string; role: "user" | "system"; body: string; createdAt: Date } & (
-  | { kind: "text" | "guide" }
-  | { kind: "proposal"; plan: Plan }
-  | { kind: "items"; results: ItemResults }
+/** 献立の食数が足りない理由。overBudget、noOffer、noVariety の合計が missing になる */
+export type Shortage = {
+  missing: number;
+  budget: number;
+  overBudget: number;
+  /** この額だけ予算を増やすと overBudget の分が埋まる。おすすめでは増額をすすめないので null */
+  extraBudget: number | null;
+  noOffer: number;
+  noVariety: number;
+};
+
+/** 提案したときに選んだ食事。あとでお店が提供をやめても、文章は変えない */
+export type Picked = { count: number; meals: MealTime[] };
+
+/** 商品が見つからなかったとき、どうすれば見つかるか */
+export type ItemsHint =
+  | { type: "budget"; price: number }
+  | { type: "kind"; count: number }
+  | { type: "none" };
+
+/**
+ * チャットの1件。文章とカードを時系列に並べる。
+ * excluded は、選んだ言語でのアレルゲン名。
+ * システムの文章は保存せず、中身だけを持つ。文章は表示のときに、選んだ言語で作る（entryText）。
+ */
+export type ChatEntry = { id: string; createdAt: Date } & (
+  | { role: "user"; kind: "text"; body: string }
+  | { role: "user"; kind: "request"; conditions: SearchConditions }
+  | { role: "system"; kind: "guide" }
+  | { role: "system"; kind: "proposal"; plan: Plan; picked: Picked; excluded: string[]; shortage: Shortage | null }
+  | { role: "system"; kind: "items"; results: ItemResults; count: number; excluded: string[] }
+  | { role: "system"; kind: "no-result"; hint: Shortage | ItemsHint; excluded: string[] }
 );

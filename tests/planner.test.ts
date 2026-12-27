@@ -87,7 +87,7 @@ describe("buildPlan", () => {
     ];
     const plan = buildPlan(conditions({ lunchDays: [0, 1], kind: "fish", goal: "salt" }), offers);
     expect(plan.lines.map((l) => [l.offer.menuId, l.reason])).toEqual([
-      ["menu-2", "魚の希望に合う"], ["menu-1", "塩分が少なめ"],
+      ["menu-2", "kind"], ["menu-1", "nutrition"],
     ]);
     expect(buildPlan(conditions(), [offer(1, 1), offer(2, 2)]).lines[0]?.reason).toBeNull();
   });

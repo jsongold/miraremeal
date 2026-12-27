@@ -1,7 +1,4 @@
-import type { DateString, MealTime, Weekday } from "./types";
-
-export const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"] as const;
-export const MEAL_TIME_NAMES: Record<MealTime, string> = { lunch: "昼", dinner: "夜" };
+import type { DateString, Weekday } from "./types";
 
 const DAY = 24 * 60 * 60 * 1000;
 const JST_OFFSET = 9 * 60 * 60 * 1000;
@@ -29,29 +26,23 @@ export function mondayOf(date: DateString): DateString {
   return addDays(date, -weekdayOf(date));
 }
 
-/** 1/4 */
-export function shortDate(date: DateString): string {
-  return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+export function monthAndDay(date: DateString): [month: number, day: number] {
+  return [Number(date.slice(5, 7)), Number(date.slice(8, 10))];
 }
 
-/** 1/4(月) */
-export function dateWithDay(date: DateString): string {
-  return `${shortDate(date)}(${WEEKDAYS[weekdayOf(date)]})`;
-}
-
-/** 1/4(月) 18:00 */
-export function dateTime(at: Date): string {
-  return `${dateWithDay(jstDate(at))} ${jstTime(at)}`;
-}
-
-/** [0,1,2,3,4] を「月〜金」、[0,2] を「月・水」にする */
-export function weekdayRange(days: readonly Weekday[]): string {
+/** 3日以上続く曜日は「月〜金」、そうでなければ「月・水」のようにまとめる */
+export function summarizeDays(
+  days: readonly Weekday[],
+  names: readonly string[],
+  rangeMark: string,
+  separator: string,
+): string {
   const sorted = [...days].sort((a, b) => a - b);
   const first = sorted[0];
   const last = sorted.at(-1);
   if (first === undefined || last === undefined) return "";
   if (sorted.length > 2 && last - first === sorted.length - 1) {
-    return `${WEEKDAYS[first]}〜${WEEKDAYS[last]}`;
+    return `${names[first]}${rangeMark}${names[last]}`;
   }
-  return sorted.map((day) => WEEKDAYS[day]).join("・");
+  return sorted.map((day) => names[day]).join(separator);
 }

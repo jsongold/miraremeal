@@ -5,14 +5,17 @@
 
 -- 基本の一覧 --------------------------------------------------------------
 
+-- name は日本語。name_translations は {"en": "..."} の形で、ない言語では name を出す。
 create table areas (
   id text primary key,
-  name text not null
+  name text not null,
+  name_translations jsonb not null default '{}'
 );
 
 create table allergens (
   id text primary key,
   name text not null,
+  name_translations jsonb not null default '{}',
   required boolean not null,
   sort integer not null
 );
@@ -58,6 +61,7 @@ create table menus (
   id uuid primary key default gen_random_uuid(),
   provider_id uuid not null references providers (id),
   name text not null,
+  name_translations jsonb not null default '{}',
   kind text not null check (kind in ('meat', 'fish', 'vegetable')),
   price integer not null check (price > 0),
   image text,
@@ -138,16 +142,17 @@ create table proposal_lines (
   offer_id uuid not null references offers (id),
   price integer not null,
   score numeric(5, 1) not null,
-  reason text,
+  reason text check (reason in ('kind', 'nutrition')),
   primary key (proposal_id, offer_id)
 );
 
+-- 文章を保存するのは、利用者が書いたものだけ。システムの文章は、payload から、選んだ言語で作る。
 create table chat_messages (
   id bigint generated always as identity primary key,
   user_id uuid not null references profiles (id) on delete cascade,
-  role text not null check (role in ('user', 'system')),
-  kind text not null check (kind in ('text', 'guide', 'proposal', 'items')),
-  body text not null,
+  kind text not null
+    check (kind in ('text', 'request', 'guide', 'proposal', 'items', 'no-result')),
+  body text check ((kind = 'text') = (body is not null)),
   payload jsonb not null default '{}',
   created_at timestamptz not null default now()
 );
@@ -193,7 +198,7 @@ from (
     case when extract(hour from o.pickup_start at time zone 'Asia/Tokyo') < 15
       then 'lunch' else 'dinner' end as meal_time,
     o.capacity as remaining,
-    m.name, m.kind, m.price, m.image, m.kcal,
+    m.name, m.name_translations, m.kind, m.price, m.image, m.kcal,
     m.protein::float8 as protein, m.fat::float8 as fat,
     m.carbs::float8 as carbs, m.salt::float8 as salt,
     m.nutrition_basis, m.ingredients, m.allergens, m.storage,
@@ -222,33 +227,33 @@ end $$;
 -- 初期値 ------------------------------------------------------------------
 
 -- 2026年4月の改正後の一覧（表示義務9品目、推奨20品目）
-insert into allergens (id, name, required, sort) values
-  ('shrimp', 'えび', true, 1),
-  ('crab', 'かに', true, 2),
-  ('walnut', 'くるみ', true, 3),
-  ('wheat', '小麦', true, 4),
-  ('buckwheat', 'そば', true, 5),
-  ('egg', '卵', true, 6),
-  ('milk', '乳', true, 7),
-  ('peanut', '落花生', true, 8),
-  ('cashew', 'カシューナッツ', true, 9),
-  ('almond', 'アーモンド', false, 10),
-  ('abalone', 'あわび', false, 11),
-  ('squid', 'いか', false, 12),
-  ('salmon_roe', 'いくら', false, 13),
-  ('orange', 'オレンジ', false, 14),
-  ('kiwi', 'キウイフルーツ', false, 15),
-  ('beef', '牛肉', false, 16),
-  ('sesame', 'ごま', false, 17),
-  ('salmon', 'さけ', false, 18),
-  ('mackerel', 'さば', false, 19),
-  ('soy', '大豆', false, 20),
-  ('chicken', '鶏肉', false, 21),
-  ('banana', 'バナナ', false, 22),
-  ('pistachio', 'ピスタチオ', false, 23),
-  ('pork', '豚肉', false, 24),
-  ('macadamia', 'マカダミアナッツ', false, 25),
-  ('peach', 'もも', false, 26),
-  ('yam', 'やまいも', false, 27),
-  ('apple', 'りんご', false, 28),
-  ('gelatin', 'ゼラチン', false, 29);
+insert into allergens (id, name, name_translations, required, sort) values
+  ('shrimp', 'えび', '{"en": "Shrimp"}', true, 1),
+  ('crab', 'かに', '{"en": "Crab"}', true, 2),
+  ('walnut', 'くるみ', '{"en": "Walnut"}', true, 3),
+  ('wheat', '小麦', '{"en": "Wheat"}', true, 4),
+  ('buckwheat', 'そば', '{"en": "Buckwheat"}', true, 5),
+  ('egg', '卵', '{"en": "Egg"}', true, 6),
+  ('milk', '乳', '{"en": "Milk"}', true, 7),
+  ('peanut', '落花生', '{"en": "Peanut"}', true, 8),
+  ('cashew', 'カシューナッツ', '{"en": "Cashew"}', true, 9),
+  ('almond', 'アーモンド', '{"en": "Almond"}', false, 10),
+  ('abalone', 'あわび', '{"en": "Abalone"}', false, 11),
+  ('squid', 'いか', '{"en": "Squid"}', false, 12),
+  ('salmon_roe', 'いくら', '{"en": "Salmon roe"}', false, 13),
+  ('orange', 'オレンジ', '{"en": "Orange"}', false, 14),
+  ('kiwi', 'キウイフルーツ', '{"en": "Kiwi"}', false, 15),
+  ('beef', '牛肉', '{"en": "Beef"}', false, 16),
+  ('sesame', 'ごま', '{"en": "Sesame"}', false, 17),
+  ('salmon', 'さけ', '{"en": "Salmon"}', false, 18),
+  ('mackerel', 'さば', '{"en": "Mackerel"}', false, 19),
+  ('soy', '大豆', '{"en": "Soy"}', false, 20),
+  ('chicken', '鶏肉', '{"en": "Chicken"}', false, 21),
+  ('banana', 'バナナ', '{"en": "Banana"}', false, 22),
+  ('pistachio', 'ピスタチオ', '{"en": "Pistachio"}', false, 23),
+  ('pork', '豚肉', '{"en": "Pork"}', false, 24),
+  ('macadamia', 'マカダミアナッツ', '{"en": "Macadamia"}', false, 25),
+  ('peach', 'もも', '{"en": "Peach"}', false, 26),
+  ('yam', 'やまいも', '{"en": "Yam"}', false, 27),
+  ('apple', 'りんご', '{"en": "Apple"}', false, 28),
+  ('gelatin', 'ゼラチン', '{"en": "Gelatin"}', false, 29);

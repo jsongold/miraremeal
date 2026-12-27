@@ -3,13 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
-import { WEEKDAYS } from "@/lib/dates";
-import { GOAL_NAMES, KIND_NAMES, yen } from "@/lib/labels";
-import type { SearchConditions, Weekday } from "@/lib/types";
+import { useMessages } from "@/lib/i18n/client";
+import type { MealTime, Weekday } from "@/lib/types";
 import { BUDGET_RANGES, type Draft } from "./conditions";
 import styles from "./chat.module.css";
-
-const MODE_NAMES: Record<SearchConditions["mode"], string> = { plan: "献立", items: "商品" };
 
 function Choices<T extends string>({ label, names, value, onChange, children }: {
   label: string;
@@ -33,26 +30,27 @@ function Choices<T extends string>({ label, names, value, onChange, children }: 
   );
 }
 
-function Days({ label, days, locked, onChange }: {
-  label: string;
+function Days({ meal, days, locked, onChange }: {
+  meal: MealTime;
   days: Weekday[];
   /** 残りが1日だけのとき。その日は外せない */
   locked: boolean;
   onChange: (days: Weekday[]) => void;
 }) {
+  const m = useMessages();
   function toggle(day: Weekday) {
     if (!days.includes(day)) onChange([...days, day].sort((a, b) => a - b));
     else if (!locked) onChange(days.filter((d) => d !== day));
   }
   return (
-    <div className={styles.line} role="group" aria-label={`${label}に食べる日`}>
-      <span>{label}</span>
+    <div className={styles.line} role="group" aria-label={m.panel.daysFor(meal)}>
+      <span>{m.mealTimes[meal]}</span>
       <div className={styles.days}>
-        {WEEKDAYS.map((name, i) => {
+        {m.weekdayButtons.map((name, i) => {
           const day = i as Weekday;
           const pressed = days.includes(day);
           return (
-            <button key={day} type="button" className="chip" aria-label={`${name}曜`} aria-pressed={pressed}
+            <button key={day} type="button" className="chip" aria-label={m.weekdayNames[day]} aria-pressed={pressed}
               aria-disabled={pressed && locked} onClick={() => toggle(day)}>
               {name}
             </button>
@@ -74,10 +72,14 @@ type Props = {
 
 /** 文字を打たずに条件を作るパネル。「この条件でさがす」を押すまで、何も検索しない */
 export function Panel({ initial, registered, excluded, pending, onSearch, onClose }: Props) {
+  const messages = useMessages();
+  const m = messages.panel;
+  const { yen } = messages;
   const panel = useRef<HTMLElement>(null);
   const [draft, setDraft] = useState(initial);
   const change = (part: Partial<Draft>) => setDraft({ ...draft, ...part });
-  const { label, ...range } = BUDGET_RANGES[draft.mode];
+  const range = BUDGET_RANGES[draft.mode];
+  const label = m.budgets[draft.mode];
   const budget = draft.budgets[draft.mode];
   const locked = draft.lunchDays.length + draft.dinnerDays.length === 1;
 
@@ -92,14 +94,14 @@ export function Panel({ initial, registered, excluded, pending, onSearch, onClos
   }, []);
 
   return (
-    <section ref={panel} className={styles.panel} aria-label="操作パネル">
-      <Choices label="さがす" names={MODE_NAMES} value={draft.mode} onChange={(mode) => change({ mode })}>
-        <button type="button" className={styles.close} aria-label="操作パネルを閉じる" onClick={onClose}>
+    <section ref={panel} className={styles.panel} aria-label={m.title}>
+      <Choices label={m.mode} names={m.modes} value={draft.mode} onChange={(mode) => change({ mode })}>
+        <button type="button" className={styles.close} aria-label={m.close} onClick={onClose}>
           <Icon name="down" />
         </button>
       </Choices>
-      <Days label="昼" days={draft.lunchDays} locked={locked} onChange={(lunchDays) => change({ lunchDays })} />
-      <Days label="夜" days={draft.dinnerDays} locked={locked} onChange={(dinnerDays) => change({ dinnerDays })} />
+      <Days meal="lunch" days={draft.lunchDays} locked={locked} onChange={(lunchDays) => change({ lunchDays })} />
+      <Days meal="dinner" days={draft.dinnerDays} locked={locked} onChange={(dinnerDays) => change({ dinnerDays })} />
       <label className={styles.line}>
         <span>{label}</span>
         <span className={styles.budget}>
@@ -109,17 +111,17 @@ export function Panel({ initial, registered, excluded, pending, onSearch, onClos
           <b>{yen(budget)}</b>
         </span>
       </label>
-      <Choices label="料理" names={KIND_NAMES} value={draft.kind} onChange={(kind) => change({ kind })} />
-      <Choices label="栄養" names={GOAL_NAMES} value={draft.goal} onChange={(goal) => change({ goal })} />
+      <Choices label={m.kind} names={messages.kinds} value={draft.kind} onChange={(kind) => change({ kind })} />
+      <Choices label={m.goal} names={messages.goals} value={draft.goal} onChange={(goal) => change({ goal })} />
       <div className={styles.panelFooter}>
         <Link href="/preferences">
-          除くアレルゲン: {excluded.join("、") || "なし"}<u>（変更は好みの設定から）</u>
+          {m.excluded(excluded)}<u>{m.changeExcluded}</u>
         </Link>
-        <button type="button" onClick={() => setDraft(registered)}>条件を戻す</button>
+        <button type="button" onClick={() => setDraft(registered)}>{m.reset}</button>
       </div>
       <button type="button" className="button" disabled={pending} onClick={() => onSearch(draft)}>
         <Icon name="search" />
-        この条件でさがす
+        {m.submit}
       </button>
     </section>
   );

@@ -1,0 +1,178 @@
+import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
+import type { DateString, MealTime, SearchConditions, Weekday } from "../types";
+import type { Messages } from "./ja";
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+const kinds = { any: "Any", meat: "Meat", fish: "Fish", vegetable: "Veggie" };
+const goals = { balance: "Balanced", protein: "Protein", salt: "Low salt", kcal: "Low cal" };
+const goalPhrases = {
+  balance: "well balanced", protein: "high in protein", salt: "low in salt", kcal: "low in calories",
+};
+const nutritionReasons = {
+  balance: "Close to nutrition guide", protein: "Higher in protein", salt: "Lower in salt", kcal: "Lower in calories",
+};
+
+const yen = (amount: number) => `¥${amount.toLocaleString("en-US")}`;
+const monthDay = (day: DateString) => {
+  const [month, date] = monthAndDay(day);
+  return `${MONTHS[month - 1]} ${date}`;
+};
+/** Mon, Jan 4 */
+const date = (day: DateString) => `${WEEKDAYS[weekdayOf(day)]}, ${monthDay(day)}`;
+const days = (list: Weekday[]) =>
+  list.length === 7 ? "daily" : summarizeDays(list, WEEKDAYS, "–", ", ");
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
+const conditionDays = ({ lunchDays, dinnerDays }: SearchConditions) =>
+  [
+    ...(lunchDays.length ? [`${days(lunchDays)} lunch`] : []),
+    ...(dinnerDays.length ? [`${days(dinnerDays)} dinner`] : []),
+  ].join(" and ");
+
+export const en: Messages = {
+  sentenceGap: " ",
+  list: (items) => items.join(", "),
+  yen,
+  date,
+  dateTime: (at) => `${jstTime(at)} on ${date(jstDate(at))}`,
+  // 幅の狭い列に出すので、2行に分ける
+  dayAndMeal: (day, meal) => `${monthDay(day)}\n${meal}`,
+  weekdays: WEEKDAYS,
+  weekdayNames: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+  weekdayButtons: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+  mealTimes: { lunch: "Lunch", dinner: "Dinner" },
+  kinds,
+  goals,
+
+  app: { description: "Reserve a week of meals from shops near you.", language: "Language" },
+  nav: { label: "Main", chat: "Chat", search: "Search", plan: "My meals", me: "Account" },
+
+  login: {
+    pageTitle: "Get started",
+    tape: "Reserve a week at once",
+    lead: "Tell us what you like once, and we build a weekly meal plan from shops near you.",
+    email: "Email address",
+    submit: "Continue with email",
+    returning: "Already registered? Use the same button to log in.",
+    devNote: "This is a temporary login for development. No email is sent.",
+    emailMissing: "Enter your email address.",
+    emailInvalid: "Enter an email address like name@example.com.",
+  },
+
+  preferences: {
+    pageTitle: "Preferences",
+    title: "Tell us what you like",
+    lead: "You can change this at any time.",
+    lunchDays: "Lunch days",
+    dinnerDays: "Dinner days",
+    budget: "Weekly budget",
+    allergens: "Allergens to exclude",
+    moreAllergens: (n) => `${n} more allergens`,
+    goal: "Nutrition goal",
+    area: "Pickup area",
+    suggestions: "Show weekly suggestions in chat",
+    suggestionsNote:
+      "We suggest a week of meals that fit your preferences, and you can go on to buy them. You can turn this off at any time.",
+    submit: "Save and continue",
+    noDays: "Choose at least one lunch or dinner day.",
+    invalid: "Some choices could not be saved. Reload the page and choose again.",
+  },
+
+  chat: {
+    title: "Chat",
+    log: "Conversation",
+    you: "You",
+    empty: "Open the search panel and choose days and a budget to find meals.",
+    openPanel: "Open search panel",
+    placeholder: "What would you like?",
+    send: "Send",
+    privacy: "Please do not write your name or address.",
+    searching: "Searching…",
+    sending: "Sending…",
+    networkError: "Could not connect. Please try again.",
+    invalidConditions: "We cannot search with these conditions. Choose again in the search panel.",
+    searchFailed: "The search failed. Please try again.",
+    textLength: (max) => `Write between 1 and ${max} characters.`,
+    sendFailed: "Your message was not sent. Please try again.",
+    cannotDismiss: "This suggestion cannot be skipped.",
+    dismissFailed: "Could not skip this week. Please try again.",
+  },
+
+  panel: {
+    title: "Search panel",
+    close: "Close search panel",
+    mode: "Find",
+    modes: { plan: "Week plan", items: "Single" },
+    daysFor: (meal) => (meal === "lunch" ? "Lunch days" : "Dinner days"),
+    budgets: { plan: "Per week", items: "Per meal" },
+    kind: "Food",
+    goal: "Nutrition",
+    excluded: (names) => `Excluded allergens: ${names.join(", ") || "none"} `,
+    changeExcluded: "(change in preferences)",
+    reset: "Reset",
+    submit: "Search",
+  },
+
+  cards: {
+    nextWeek: "Suggestions for next week",
+    suggestionFrom: (weekStart) => `Week of ${monthDay(weekStart)}`,
+    newPlan: "New meal plan",
+    items: "Meals found",
+    itemCount: (n) => count(n, "meal"),
+    planSummary: (n, total) => `${count(n, "meal")}, ${yen(total)}`,
+    startsOn: (day) => `From ${date(day)}`,
+    average: (kcal, protein, salt) => `Average per meal: ${kcal} kcal, ${protein} g protein, ${salt} g salt`,
+    orderUntil: (at) => `Reserve by ${at} (Japan time).`,
+    orderClosed: "Reservations are closed.",
+    confirm: "Review order",
+    confirmLater: "The order review page comes next.",
+    reserve: (name, price) => `Reserve ${name} for ${price}`,
+    dismiss: "Skip this week",
+    dismissing: "Skipping…",
+    dismissed: "Skipped",
+    superseded: "Replaced by a newer suggestion",
+    reason: (reason, { kind, goal }) =>
+      reason === "kind" ? `Matches your choice: ${kinds[kind].toLowerCase()}` : nutritionReasons[goal],
+    conditions: (c) =>
+      [
+        conditionDays(c),
+        `up to ${yen(c.budget)} ${c.mode === "plan" ? "in total" : "per meal"}`,
+        `food: ${kinds[c.kind].toLowerCase()}`,
+        `nutrition: ${goals[c.goal].toLowerCase()}`,
+      ].join(", "),
+  },
+
+  talk: {
+    request: (c) =>
+      `Find ${c.mode === "plan" ? "a meal plan" : "single meals"}: ` +
+      [
+        conditionDays(c),
+        `up to ${yen(c.budget)} ${c.mode === "plan" ? "a week" : "per meal"}`,
+        ...(c.kind === "any" ? [] : [kinds[c.kind].toLowerCase()]),
+        goalPhrases[c.goal],
+      ].join(", "),
+    plan: (weekStart, meals: MealTime[], n, budget) =>
+      `Here ${n === 1 ? "is" : "are"} ${count(n, "meal")} (${meals.join(" and ")}) for the week of ${monthDay(weekStart)}, within your ${yen(budget)} budget.`,
+    items: (weekStart, n) =>
+      `${count(n, "meal")} ${n === 1 ? "fits" : "fit"} your conditions in the week of ${monthDay(weekStart)}.`,
+    noResult: "No meals fit your conditions.",
+    excluded: (names) => `Excluded allergens: ${names.join(", ")}.`,
+    shortage: ({ missing, overBudget, extraBudget, budget, noOffer, noVariety }) => [
+      `${count(missing, "meal")} could not be filled.`,
+      ...(overBudget === 0 ? []
+        : extraBudget === null ? [`For ${overBudget}, nothing fits the budget.`]
+        : [`Raising the budget by ${yen(extraBudget)} to ${yen(budget + extraBudget)} adds ${count(overBudget, "meal")}.`]),
+      ...(noOffer > 0 ? [`For ${noOffer}, no meal is available to pick up.`] : []),
+      ...(noVariety > 0
+        ? [`For ${noVariety}, there are not enough different dishes (each dish once a week, each shop twice a week).`]
+        : []),
+    ],
+    itemsHint: (hint) =>
+      hint.type === "budget" ? `Meals are available from ${yen(hint.price)} each.`
+      : hint.type === "kind" ? `Setting food to “${kinds.any}” finds ${count(hint.count, "meal")}.`
+      : "No matching meal can be picked up on the days you chose.",
+    guide: "We cannot read written requests yet. Choose conditions in the search panel to find meals.",
+  },
+};

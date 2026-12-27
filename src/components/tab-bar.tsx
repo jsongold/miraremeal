@@ -1,27 +1,31 @@
+"use client";
+
 import Link from "next/link";
+import { useMessages } from "@/lib/i18n/client";
 import { Icon } from "./icon";
 
 const TABS = [
-  { id: "chat", label: "チャット", icon: "chat", href: "/chat" },
-  { id: "search", label: "さがす", icon: "search", href: null },
-  { id: "plan", label: "献立", icon: "calendar", href: null },
-  { id: "me", label: "マイページ", icon: "person", href: null },
+  { id: "chat", icon: "chat", href: "/chat" },
+  { id: "search", icon: "search", href: null },
+  { id: "plan", icon: "calendar", href: null },
+  { id: "me", icon: "person", href: null },
 ] as const;
 
 /** 下のタブ。まだ作っていない画面は押せない */
 export function TabBar({ current }: { current: (typeof TABS)[number]["id"] }) {
+  const m = useMessages().nav;
   return (
-    <nav className="tab-bar" aria-label="メイン">
-      {TABS.map(({ id, label, icon, href }) =>
+    <nav className="tab-bar" aria-label={m.label}>
+      {TABS.map(({ id, icon, href }) =>
         href ? (
           <Link key={id} href={href} aria-current={id === current ? "page" : undefined}>
             <Icon name={icon} />
-            {label}
+            {m[id]}
           </Link>
         ) : (
           <span key={id} aria-disabled="true">
             <Icon name={icon} />
-            {label}
+            {m[id]}
           </span>
         ),
       )}
