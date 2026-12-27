@@ -9,6 +9,7 @@ function connect() {
   return postgres(url, {
     // Supabase の接続プール（transaction モード）では、準備済みの文を使えない
     prepare: false,
+    idle_timeout: 20,
     transform: postgres.camel,
   });
 }

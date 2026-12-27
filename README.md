@@ -15,7 +15,7 @@ pnpm db:reset                # 表を作り、見本のデータを入れる（�
 pnpm dev                     # http://localhost:3000
 ```
 
-ログインは仮のもので、メールアドレスを入れるだけで入れます。見本の食事は今日から5週間分なので、日がたったら `pnpm db:reset` をやり直してください。
+手元では仮のログインになり、メールアドレスを入れるだけで入れます。見本の食事は今日から5週間分なので、日がたったら `pnpm db:reset` をやり直してください。
 
 ## 確認する
 
@@ -30,7 +30,7 @@ pnpm test                    # TEST_DATABASE_URL のデータベースを初期�
 - `supabase/migrations/` 表の定義。標準の PostgreSQL の機能だけを使う
 - `src/lib/planner.ts` 献立を組むルール。データベースにも画面にも依存しない
 - `src/lib/chat.ts` チャットの読み書きと、おすすめ、検索
-- `src/lib/auth.ts` 仮のログイン。Supabase のログインに替えるときは、ここだけを差し替える
+- `src/lib/auth.ts` ログイン。`supabase-login.ts` がメールアドレスを確かめ、ログインの状態は自前の Cookie で持つ
 - `src/lib/i18n/` 言語ごとの文。`ja.ts` が元の形で、言語を足すときは同じ形のファイルを作り、`locales.ts` と `messages.ts` に加える。料理、アレルゲン、エリアの名前の訳は、表の `name_translations` に入れる
 - `src/app/` 画面
 

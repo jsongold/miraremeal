@@ -3,7 +3,7 @@ import Image from "next/image";
 import { redirect } from "next/navigation";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { Tape } from "@/components/tape";
-import { getUser } from "@/lib/auth";
+import { getUser, isDevLogin } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n/server";
 import { LoginForm } from "./login-form";
 import styles from "./login.module.css";
@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).login.pageTitle };
 }
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (await getUser()) redirect("/");
   const m = (await getMessages()).login;
   return (
@@ -25,9 +25,9 @@ export default async function LoginPage() {
       <div className={styles.body}>
         <h1 className={styles.title}>MiraReMeal</h1>
         <p className={styles.lead}>{m.lead}</p>
-        <LoginForm />
+        <LoginForm linkFailed={(await searchParams).error === "link"} />
         <p className="muted">{m.returning}</p>
-        <p className={`muted ${styles.devNote}`}>{m.devNote}</p>
+        {isDevLogin() && <p className={`muted ${styles.devNote}`}>{m.devNote}</p>}
       </div>
     </main>
   );
