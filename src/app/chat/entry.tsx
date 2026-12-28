@@ -3,7 +3,7 @@ import { PlanCard } from "@/components/cards/plan-card";
 import { entryText } from "@/lib/i18n/entry-text";
 import { getMessages } from "@/lib/i18n/server";
 import type { ChatEntry } from "@/lib/types";
-import { dismiss } from "./actions";
+import { dismiss, save, tune } from "./actions";
 import styles from "./chat.module.css";
 import { OpenPanelButton } from "./chat-screen";
 
@@ -15,7 +15,7 @@ export async function Entry({ entry, now }: { entry: ChatEntry; now: Date }) {
         {entry.role === "user" && <span className={styles.hidden}>{m.chat.you}: </span>}
         {entryText(entry, m)}
       </p>
-      {entry.kind === "proposal" && <PlanCard plan={entry.plan} now={now} dismiss={dismiss} />}
+      {entry.kind === "proposal" && <PlanCard plan={entry.plan} now={now} actions={{ dismiss, save, tune }} />}
       {entry.kind === "items" && <ItemsCard results={entry.results} />}
       {entry.kind === "guide" && <OpenPanelButton />}
     </div>

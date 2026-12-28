@@ -1,6 +1,7 @@
 import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
+import type { ReviseFailure } from "../proposals";
 import type {
-  DateString, ItemsHint, MealKind, MealTime, Method, NutritionGoal, Priority, ReasonCode, SearchConditions, Shortage, Weekday,
+  DateString, ItemsHint, MealKind, MealTime, Method, NutritionGoal, PanelConditions, PlanNotice, Priority, ReasonCode, Shortage, Weekday,
 } from "../types";
 
 // 画面に出す日本語。ほかの言語は、この形（Messages）に合わせて書く。
@@ -18,13 +19,22 @@ const nutritionReasons: Record<NutritionGoal, string> = {
   balance: "栄養が目安に近い", protein: "たんぱく質が多め", salt: "塩分が少なめ", kcal: "カロリーが控えめ",
 };
 
+/** 変えたあとの、価格と手間の差 */
+const difference = ({ priceDiff, minutesDiff }: { priceDiff: number; minutesDiff: number }) => {
+  const price = priceDiff === 0 ? "値段は同じ" : `${yen(Math.abs(priceDiff))}${priceDiff < 0 ? "安く" : "高く"}なり`;
+  const minutes =
+    minutesDiff === 0 ? "手間は変わりません" : `手間は${Math.abs(minutesDiff)}分${minutesDiff < 0 ? "減ります" : "増えます"}`;
+  return `${price}${priceDiff === 0 ? "で" : ""}、${minutes}。`;
+};
+const tunings: Record<Priority, string> = { price: "安く", quality: "質を上げる", ease: "手間を減らす" };
+
 const yen = (amount: number) => `${amount.toLocaleString("ja-JP")}円`;
 /** 1/4(月) */
 const date = (day: DateString) => `${monthAndDay(day).join("/")}(${WEEKDAYS[weekdayOf(day)]})`;
 const days = (list: Weekday[]) =>
   list.length === 7 ? "毎日" : summarizeDays(list, WEEKDAYS, "〜", "・");
 
-const conditionDays = ({ lunchDays, dinnerDays }: Pick<SearchConditions, "lunchDays" | "dinnerDays">) =>
+const conditionDays = ({ lunchDays, dinnerDays }: Pick<PanelConditions, "lunchDays" | "dinnerDays">) =>
   [
     ...(lunchDays.length ? [`${days(lunchDays)}の昼`] : []),
     ...(dinnerDays.length ? [`${days(dinnerDays)}の夜`] : []),
@@ -161,15 +171,17 @@ export const ja = {
     sendFailed: "送れませんでした。もう一度試してください。",
     cannotDismiss: "この提案は見送れません。",
     dismissFailed: "見送れませんでした。もう一度試してください。",
+    tuning: "調整しています…",
+    changeFailed: "変えられませんでした。もう一度試してください。",
   },
 
   panel: {
     title: "操作パネル",
     close: "操作パネルを閉じる",
     mode: "さがす",
-    modes: { plan: "献立", items: "商品" } as Record<SearchConditions["mode"], string>,
+    modes: { plan: "献立", items: "商品" } as Record<PanelConditions["mode"], string>,
     daysFor: (meal: MealTime) => `${mealTimes[meal]}に食べる日`,
-    budgets: { plan: "週の予算", items: "1食の予算" } as Record<SearchConditions["mode"], string>,
+    budgets: { plan: "週の予算", items: "1食の予算" } as Record<PanelConditions["mode"], string>,
     kind: "料理",
     goal: "栄養",
     excluded: (names: string[]) => `除くアレルゲン: ${names.join("、") || "なし"}`,
@@ -180,6 +192,44 @@ export const ja = {
 
   cards: {
     nextWeek: "来週のおすすめ",
+    editMeal: (day: DateString, meal: MealTime, name: string) => `${date(day)}の${mealTimes[meal]}、${name}を変える`,
+    editHint: "食事を押すと、中身を変えられます。",
+    fresh: "できたて",
+    /** 1食の作業時間の合計 */
+    work: (minutes: number, cooking: boolean) => (cooking ? `加熱が必要、${minutes}分` : `温める、${minutes}分`),
+    extras: (names: string[]) => `＋${names.join("、")}`,
+    noStaple: "主食は含まれません",
+    cookingSteps: "加熱が必要な食事の調理方法",
+    cookThrough: "主菜は中心まで火を通してください。",
+    minutesTotal: "家での手間",
+    minutesOfWeek: (minutes: number) => (minutes === 0 ? "なし" : `1週間で${minutes}分`),
+    shipping: "送料",
+    noShipping: "なし",
+    deliveries: "受け取り",
+    delivery: (at: string, provider: string, fee: number) => `${at}から配送、${provider}（送料${yen(fee)}）`,
+    pickupOnDay: "できたては、食べる日にお店で受け取り",
+    tune: "調整する",
+    tunings,
+    save: "保存する",
+    saved: "保存中。押すと保存から外します",
+    notice: (notice: PlanNotice, name: string) => {
+      if (!("found" in notice)) return notice.action === "save" ? "保存しました。価格と在庫は確保されていません。" : "保存から外しました。";
+      if (!notice.found) return "予算と手間の上限の中では、これ以上はありません。";
+      const slot = `${WEEKDAYS[weekdayOf(notice.date)]}曜の${mealTimes[notice.mealTime]}`;
+      return notice.action === "remove"
+        ? `${slot}を外しました。${difference(notice)}`
+        : `${slot}を${name}に変えました。${difference(notice)}`;
+    },
+    failures: {
+      stale: "この提案は新しくなったか、見送り済みです。ページを読み込み直してください。",
+      unavailable: "注文できなくなった食事か、今の好みに合わない食事があります。その食事を替えるか、外してください。",
+      last: "最後の1食は外せません。",
+      budget: "送料を入れると、週の予算を超えます。",
+      providers: "1週間に使えるお店の数を超えます。",
+      repeat: "同じ料理が、同じ週にもう入っています。",
+      frozen: "冷凍の食事が、1週間の上限を超えます。",
+      stock: "在庫が足りません。",
+    } as Record<ReviseFailure, string>,
     suggestionFrom: (weekStart: DateString) => `${date(weekStart)}からのおすすめ`,
     newPlan: "新しい献立",
     items: "見つかった商品",
@@ -191,15 +241,17 @@ export const ja = {
     orderUntil: (at: string) => `${at}まで予約できます。`,
     orderClosed: "予約の受付は終わりました。",
     confirm: "確認へ進む",
-    confirmLater: "購入の確認は、次に作ります。",
+    confirmLater: "購入の確認は、まだ使えません。",
     reserve: (name: string, price: string) => `${name}を${price}で予約`,
     dismiss: "今週は見送る",
     dismissing: "見送っています…",
     dismissed: "見送りました",
     superseded: "新しい提案に変わりました",
-    reason: (reason: ReasonCode, { kind, goal }: SearchConditions) =>
-      reason === "kind" ? `${kinds[kind]}の希望に合う` : nutritionReasons[goal],
-    conditions: (c: SearchConditions) =>
+    reason: (reason: ReasonCode, { kind, goal }: PanelConditions) =>
+      reason === "kind" ? `${kinds[kind]}の希望に合う`
+      : reason === "nutrition" ? nutritionReasons[goal]
+      : { price: "価格が控えめ", quality: "受け取ってすぐ食べられる", ease: "手間が少ない" }[reason],
+    conditions: (c: PanelConditions) =>
       [
         conditionDays(c),
         `${c.mode === "plan" ? "合計" : "1食"}${yen(c.budget)}まで`,
@@ -208,9 +260,31 @@ export const ja = {
       ].join("、"),
   },
 
+  /** 1食の中身を変える画面 */
+  meal: {
+    title: (day: DateString, meal: MealTime) => `${WEEKDAYS[weekdayOf(day)]}曜の${mealTimes[meal]}`,
+    level: "食事の種類",
+    main: "主菜",
+    complete: "食事",
+    additions: "副菜と主食",
+    optionWork: (minutes: number, cooking: boolean, storage: string) =>
+      `${cooking ? "加熱" : "温める"}${minutes}分、${storage}`,
+    storages: { ambient: "常温", chilled: "冷蔵", frozen: "冷凍" },
+    limited: "選べない種類は、手間の上限を超えるか、この日に受け取れる品がありません。",
+    totals: { price: "価格", minutes: "手間", protein: "たんぱく質", salt: "食塩相当" },
+    minutes: (n: number) => (n === 0 ? "なし" : `${n}分`),
+    compare: (change: { priceDiff: number; minutesDiff: number }) => `今の献立と比べて、${difference(change)}`,
+    same: "今の献立と同じ内容です。",
+    noBetter: "予算と手間の上限の中では、これ以上はありません。",
+    submit: "この食事にする",
+    submitting: "変えています…",
+    remove: "この日の食事を外す",
+    failed: "変えられませんでした。もう一度試してください。",
+  },
+
   /** チャットに出る、システムの文 */
   talk: {
-    request: (c: SearchConditions) =>
+    request: (c: PanelConditions) =>
       [
         conditionDays(c),
         `${c.mode === "plan" ? "1週間" : "1食"}${yen(c.budget)}まで`,
@@ -218,19 +292,19 @@ export const ja = {
         goalPhrases[c.goal],
       ].join("、") + `で${c.mode === "plan" ? "献立" : "商品"}をさがす`,
     plan: (weekStart: DateString, meals: MealTime[], count: number, budget: number) =>
-      `${date(weekStart)}からの週の${meals.map((m) => `${mealTimes[m]}ごはん`).join("と")}を${count}食選びました。予算の${yen(budget)}以内です。`,
+      `${date(weekStart)}からの週の${meals.map((m) => `${mealTimes[m]}ごはん`).join("と")}を${count}食選びました。送料を入れて、予算の${yen(budget)}以内です。`,
     items: (weekStart: DateString, count: number) =>
       `${date(weekStart)}からの週に、条件に合う食事が${count}件ありました。`,
     noResult: "条件に合う食事が見つかりませんでした。",
     excluded: (names: string[]) => `${names.join("、")}を除いています。`,
-    shortage: ({ missing, overBudget, extraBudget, budget, noOffer, noVariety }: Shortage) => [
+    shortage: ({ missing, overBudget, extraBudget, budget, noOffer, noVariety, maxProviders }: Shortage) => [
       `${missing}食分が足りません。`,
       ...(overBudget === 0 ? []
         : extraBudget === null ? [`${overBudget}食分は、予算に収まる食事がありません。`]
         : [`予算をあと${yen(extraBudget)}増やして${yen(budget + extraBudget)}にすると、${overBudget}食増やせます。`]),
-      ...(noOffer > 0 ? [`${noOffer}食分は、受け取れる食事がありません。`] : []),
+      ...(noOffer > 0 ? [`${noOffer}食分は、その日に食べられる食事がありません。`] : []),
       ...(noVariety > 0
-        ? [`${noVariety}食分は、料理の種類が足りません（同じ料理は週1回、同じお店は週2回までにしています）。`]
+        ? [`${noVariety}食分は、料理の種類が足りません（同じ料理は週1回、お店は週${maxProviders}つまでにしています）。`]
         : []),
     ],
     itemsHint: (hint: ItemsHint) =>

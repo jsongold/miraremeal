@@ -53,7 +53,9 @@ export function ChatScreen({ newestId, registered, searched, excluded, children 
   useLayoutEffect(() => {
     if (!log.current || newestId === shownId.current) return;
     const first = shownId.current === undefined;
-    const target = first
+    // 食事を変える画面から戻ったときは、その提案を見せる
+    const returned = first && location.hash && document.getElementById(location.hash.slice(1));
+    const target = returned ? returned : first
       ? end.current?.previousElementSibling
       : [...log.current.querySelectorAll("[data-role=user]")].at(-1);
     target?.scrollIntoView({ block: "start", behavior: first ? "instant" : "auto" });

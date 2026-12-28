@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "./db";
-import type { Preferences } from "./types";
+import type { PlanningRules, Preferences } from "./types";
 
 // 設定は settings の表に持つ。変更は行を足して行うので、変えた人と日時が残る。
 
@@ -15,10 +15,15 @@ async function readSetting<T>(key: string): Promise<T> {
 }
 
 /** 今の Mode で、それぞれの決まりごとに使う戦略の名前 */
-export type Strategies = { registration: string };
+export type Strategies = { registration: string; planning: string };
 
 export const getStrategies = cache(async (): Promise<Strategies> =>
   readSetting<Strategies>(`mode:${await readSetting<string>("mode")}`),
+);
+
+/** 今の Mode での、献立の組み方 */
+export const getPlanningRules = cache(async () =>
+  readSetting<PlanningRules>(`planning:${(await getStrategies()).planning}`),
 );
 
 /** 好みの画面に出す予算の選択肢と、最初の値 */

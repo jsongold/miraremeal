@@ -7,6 +7,7 @@ const PATHS = {
   next: <path d="m9 5 7 7-7 7" />,
   back: <path d="m15 5-7 7 7 7" />,
   down: <path d="m6 9 6 6 6-6" />,
+  bookmark: <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />,
   send: <path d="M12 19V5M6 11l6-6 6 6" />,
 };
 

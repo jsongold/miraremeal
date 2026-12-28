@@ -29,6 +29,8 @@ pnpm test                    # TEST_DATABASE_URL のデータベースを初期�
 
 - `supabase/migrations/` 表の定義。標準の PostgreSQL の機能だけを使う
 - `src/lib/planner.ts` 献立を組むルール。データベースにも画面にも依存しない
+- `src/lib/offers.ts` 注文できる品を探す。アレルゲン、手間の上限、期限、在庫、配送地域はここで必ず守る
+- `src/lib/proposals.ts` 献立の提案の読み書き。中身を変えるたびに新しい版を作り、操作を記録する
 - `src/lib/chat.ts` チャットの読み書きと、おすすめ、検索
 - `src/lib/settings.ts` 決まりごとの選び方（Mode）と選択肢。中身は `settings` の表にあり、変更は行を足して行う
 - `src/lib/registration.ts` 会員登録を求める時点

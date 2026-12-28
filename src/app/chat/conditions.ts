@@ -1,7 +1,7 @@
 import { GOALS, KINDS } from "@/lib/options";
-import type { ChatEntry, Preferences, SearchConditions, Weekday } from "@/lib/types";
+import type { ChatEntry, PanelConditions, Preferences, Weekday } from "@/lib/types";
 
-type Mode = SearchConditions["mode"];
+type Mode = PanelConditions["mode"];
 
 /** 予算のスライダーの範囲（円）。献立は1週間、商品は1食 */
 export const BUDGET_RANGES = {
@@ -12,9 +12,9 @@ export const BUDGET_RANGES = {
 export const TEXT_MAX = 500;
 
 /** パネルで選んでいる途中の条件。予算は献立と商品で別々に覚える */
-export type Draft = Omit<SearchConditions, "budget"> & { budgets: Record<Mode, number> };
+export type Draft = Omit<PanelConditions, "budget"> & { budgets: Record<Mode, number> };
 
-export function toConditions({ budgets, ...rest }: Draft): SearchConditions {
+export function toConditions({ budgets, ...rest }: Draft): PanelConditions {
   return { ...rest, budget: budgets[rest.mode] };
 }
 
@@ -56,7 +56,7 @@ function parseDays(value: unknown): Weekday[] | null {
 }
 
 /** 画面から届いた条件を確かめる。1つでもおかしければ null */
-export function parseConditions(input: unknown): SearchConditions | null {
+export function parseConditions(input: unknown): PanelConditions | null {
   if (typeof input !== "object" || input === null) return null;
   const { mode, lunchDays, dinnerDays, budget, kind, goal } = input as Record<string, unknown>;
   const lunch = parseDays(lunchDays);

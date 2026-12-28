@@ -1,0 +1,29 @@
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { getUser } from "@/lib/auth";
+import { getLocale, getMessages } from "@/lib/i18n/server";
+import { getPreferences } from "@/lib/preferences";
+import { getMealEditor } from "@/lib/proposals";
+import { isId, parseSlot } from "../../ids";
+import { MealEditor } from "./meal-editor";
+
+type Props = { params: Promise<{ proposalId: string; slot: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const slot = parseSlot((await params).slot);
+  return { title: slot ? (await getMessages()).meal.title(slot.date, slot.mealTime) : undefined };
+}
+
+/** 1食の中身を変える */
+export default async function MealPage({ params }: Props) {
+  const { proposalId, slot: slotText } = await params;
+  const slot = parseSlot(slotText);
+  if (!slot || !isId(proposalId)) notFound();
+  const user = await getUser();
+  const prefs = user && (await getPreferences(user.id));
+  if (!prefs) redirect("/chat");
+  const editor = await getMealEditor(user.id, prefs, proposalId, slot, await getLocale());
+  // 版が新しくなったか、見送った提案
+  if (!editor) redirect("/chat");
+  return <MealEditor {...editor} />;
+}

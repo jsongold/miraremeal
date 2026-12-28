@@ -3,17 +3,20 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
-import { dismissProposal, searchByPanel, sendText } from "@/lib/chat";
+import { searchByPanel, sendText } from "@/lib/chat";
 import { getMessages } from "@/lib/i18n/server";
+import { PRIORITIES } from "@/lib/options";
 import { getPreferences } from "@/lib/preferences";
 import { needsRegistration } from "@/lib/registration";
+import {
+  dismissPlan, removeMeal, replaceMeal, type ReviseFailure, savePlan, tunePlan,
+} from "@/lib/proposals";
 import { getStrategies } from "@/lib/settings";
-import type { SearchConditions } from "@/lib/types";
+import type { MealSlot, PanelConditions, Priority } from "@/lib/types";
+import { isId, parseSlot } from "./ids";
 import { parseConditions, TEXT_MAX } from "./conditions";
 
 // どの操作も、失敗したときだけ、画面に出す文を返す。
-
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** 好みを答えた人。会員登録の前でもよい */
 async function requireUser() {
@@ -35,7 +38,7 @@ async function run(work: Promise<void>, message: string): Promise<string | null>
   return null;
 }
 
-export async function search(input: SearchConditions): Promise<string | null> {
+export async function search(input: PanelConditions): Promise<string | null> {
   const { userId, prefs } = await requireUser();
   const m = (await getMessages()).chat;
   const conditions = parseConditions(input);
@@ -51,9 +54,59 @@ export async function send(input: string): Promise<string | null> {
   return run(sendText(userId, text), m.sendFailed);
 }
 
+/** 提案を変える。変えられなかったら、その理由を返す */
+async function change(work: () => Promise<ReviseFailure | null>, failed: string): Promise<string | null> {
+  const m = await getMessages();
+  let failure: ReviseFailure | null;
+  try {
+    failure = await work();
+  } catch (error) {
+    console.error(error);
+    return failed;
+  }
+  if (failure) return m.cards.failures[failure];
+  refresh();
+  return null;
+}
+
 export async function dismiss(proposalId: string): Promise<string | null> {
   const { userId } = await requireUser();
   const m = (await getMessages()).chat;
-  if (typeof proposalId !== "string" || !UUID.test(proposalId)) return m.cannotDismiss;
-  return run(dismissProposal(userId, proposalId), m.dismissFailed);
+  if (!isId(proposalId)) return m.cannotDismiss;
+  return change(() => dismissPlan(userId, proposalId), m.dismissFailed);
+}
+
+export async function tune(proposalId: string, by: Priority): Promise<string | null> {
+  const { userId, prefs } = await requireUser();
+  const m = (await getMessages()).chat;
+  if (!isId(proposalId) || !PRIORITIES.includes(by)) return m.changeFailed;
+  return change(() => tunePlan(userId, prefs, proposalId, by), m.changeFailed);
+}
+
+export async function save(proposalId: string, saved: boolean): Promise<string | null> {
+  const { userId } = await requireUser();
+  const m = (await getMessages()).chat;
+  if (!isId(proposalId) || typeof saved !== "boolean") return m.changeFailed;
+  if (saved && needsRegistration((await getStrategies()).registration, "save") && !(await getUser())?.email) {
+    redirect("/login");
+  }
+  return change(() => savePlan(userId, proposalId, saved), m.changeFailed);
+}
+
+/** 1食を選んだ品に替えて、チャットの提案に戻る。offerIds が null なら、その食事を外す */
+export async function changeMeal(
+  proposalId: string, groupId: string, slot: MealSlot, offerIds: string[] | null,
+): Promise<string | null> {
+  const { userId, prefs } = await requireUser();
+  const m = (await getMessages()).meal;
+  const parsed = parseSlot(`${slot?.date}-${slot?.mealTime}`);
+  const validIds = offerIds === null || (Array.isArray(offerIds) && offerIds.length <= 3 && offerIds.every(isId));
+  if (!isId(proposalId) || !isId(groupId) || !parsed || !validIds) return m.failed;
+  const message = await change(
+    () => (offerIds
+      ? replaceMeal(userId, prefs, proposalId, parsed, offerIds)
+      : removeMeal(userId, proposalId, parsed)),
+    m.failed,
+  );
+  return message ?? redirect(`/chat#${groupId}`);
 }
