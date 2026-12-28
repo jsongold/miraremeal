@@ -6,7 +6,7 @@ import { getLocale, getMessages } from "@/lib/i18n/server";
 import { getSavedMenuIds } from "@/lib/saved";
 import { getPanelSettings } from "@/lib/settings";
 import { getViewer } from "@/lib/viewer";
-import { reviewPreview } from "./actions";
+import { move, reviewPreview } from "./actions";
 import styles from "./chat.module.css";
 import { ChatScreen, OpenPanelButton } from "./chat-screen";
 import { lastSearchedDraft, registeredDraft } from "./conditions";
@@ -54,7 +54,7 @@ export default async function ChatPage() {
       {preview && (
         <div className={styles.entry}>
           <p>{answered ? m.fromPreferences : m.fromDefaults}</p>
-          <PlanCard plan={preview} now={now} review={reviewPreview} />
+          <PlanCard plan={preview} now={now} review={reviewPreview} move={move} />
         </div>
       )}
       {entries.length === 0 && !preview && (

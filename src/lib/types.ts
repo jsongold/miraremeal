@@ -140,7 +140,8 @@ export type PlanStatus = "proposed" | "superseded" | "dismissed";
 export type PlanChange = MealSlot & { priceDiff: number; minutesDiff: number };
 export type PlanNotice =
   | { action: Priority; found: false }
-  | ({ action: Priority | "edit" | "remove"; found: true } & PlanChange)
+  /** movedFrom is set when the meal moved from there to its slot. swapped tells whether another meal went back */
+  | ({ action: Priority | "edit" | "remove"; found: true; movedFrom?: MealSlot; swapped?: boolean } & PlanChange)
   | { action: "save" | "unsave" };
 
 /** A proposed plan. suggestion is the weekly suggestion, panel is the result of a panel search */

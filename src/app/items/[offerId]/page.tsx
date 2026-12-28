@@ -10,6 +10,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** The full page, when opened directly or from Search */
-export default async function ItemPage({ params }: Props) {
-  return <ItemDetails offerId={(await params).offerId}><BackButton fallback="/search" /></ItemDetails>;
+export default async function ItemPage({ params, searchParams }: Props) {
+  return <ItemDetails offerId={(await params).offerId} inPlan={await searchParams}><BackButton fallback="/search" /></ItemDetails>;
 }

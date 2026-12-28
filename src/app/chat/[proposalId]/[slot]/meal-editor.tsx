@@ -7,7 +7,7 @@ import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
 import { useMessages } from "@/lib/i18n/client";
 import {
-  checkWeek, lacksStaple, mealMinutes, mealNutrition, mealPrice, sameSlot, shippingOf, tuneWeek, withDish,
+  checkChange, lacksStaple, mealMinutes, mealNutrition, mealPrice, sameSlot, shippingOf, tuneWeek, withDish,
 } from "@/lib/planner";
 import type { MealEditorData } from "@/lib/proposals";
 import type { Level, Meal, Offer, Priority } from "@/lib/types";
@@ -37,7 +37,7 @@ export function MealEditor({ plan, meal, offers, candidates, levels, rules, addi
     minutesDiff: mealMinutes(selected) - mealMinutes(meal),
   };
   const same = idsOf(selected) === idsOf(meal);
-  const week = checkWeek<Meal>(weekWith(selected), { ...rules, budget: plan.conditions.budget });
+  const week = checkChange(plan.meals, plan.meals.indexOf(meal), selected, { ...rules, budget: plan.conditions.budget });
   const violation = !same && typeof week === "string" ? messages.cards.failures[week] : null;
 
   const mains = (of: Level) => offers.filter((o) => o.level === of && (o.role === "main" || o.role === "set"));

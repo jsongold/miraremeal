@@ -96,7 +96,8 @@ function freshness(offer: Offer, slot: MealSlot): number {
   const at = (date: string) => new Date(`${date}T00:00:00Z`).getTime();
   const held = (at(slot.date) - at(offer.pickupDate)) / DAY;
   const life = (offer.consumeBy.getTime() - offer.pickupStart.getTime()) / DAY;
-  return held === 0 ? 1 : Math.max(0, 1 - held / life);
+  // A moved meal may be before the day it is received
+  return held <= 0 ? 1 : Math.max(0, 1 - held / life);
 }
 
 const isKind = (offer: Offer, kind: SearchConditions["kind"]) =>
@@ -267,6 +268,15 @@ export function checkWeek<M extends Meal>(meals: M[], limits: Limits): Week<M> |
   return week;
 }
 
+/**
+ * Checks the week with one meal replaced. Only the new meal counts against the budget,
+ * because a meal moved to another day may cost more there.
+ */
+export function checkChange(meals: Meal[], index: number, meal: Meal, limits: Limits): Week<Meal> | Violation {
+  const week = checkWeek<Meal>(meals.with(index, meal), { ...limits, budget: Infinity });
+  return typeof week !== "string" && mealPrice(meal) > limits.budget ? "budget" : week;
+}
+
 /** Total delivery fees, counted even for a week that breaks the rules */
 export function shippingOf(meals: Meal[]): number {
   const fees = new Map(
@@ -375,7 +385,7 @@ export function tuneWeek<M extends Meal>(
         : by === "quality" ? mealQuality(meal, conditions) - mealQuality(current, conditions)
         : null;
       if (quickGain !== null && quickGain <= (best?.gain ?? 1e-9)) continue;
-      const week = checkWeek<Meal>(meals.with(index, meal), limits);
+      const week = checkChange(meals, index, meal, limits);
       if (typeof week === "string") continue;
       const gain = quickGain ?? before - weekTotal(week);
       // On a tie, keep the earlier day and the higher-scoring candidate

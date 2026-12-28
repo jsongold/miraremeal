@@ -7,7 +7,7 @@ import type { Locale } from "./i18n/locales";
 import { DEFAULT_LOCALE } from "./i18n/locales";
 import { findWeekOffers, getOffers, listLevels } from "./offers";
 import {
-  canEat, checkWeek, findCandidates, isMeal, mealMinutes, mealPrice, sameSlot, shippingOf, tuneWeek, wantedSlots,
+  canEat, checkChange, findCandidates, isMeal, mealMinutes, mealPrice, sameSlot, shippingOf, tuneWeek, wantedSlots,
   weekStock, withDish, type Violation,
 } from "./planner";
 import { getPanelSettings, getPlanningRules } from "./settings";
@@ -150,9 +150,10 @@ async function addEvent(
 /** Why it could not be changed. stale means an old version or a skipped proposal */
 export type ReviseFailure = "stale" | "unavailable" | "last" | Violation;
 
-type Revision = { slot: MealSlot; meal: PlanMeal | null };
+/** slot is the meal that changed. note is stored with the event */
+type Revision = { slot: MealSlot; meals: PlanMeal[]; note?: { movedFrom: MealSlot; swapped: boolean } };
 
-/** Replaces or removes one meal and makes a new version. If decide returns null, only records the attempt */
+/** Changes the meals and makes a new version. If decide returns null, only records the attempt */
 async function revise(
   userId: string,
   proposalId: string,
@@ -178,26 +179,25 @@ async function revise(
       await log?.(tx, plan, null);
       return null;
     }
-    const { slot, meal } = revision;
-    const old = plan.meals.find((m) => sameSlot(m, slot))!;
-    const meals = plan.meals.flatMap((m) => (m === old ? (meal ? [meal] : []) : [m]));
+    const { slot, meals, note } = revision;
     const shipping = shippingOf(meals);
     // Shops can change prices, so a new version is counted at the current prices
     const total = meals.reduce((sum, m) => sum + mealPrice(m), 0) + shipping;
     const change: PlanChange = {
       date: slot.date, mealTime: slot.mealTime, priceDiff: total - plan.total,
-      minutesDiff: (meal ? mealMinutes(meal) : 0) - mealMinutes(old),
+      minutesDiff: minutesOf(meals) - minutesOf(plan.meals),
     };
     await tx`update proposals set status = 'superseded' where id = ${proposalId}`;
     const created = await insertProposal(tx, userId, now, {
       ...plan, meals, shipping, version: locked.version + 1, savedAt: locked.savedAt,
     });
-    await addEvent(tx, created!, action, now, { found: true, ...change });
+    await addEvent(tx, created!, action, now, { found: true, ...change, ...note });
     await log?.(tx, plan, change);
     return null;
   });
 }
 
+const minutesOf = (meals: Meal[]) => meals.reduce((sum, meal) => sum + mealMinutes(meal), 0);
 const limitsOf = (plan: Plan, rules: PlanningRules) => ({ ...rules, budget: plan.conditions.budget });
 
 /** Makes the whole week cheaper, better or less work by replacing the one meal that helps the most */
@@ -214,7 +214,7 @@ export async function tunePlan(
     if (!meals.every((m) => m.dishes.every((d) => available.has(d.id)))) return "unavailable";
     const { bySlot } = findCandidates(conditions, stock, meals, rules);
     const found = tuneWeek(meals, bySlot, by, conditions, rules);
-    return found && { slot: found.meal, meal: found.meal };
+    return found && { slot: found.meal, meals: meals.with(found.index, found.meal) };
   }, log);
 }
 
@@ -223,7 +223,8 @@ export async function replaceMeal(
   userId: string, prefs: Preferences, proposalId: string, slot: MealSlot, offerIds: string[], now = new Date(),
 ): Promise<ReviseFailure | null> {
   return revise(userId, proposalId, "edit", now, async (plan) => {
-    if (!plan.meals.some((m) => sameSlot(m, slot))) return "stale";
+    const index = plan.meals.findIndex((m) => sameSlot(m, slot));
+    if (index < 0) return "stale";
     const rules = await getPlanningRules();
     const { conditions, weekStart } = plan;
     const stock = weekStock(await findWeekOffers(prefs, conditions, weekStart, now, DEFAULT_LOCALE), weekStart);
@@ -231,9 +232,67 @@ export async function replaceMeal(
     if (dishes.length < offerIds.length || !isMeal(dishes)) return "unavailable";
     const { rate } = findCandidates(conditions, stock, plan.meals, rules);
     const meal = rate({ ...slot, dishes });
-    const week = checkWeek(plan.meals.map((m) => (sameSlot(m, slot) ? meal : m)), limitsOf(plan, rules));
-    return typeof week === "string" ? week : { slot, meal };
+    const week = checkChange(plan.meals, index, meal, limitsOf(plan, rules));
+    return typeof week === "string" ? week : { slot, meals: plan.meals.with(index, meal) };
   });
+}
+
+/** The days and mealtimes a meal of the plan can move to, earliest first */
+export function slotsOf(plan: Pick<Plan, "conditions" | "weekStart" | "meals">): MealSlot[] {
+  const wanted = wantedSlots(plan.conditions, plan.weekStart);
+  const others = plan.meals.filter((meal) => !wanted.some((slot) => sameSlot(slot, meal)));
+  const key = ({ date, mealTime }: MealSlot) => `${date} ${mealTime === "lunch" ? 0 : 1}`;
+  return [...wanted, ...others.map(({ date, mealTime }) => ({ date, mealTime }))].sort((a, b) => (key(a) < key(b) ? -1 : 1));
+}
+
+/**
+ * Moves a meal to another day, and swaps it with the meal there if there is one. The dishes stay the same.
+ * Each dish switches to its offer for the new day. Without one it keeps its offer, and the order review reports it.
+ */
+export async function moveMeal(
+  userId: string, prefs: Preferences, proposalId: string, from: MealSlot, to: MealSlot, now = new Date(),
+): Promise<ReviseFailure | null> {
+  return revise(userId, proposalId, "edit", now, async (plan) => {
+    const moved = plan.meals.find((m) => sameSlot(m, from));
+    if (!moved || sameSlot(from, to) || !slotsOf(plan).some((slot) => sameSlot(slot, to))) return "stale";
+    const other = plan.meals.find((m) => sameSlot(m, to));
+    const stock = weekStock(await findWeekOffers(prefs, plan.conditions, plan.weekStart, now, DEFAULT_LOCALE), plan.weekStart);
+    const put = (meal: PlanMeal, { date, mealTime }: MealSlot): PlanMeal => {
+      const slot = { date, mealTime };
+      const dishes = meal.dishes.map((dish) =>
+        canEat(dish, slot) ? dish : stock.find((o) => o.menuId === dish.menuId && canEat(o, slot)) ?? dish);
+      return { ...meal, ...slot, dishes, price: mealPrice({ dishes }) };
+    };
+    const meals = plan.meals.map((meal) => (meal === moved ? put(meal, to) : meal === other ? put(meal, from) : meal));
+    return { slot: to, meals, note: { movedFrom: from, swapped: other !== undefined } };
+  });
+}
+
+/** For each of the slots, the best other meal that can be ordered and fits the rest of the plan */
+export async function findReplacements(
+  prefs: Preferences, plan: Plan, slots: MealSlot[], locale: Locale, now = new Date(),
+): Promise<PlanMeal[]> {
+  if (slots.length === 0) return [];
+  const [rules, offers] = await Promise.all([
+    getPlanningRules(), findWeekOffers(prefs, plan.conditions, plan.weekStart, now, locale),
+  ]);
+  const { bySlot } = findCandidates(plan.conditions, weekStock(offers, plan.weekStart), slots, rules);
+  let { meals } = plan;
+  return slots.flatMap((slot, i) => {
+    const index = meals.findIndex((m) => sameSlot(m, slot));
+    const found = bySlot[i]!.find((meal) => typeof checkChange(meals, index, meal, limitsOf(plan, rules)) !== "string");
+    // Counts as taken, so that two slots never get the same dish
+    if (found) meals = meals.with(index, found);
+    return found ?? [];
+  });
+}
+
+/** The version of the user's own proposal that is valid now */
+export async function getNewestId(userId: string, proposalId: string): Promise<string | null> {
+  const [row] = await db()<{ id: string }[]>`
+    select id from proposals where user_id = ${userId} and status = 'proposed'
+      and group_id = (select group_id from proposals where id = ${proposalId} and user_id = ${userId})`;
+  return row?.id ?? null;
 }
 
 /** Makes a new version at the current prices and fees and returns its ID. Drops meals no longer offered. null for an old version */
@@ -276,7 +335,7 @@ export async function removeMeal(
 ): Promise<ReviseFailure | null> {
   return revise(userId, proposalId, "remove", now, async (plan) => {
     if (!plan.meals.some((m) => sameSlot(m, slot))) return "stale";
-    return plan.meals.length === 1 ? "last" : { slot, meal: null };
+    return plan.meals.length === 1 ? "last" : { slot, meals: plan.meals.filter((m) => !sameSlot(m, slot)) };
   });
 }
 
@@ -336,7 +395,7 @@ export async function getPlacements(
       const fits = offer && (offer.role === "set" || offer.role === "main" || meal.dishes[0]!.role === "main");
       if (!fits || meal.dishes.some((d) => d.menuId === menuId)) return [];
       const changed: Meal = { ...meal, dishes: withDish(meal.dishes, offer, []) };
-      const week = checkWeek<Meal>(plan.meals.map((m) => (m === meal ? changed : m)), limitsOf(plan, rules));
+      const week = checkChange(plan.meals, plan.meals.indexOf(meal), changed, limitsOf(plan, rules));
       return [{ meal, offerId: offer.id, problem: typeof week === "string" ? week : null }];
     });
     return { plan: { proposalId, source, weekStart, saved }, meals };

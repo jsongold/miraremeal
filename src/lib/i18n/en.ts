@@ -197,6 +197,17 @@ export const en: Messages = {
     editMeal: (day, meal, name) => `Change ${date(day)} ${mealNames[meal]}, ${name}`,
     edit: "Change",
     editHint: "Tap a meal to see its details.",
+    moveHint: "Drag a picture to eat it on another day.",
+    moved: (to, from) => {
+      const name = (slot: typeof from) => `${date(slot.date)} ${mealNames[slot.mealTime]}`;
+      const price = to.priceDiff === 0 ? "" : ` The total is ${yen(Math.abs(to.priceDiff))} ${to.priceDiff < 0 ? "less" : "more"}.`;
+      return `${to.swapped ? `Swapped ${name(from)} and ${name(to)}.` : `Moved ${name(from)} to ${name(to)}.`}${price}`;
+    },
+    empty: "Nothing planned",
+    eatOn: "Day to eat",
+    moveTo: (day, meal, dish) => `${date(day)} ${mealNames[meal]}${dish ? `, swap with ${dish}` : ""}`,
+    earlier: "Earlier",
+    later: "Later",
     fresh: "Freshly made",
     work: (minutes, cooking) => (cooking ? `Needs cooking, ${minutes} min` : `Reheat, ${minutes} min`),
     noStaple: "No rice or bread included",
@@ -419,11 +430,22 @@ export const en: Messages = {
     allergens: (names) => (names ? `Allergens: ${names}` : "No allergens registered"),
     problems: {
       excluded: "Cannot be ordered. It contains an allergen you exclude.",
+      day: "Cannot be ordered. It cannot be eaten on this day.",
       closed: "Cannot be ordered. The deadline has passed.",
       soldOut: "Cannot be ordered. There is not enough stock.",
       area: "Cannot be ordered. It is not available in your area.",
     },
     blocked: "Some items cannot be ordered. Please change or remove those meals.",
+    wrongDay: (slot, dish) => {
+      const at = ({ date: day, mealTime }: typeof slot) => `${mealNames[mealTime]} on ${date(day)}`;
+      return dish.level === 4
+        ? `Cannot be ordered. It is not available for ${at(slot)}. This one is for ${at({ date: dish.pickupDate, mealTime: dish.mealTime })}.`
+        : `Cannot be ordered. For ${at(slot)}, it arrives too late or is past its date.`;
+    },
+    replacements: "Meals you can have instead",
+    noReplacement: "There is no other meal to choose.",
+    replace: "Take this",
+    replaceWith: (name) => `Take ${name} instead`,
     fix: "Go back and change the plan",
     gone: (n) => `${count(n, "meal")} will leave the plan because the shop stopped offering ${n === 1 ? "it" : "them"}.`,
     changed: (before, after) => `Something changed after this plan was made. The total goes from ${before} to ${after}.`,

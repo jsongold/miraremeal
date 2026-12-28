@@ -6,7 +6,7 @@ import type { RightStatus } from "../order-views";
 import type { ReviseFailure } from "../proposals";
 import type { SearchQuery } from "../search";
 import type {
-  DateString, Effort, ItemsHint, Loosening, MealTime, Method, NutritionGoal, Offer, PanelConditions, PlanDiff, PlanNotice, Priority, QuickWeek,
+  DateString, Effort, ItemsHint, Loosening, MealSlot, MealTime, Method, NutritionGoal, Offer, PanelConditions, PlanDiff, PlanNotice, Priority, QuickWeek,
   ReasonCode, Shortage, Weekday,
 } from "../types";
 
@@ -207,6 +207,19 @@ export const ja = {
     editMeal: (day: DateString, meal: MealTime, name: string) => `${date(day)}の${mealTimes[meal]}、${name}を変える`,
     edit: "変える",
     editHint: "食事を押すと、詳しい内容を見られます。",
+    moveHint: "写真をドラッグすると、食べる日を入れ替えられます。",
+    moved: (to: { swapped?: boolean; priceDiff: number } & MealSlot, from: MealSlot) => {
+      const name = (slot: MealSlot) => `${WEEKDAYS[weekdayOf(slot.date)]}曜の${mealTimes[slot.mealTime]}`;
+      const price = to.priceDiff === 0 ? "" : `合計は${yen(Math.abs(to.priceDiff))}${to.priceDiff < 0 ? "安く" : "高く"}なります。`;
+      return `${name(from)}${to.swapped ? `と${name(to)}を入れ替えました。` : `から${name(to)}へ動かしました。`}${price}`;
+    },
+    empty: "空いています",
+    eatOn: "食べる日",
+    /** dish is the one to swap with. null for the current day or an empty one */
+    moveTo: (day: DateString, meal: MealTime, dish: string | null) =>
+      `${date(day)}の${mealTimes[meal]}${dish ? `、${dish}と入れ替える` : ""}`,
+    earlier: "前へ",
+    later: "後へ",
     fresh: "できたて",
     /** Total work for one meal */
     work: (minutes: number, cooking: boolean) => (cooking ? `加熱が必要、${minutes}分` : `温める、${minutes}分`),
@@ -437,11 +450,23 @@ export const ja = {
     allergens: (names: string) => (names ? `アレルゲン ${names}` : "アレルゲンの登録なし"),
     problems: {
       excluded: "注文できません。除いているアレルゲンを含みます。",
+      day: "注文できません。この日には食べられません。",
       closed: "注文できません。締め切りを過ぎました。",
       soldOut: "注文できません。在庫が足りません。",
       area: "注文できません。今の受取エリアでは受け取れません。",
     } as Record<DishProblem, string>,
     blocked: "注文できない品があります。その食事を替えるか、外してください。",
+    /** Names the day the item is really for */
+    wrongDay: (slot: MealSlot, dish: Offer) => {
+      const at = ({ date: day, mealTime }: MealSlot) => `${date(day)}の${mealTimes[mealTime]}`;
+      return dish.level === 4
+        ? `注文できません。${at(slot)}の分がありません。この品は${at({ date: dish.pickupDate, mealTime: dish.mealTime })}の分です。`
+        : `注文できません。${at(slot)}は、受け取る前か、期限を過ぎています。`;
+    },
+    replacements: "代わりの食事",
+    noReplacement: "代わりに選べる食事がありません。",
+    replace: "これにする",
+    replaceWith: (name: string) => `代わりに${name}にする`,
     fix: "献立に戻って変える",
     gone: (count: number) => `お店が提供をやめたため、${count}食が献立から外れます。`,
     changed: (before: string, after: string) => `献立を組んだあとに、内容が変わりました。合計は${before}から${after}になります。`,

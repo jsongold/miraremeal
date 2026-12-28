@@ -1,14 +1,17 @@
 import Link from "next/link";
+import { Icon } from "@/components/icon";
 import { Tape } from "@/components/tape";
 import { addDays, jstDate, mondayOf, weekdayOf } from "@/lib/dates";
 import type { Messages } from "@/lib/i18n/messages";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { lacksStaple, mealMinutes, mealNutrition, sameSlot } from "@/lib/planner";
 import { getEffortNames } from "@/lib/preferences";
-import type { Meal, Plan, PlanMeal } from "@/lib/types";
+import { slotsOf } from "@/lib/proposals";
+import type { Meal, MealSlot, Plan, PlanMeal } from "@/lib/types";
 import { type CardActions, DismissButton, ReviewButton, SaveButton, TuneButtons } from "./action-button";
 import styles from "./cards.module.css";
 import { MealImage } from "./meal-row";
+import { type MoveAction, PlanRows } from "./plan-rows";
 
 function planTitle(plan: Plan, now: Date, m: Messages): string {
   if (plan.source === "panel") return m.cards.newPlan;
@@ -38,20 +41,31 @@ function receivingTexts(meals: Meal[], m: Messages): string[] {
   return [...new Set(deliveries), ...(dishes.some((d) => d.method === "pickup") ? [m.cards.pickupOnDay] : [])];
 }
 
-function MealRow({ meal, plan, changed, editable, m }: {
-  meal: PlanMeal; plan: Plan; changed: boolean; editable: boolean; m: Messages;
+const Day = ({ slot, m }: { slot: MealSlot; m: Messages }) => (
+  <span className={styles.day}>
+    <b>{m.weekdays[weekdayOf(slot.date)]}</b>
+    <span>{m.dayAndMeal(slot.date, slot.mealTime)}</span>
+  </span>
+);
+
+/** Everything in a row but the day. movable makes the picture a grip, and the details offer the days */
+function MealCells({ meal, plan, movable, editable, m }: {
+  meal: PlanMeal; plan: Plan; movable: boolean; editable: boolean; m: Messages;
 }) {
   const [main, ...rest] = meal.dishes;
   const name = main!.name;
+  const href = `/items/${main!.id}${movable ? `?meal=${meal.date}-${meal.mealTime}&plan=${plan.proposalId}` : ""}`;
+  const picture = <MealImage src={main!.image} width={72} />;
   return (
-    <li className={styles.planRow} data-changed={changed || undefined}>
-      <span className={styles.day}>
-        <b>{m.weekdays[weekdayOf(meal.date)]}</b>
-        <span>{m.dayAndMeal(meal.date, meal.mealTime)}</span>
-      </span>
-      <MealImage src={main!.image} width={72} />
+    <>
+      {/* The name is the same link, so this one is only for the pointer */}
+      {movable ? (
+        <Link className={styles.grip} href={href} scroll={false} prefetch={false} draggable={false} tabIndex={-1} aria-hidden data-grip>
+          {picture}<span><Icon name="grip" size={16} /></span>
+        </Link>
+      ) : picture}
       <span className={styles.name}>
-        <Link className={styles.nameLink} href={`/items/${main!.id}`} scroll={false}>{name}</Link>
+        <Link className={styles.nameLink} href={href} scroll={false}>{name}</Link>
         <span className={styles.line}>
           {main!.level === 4 ? m.cards.fresh : m.cards.work(mealMinutes(meal), meal.dishes.some((d) => d.needsCooking))}
         </span>
@@ -72,7 +86,7 @@ function MealRow({ meal, plan, changed, editable, m }: {
           </Link>
         )}
       </span>
-    </li>
+    </>
   );
 }
 
@@ -80,8 +94,10 @@ function MealRow({ meal, plan, changed, editable, m }: {
  * A proposed week of meals. Pass actions to allow adjusting, saving and skipping. Also works outside the chat.
  * A plan that is not stored yet has review instead, which stores it and opens the review.
  */
-export async function PlanCard({ plan, now, actions, review }: {
+export async function PlanCard({ plan, now, actions, review, move }: {
   plan: Plan; now: Date; actions?: CardActions; review?: () => Promise<string | null>;
+  /** Lets the user move meals to other days */
+  move?: MoveAction;
 }) {
   const m = await getMessages();
   const efforts = await getEffortNames(await getLocale());
@@ -93,6 +109,7 @@ export async function PlanCard({ plan, now, actions, review }: {
   const open = plan.status === "proposed";
   const change = notice && "found" in notice && notice.found ? notice : null;
   const changed = change && meals.find((meal) => sameSlot(meal, change));
+  const moved = notice?.action === "edit" && notice.movedFrom ? m.cards.moved(notice, notice.movedFrom) : null;
   const minutes = meals.reduce((sum, meal) => sum + mealMinutes(meal), 0);
   const cooking = [...new Map(
     meals.flatMap((meal) => meal.dishes).filter((d) => d.needsCooking).map((d) => [d.menuId, d]),
@@ -111,12 +128,25 @@ export async function PlanCard({ plan, now, actions, review }: {
           <div className={styles.tape}><Tape>{m.cards.startsOn(first.date)}</Tape></div>
         </div>
       )}
-      <ul className={styles.rows}>
-        {meals.map((meal) => (
-          <MealRow key={`${meal.date} ${meal.mealTime}`} meal={meal} plan={plan} changed={open && meal === changed}
-            editable={open && !review} m={m} />
-        ))}
-      </ul>
+      {open && move ? (
+        <PlanRows proposalId={proposalId} status={moved ?? m.cards.moveHint} move={move}
+          rows={slotsOf(plan).map((slot) => {
+            const meal = meals.find((other) => sameSlot(other, slot));
+            return {
+              slot, day: <Day slot={slot} m={m} />, changed: meal !== undefined && meal === changed,
+              meal: meal ? <MealCells meal={meal} plan={plan} movable editable={!review} m={m} /> : null,
+            };
+          })} />
+      ) : (
+        <ul className={styles.rows}>
+          {meals.map((meal) => (
+            <li key={`${meal.date} ${meal.mealTime}`} className={styles.planRow}>
+              <Day slot={meal} m={m} />
+              <MealCells meal={meal} plan={plan} movable={false} editable={false} m={m} />
+            </li>
+          ))}
+        </ul>
+      )}
       {first && (
         <div className={styles.footer}>
           {open && <p className="muted">{m.cards.editHint}</p>}
@@ -126,7 +156,7 @@ export async function PlanCard({ plan, now, actions, review }: {
           </dl>
           {open && actions && (
             <TuneButtons proposalId={proposalId} action={actions.tune}
-              notice={notice && m.cards.notice(notice, changed?.dishes[0]?.name ?? "")} />
+              notice={moved ? null : notice && m.cards.notice(notice, changed?.dishes[0]?.name ?? "")} />
           )}
           {cooking.length > 0 && (
             <details className={styles.steps}>

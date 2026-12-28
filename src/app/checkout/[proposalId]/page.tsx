@@ -13,8 +13,10 @@ import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOutOfArea } from "@/lib/offers";
 import { getRights } from "@/lib/orders";
 import { getPreferences, listAllergens } from "@/lib/preferences";
-import { getCurrentPlan } from "@/lib/proposals";
+import { sameSlot } from "@/lib/planner";
+import { findReplacements, getCurrentPlan } from "@/lib/proposals";
 import { getCheckoutSettings } from "@/lib/settings";
+import { ReplaceButton } from "../replace-button";
 import { RepriceButton } from "../reprice-button";
 import styles from "../checkout.module.css";
 
@@ -41,7 +43,11 @@ function Groups({ review, names, m }: { review: Review; names: Map<string, strin
                 <p>{m.checkout.allergens(m.list(dish.allergens.map((id) => names.get(id) ?? id)))}</p>
                 <p>{m.orders.consumeBy(m.dateTime(dish.consumeBy))}</p>
               </div>
-              {problem && <p className={styles.warning}>{m.checkout.problems[problem]}</p>}
+              {problem && (
+                <p className={styles.warning}>
+                  {problem === "day" ? m.checkout.wrongDay({ date, mealTime }, dish) : m.checkout.problems[problem]}
+                </p>
+              )}
             </div>
             <b>{m.yen(dish.price)}</b>
           </li>
@@ -88,6 +94,9 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
     listAllergens(locale), getCheckoutSettings(),
   ]);
   const review = reviewPlan(plan, { excludedAllergens: prefs.excludedAllergens, outOfArea, rights, now });
+  const wrong = plan.meals.filter((meal) =>
+    review.groups.some((g) => g.lines.some((l) => l.problem !== null && sameSlot(l, meal))));
+  const replacements = await findReplacements(prefs, plan, wrong, locale, now);
   const names = new Map(allergens.map(({ id, name }) => [id, name]));
   const chat = `/chat#${plan.groupId}`;
   const status = review.blocked || plan.meals.length === 0 ? "blocked"
@@ -100,6 +109,26 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
       {back(chat)}
       <main className={styles.page}>
         {status === "blocked" && <p className={styles.warning} role="status">{m.checkout.blocked}</p>}
+        {wrong.length > 0 && (
+          <section className="card">
+            <h2 className={styles.head}>{m.checkout.replacements}</h2>
+            <ul className={styles.rows}>
+              {wrong.map(({ date, mealTime }) => {
+                const other = replacements.find((r) => sameSlot(r, { date, mealTime }));
+                const name = other ? m.list(other.dishes.map((d) => d.name)) : "";
+                return (
+                  <li key={`${date} ${mealTime}`} className={styles.replacement}>
+                    <div className={styles.text}>
+                      <p className="muted">{m.orders.eatAt(date, mealTime)}</p>
+                      {other ? <p><b>{name}</b> {m.yen(other.price)}</p> : <p>{m.checkout.noReplacement}</p>}
+                    </div>
+                    {other && <ReplaceButton proposalId={proposalId} slot={{ date, mealTime }} offerIds={other.dishes.map((d) => d.id)} name={name} />}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
         {review.changed && (
           <div className={styles.warning} role="status">
             {plan.gone > 0 && <p>{m.checkout.gone(plan.gone)}</p>}
