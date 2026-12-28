@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BackButton } from "@/components/back-button";
-import { putInCart } from "@/app/chat/actions";
-import { CartButton, SaveButton } from "@/components/cards/action-button";
+import { SaveButton } from "@/components/cards/action-button";
 import { MealImage } from "@/components/cards/meal-row";
 import { jstDate, jstTime } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
@@ -101,12 +100,11 @@ export default async function ItemPage({ params }: Props) {
             </div>
           </section>
         )}
-        {!problem && <Link className={styles.own} href={`/items/${item.id}/add`}>{m.chooseOwn}</Link>}
         <div className={styles.note}><b>{m.cancelTitle}</b><p className="muted">{m.cancelNote}</p></div>
       </main>
       <footer className={styles.footer}>
         <SaveButton id={item.menuId} saved={savedMenus?.has(item.menuId) ?? false} action={saveItem} />
-        {problem ? <p role="status">{problem}</p> : <CartButton offerId={item.id} action={putInCart} className="button">{m.add}</CartButton>}
+        {problem ? <p role="status">{problem}</p> : <Link className="button" href={`/items/${item.id}/add`}>{m.add}</Link>}
       </footer>
     </>
   );

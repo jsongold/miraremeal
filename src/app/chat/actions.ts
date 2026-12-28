@@ -3,17 +3,17 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { getUser, startGuest } from "@/lib/auth";
-import { addToCart, searchByPanel, searchWeek, sendText, tuneSuggestion, weeklyConditions } from "@/lib/chat";
+import { searchByPanel, sendText, weeklyConditions } from "@/lib/chat";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
-import { PRIORITIES, QUICK_WEEKS } from "@/lib/options";
+import { PRIORITIES } from "@/lib/options";
 import { getPreferences, listAllergens, listAreas, listEfforts, savePreferences } from "@/lib/preferences";
 import { needsRegistration } from "@/lib/registration";
 import {
-  dismissPlan, removeMeal, replaceMeal, type ReviseFailure, savePlan,
+  dismissPlan, removeMeal, replaceMeal, type ReviseFailure, savePlan, tunePlan,
 } from "@/lib/proposals";
 import { getPanelSettings, getPreferenceSettings, getStrategies } from "@/lib/settings";
-import type { MealSlot, PanelConditions, Preferences, Priority, QuickWeek } from "@/lib/types";
+import type { MealSlot, PanelConditions, Preferences, Priority } from "@/lib/types";
 import { isId, parseSlot } from "./ids";
 import { parseConditions, TEXT_MAX } from "./conditions";
 import { parsePreferences } from "./parse-preferences";
@@ -79,27 +79,6 @@ export async function search(input: PanelConditions): Promise<string | null> {
   return run(searchByPanel(userId, prefs, conditions), m.searchFailed);
 }
 
-/** One tap for a kind of week */
-export async function quickSearch(week: QuickWeek): Promise<string | null> {
-  const { userId, prefs } = await requireUser();
-  const m = (await getMessages()).chat;
-  if (!QUICK_WEEKS.includes(week)) return m.invalidConditions;
-  return run(searchWeek(userId, prefs, week), m.searchFailed);
-}
-
-/** Puts an item in the current suggestion and shows the reply in the chat */
-export async function putInCart(offerId: string): Promise<string | null> {
-  const { userId, prefs } = await requireUser();
-  const failed = (await getMessages()).chat.changeFailed;
-  try {
-    if (!isId(offerId) || !(await addToCart(userId, prefs, offerId))) return failed;
-  } catch (error) {
-    console.error(error);
-    return failed;
-  }
-  redirect("/chat");
-}
-
 export async function send(input: string): Promise<string | null> {
   const { userId } = await requireUser();
   const m = (await getMessages()).chat;
@@ -134,7 +113,7 @@ export async function tune(proposalId: string, by: Priority): Promise<string | n
   const { userId, prefs } = await requireUser();
   const m = (await getMessages()).chat;
   if (!isId(proposalId) || !PRIORITIES.includes(by)) return m.changeFailed;
-  return change(() => tuneSuggestion(userId, prefs, proposalId, by), m.changeFailed);
+  return change(() => tunePlan(userId, prefs, proposalId, by), m.changeFailed);
 }
 
 export async function save(proposalId: string, saved: boolean): Promise<string | null> {

@@ -189,17 +189,6 @@ export type Shortage = {
   maxProviders: number;
 };
 
-/** One-tap kinds of week */
-export type QuickWeek = "busy" | "save" | "light";
-
-/** What a hint changed in the suggestion. count is the number of meals that are new or different */
-export type PlanDiff = { count: number; priceDiff: number; minutesDiff: number };
-
-/** Why an item did not go into the suggestion */
-export type CartProblem =
-  | "excluded" | "unavailable" | "conditions" | "week" | "main" | "already"
-  | "budget" | "providers" | "repeat" | "frozen" | "stock";
-
 /** The meals chosen when proposed. The text stays the same even if a shop stops offering them */
 export type Picked = { count: number; meals: MealTime[] };
 
@@ -217,23 +206,9 @@ export type ItemsHint =
  */
 export type ChatEntry = { id: string; createdAt: Date } & (
   | { role: "user"; kind: "text"; body: string }
-  | { role: "user"; kind: "request"; conditions: PanelConditions; week: QuickWeek | null }
-  | { role: "user"; kind: "tune"; by: Priority }
-  | { role: "user"; kind: "cart"; name: string }
+  | { role: "user"; kind: "request"; conditions: PanelConditions }
   | { role: "system"; kind: "guide" }
-  | {
-      role: "system"; kind: "proposal"; plan: Plan; picked: Picked; excluded: string[]; shortage: Shortage | null;
-      /** Only the last entry of a proposal shows its card, so an update moves the card down */
-      latest: boolean;
-      /** Set when a hint updated an earlier suggestion */
-      change: PlanDiff | null;
-      /** The item a hint put in */
-      placed: (MealSlot & { name: string }) | null;
-      /** Items put in earlier that no longer fit */
-      leftOut: string[];
-    }
-  | { role: "system"; kind: "not-tuned" }
-  | { role: "system"; kind: "not-placed"; name: string; problem: CartProblem }
+  | { role: "system"; kind: "proposal"; plan: Plan; picked: Picked; excluded: string[]; shortage: Shortage | null }
   | { role: "system"; kind: "items"; results: ItemResults; count: number; excluded: string[] }
   | { role: "system"; kind: "no-result"; hint: Shortage | ItemsHint; excluded: string[] }
 );

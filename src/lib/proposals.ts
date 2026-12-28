@@ -118,18 +118,6 @@ export async function insertProposal(
   return created.id;
 }
 
-/** Replaces the user's own valid proposal with a new version and returns its ID. null for an old version */
-export async function addVersion(
-  tx: TransactionSql, userId: string, now: Date, proposalId: string, next: Omit<NewVersion, "version" | "savedAt">,
-): Promise<string | null> {
-  const [locked] = await tx<{ version: number; savedAt: Date | null }[]>`
-    select version, saved_at from proposals
-    where id = ${proposalId} and user_id = ${userId} and status = 'proposed' for update`;
-  if (!locked) return null;
-  await tx`update proposals set status = 'superseded' where id = ${proposalId}`;
-  return insertProposal(tx, userId, now, { ...next, version: locked.version + 1, savedAt: locked.savedAt });
-}
-
 async function addEvent(
   tx: TransactionSql, proposalId: string, action: PlanNotice["action"] | "dismiss", now: Date, result: object = {},
 ): Promise<void> {
@@ -149,8 +137,6 @@ async function revise(
   action: Priority | "edit" | "remove",
   now: Date,
   decide: (plan: Plan) => Promise<Revision | ReviseFailure | null>,
-  /** Runs in the same transaction. change is null if nothing could change */
-  log?: (tx: TransactionSql, plan: Plan, change: PlanChange | null) => Promise<void>,
 ): Promise<ReviseFailure | null> {
   const plan = await getCurrentPlan(userId, proposalId, DEFAULT_LOCALE);
   if (!plan) return "stale";
@@ -165,7 +151,6 @@ async function revise(
     if (!locked) return "stale";
     if (!revision) {
       await addEvent(tx, proposalId, action, now, { found: false });
-      await log?.(tx, plan, null);
       return null;
     }
     const { slot, meal } = revision;
@@ -183,7 +168,6 @@ async function revise(
       ...plan, meals, shipping, version: locked.version + 1, savedAt: locked.savedAt,
     });
     await addEvent(tx, created!, action, now, { found: true, ...change });
-    await log?.(tx, plan, change);
     return null;
   });
 }
@@ -193,7 +177,6 @@ const limitsOf = (plan: Plan, rules: PlanningRules) => ({ ...rules, budget: plan
 /** Makes the whole week cheaper, better or less work by replacing the one meal that helps the most */
 export async function tunePlan(
   userId: string, prefs: Preferences, proposalId: string, by: Priority, now = new Date(),
-  log?: Parameters<typeof revise>[5],
 ): Promise<ReviseFailure | null> {
   return revise(userId, proposalId, by, now, async (plan) => {
     const rules = await getPlanningRules();
@@ -206,7 +189,7 @@ export async function tunePlan(
     const mealsAtHand = bySlot.map((list) => list.filter((m) => m.price <= maxMealPrice(plan, rules)));
     const found = tuneWeek(meals, mealsAtHand, by, conditions, rules);
     return found && { slot: found.meal, meal: found.meal };
-  }, log);
+  });
 }
 
 const maxMealPrice = ({ conditions, weekStart }: Plan, rules: PlanningRules) =>
@@ -234,7 +217,16 @@ export async function replaceMeal(
 export async function repricePlan(userId: string, proposalId: string, now = new Date()): Promise<string | null> {
   const plan = await getCurrentPlan(userId, proposalId, DEFAULT_LOCALE);
   if (!plan || plan.meals.length === 0) return null;
-  return db().begin((tx) => addVersion(tx, userId, now, proposalId, { ...plan, shipping: shippingOf(plan.meals) }));
+  return db().begin(async (tx) => {
+    const [locked] = await tx<{ version: number; savedAt: Date | null }[]>`
+      select version, saved_at from proposals
+      where id = ${proposalId} and user_id = ${userId} and status = 'proposed' for update`;
+    if (!locked) return null;
+    await tx`update proposals set status = 'superseded' where id = ${proposalId}`;
+    return insertProposal(tx, userId, now, {
+      ...plan, shipping: shippingOf(plan.meals), version: locked.version + 1, savedAt: locked.savedAt,
+    });
+  });
 }
 
 /**
@@ -255,8 +247,7 @@ export async function movePlan(guestId: string, memberId: string, proposalId: st
     await tx`
       insert into chat_messages (user_id, kind, payload)
       select ${memberId}, kind, payload from chat_messages
-      where user_id = ${guestId} and kind = 'proposal' and payload ->> 'groupId' = ${row.groupId}
-      order by id desc limit 1`;
+      where user_id = ${guestId} and kind = 'proposal' and payload ->> 'groupId' = ${row.groupId}`;
     // If the member has no preferences yet, use the guest's, so that excluded allergens are not lost
     await tx`
       insert into preferences select (jsonb_populate_record(p, jsonb_build_object('user_id', ${memberId}::uuid))).*

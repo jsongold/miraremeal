@@ -5,10 +5,9 @@ import { createContext, use, useEffect, useLayoutEffect, useRef, useState, useTr
 import { Icon } from "@/components/icon";
 import { TabBar } from "@/components/tab-bar";
 import { useMessages } from "@/lib/i18n/client";
-import { PRIORITIES, QUICK_WEEKS } from "@/lib/options";
 import type { PanelSettings } from "@/lib/settings";
 import type { PanelConditions, Preferences } from "@/lib/types";
-import { quickSearch, search, send, tune } from "./actions";
+import { search, send } from "./actions";
 import styles from "./chat.module.css";
 import { Composer } from "./composer";
 import { type Draft, draftFrom, toConditions } from "./conditions";
@@ -33,8 +32,6 @@ export function OpenPanelButton({ conditions }: { conditions?: PanelConditions }
 }
 
 type Props = {
-  /** The suggestion that hints update, or null if there is none */
-  currentId: string | null;
   newestId: string | null;
   registered: Draft;
   searched: Draft;
@@ -47,9 +44,8 @@ type Props = {
 };
 
 /** The conversation, with the input and the search panel below */
-export function ChatScreen({ currentId, newestId, registered, searched, settings, prefs, choices, change, children }: Props) {
-  const messages = useMessages();
-  const m = messages.chat;
+export function ChatScreen({ newestId, registered, searched, settings, prefs, choices, change, children }: Props) {
+  const m = useMessages().chat;
   const log = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement>(null);
   const shownId = useRef<string | null>(undefined);
@@ -169,21 +165,6 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
 
       <div className={styles.dock} hidden={panelOpen}>
         {error && <p className="error" role="alert">{error}</p>}
-        <div className={styles.quick} role="group" aria-label={m.quick}>
-          {currentId === null
-            ? QUICK_WEEKS.map((week) => (
-                <button key={week} type="button" className="chip" disabled={pending}
-                  onClick={() => request(m.searching, () => quickSearch(week))}>
-                  {messages.talk.weeks[week]}
-                </button>
-              ))
-            : PRIORITIES.map((by) => (
-                <button key={by} type="button" className="chip" disabled={pending}
-                  onClick={() => request(m.tuning, () => tune(currentId, by))}>
-                  {messages.cards.tunings[by]}
-                </button>
-              ))}
-        </div>
         <Composer pending={pending} onSend={handleSend} onOpenPanel={openPanel} />
       </div>
       <div hidden={panelOpen}><TabBar current="chat" /></div>

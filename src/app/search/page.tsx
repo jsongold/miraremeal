@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { putInCart } from "@/app/chat/actions";
-import { CartButton } from "@/components/cards/action-button";
 import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
 import { TabBar } from "@/components/tab-bar";
@@ -62,9 +60,9 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
               </div>
               <div className={styles.plate}>
                 <MealImage src={offer.image} width={104} />
-                <CartButton offerId={offer.id} action={putInCart} className={styles.add} label={m.add(offer.name)}>
+                <Link className={styles.add} href={`/items/${offer.id}/add`} aria-label={m.add(offer.name)}>
                   <Icon name="add" />
-                </CartButton>
+                </Link>
               </div>
             </li>
           ))}

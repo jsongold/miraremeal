@@ -6,8 +6,7 @@ import type { RightStatus } from "../order-views";
 import type { ReviseFailure } from "../proposals";
 import type { SearchQuery } from "../search";
 import type {
-  DateString, Effort, ItemsHint, Loosening, MealTime, Method, NutritionGoal, Offer, PanelConditions, PlanDiff, PlanNotice, Priority, QuickWeek,
-  ReasonCode, Shortage, Weekday,
+  DateString, Effort, ItemsHint, Loosening, MealTime, Method, NutritionGoal, Offer, PanelConditions, PlanNotice, Priority, ReasonCode, Shortage, Weekday,
 } from "../types";
 
 // Japanese text for the UI. Other languages follow this shape (Messages).
@@ -186,7 +185,6 @@ export const ja = {
     privacy: "氏名や住所は書かないでください。",
     searching: "さがしています…",
     sending: "送っています…",
-    quick: "すぐ伝える",
     networkError: "通信できませんでした。もう一度試してください。",
     invalidConditions: "この条件ではさがせません。操作パネルで選び直してください。",
     searchFailed: "さがせませんでした。もう一度試してください。",
@@ -273,8 +271,8 @@ export const ja = {
     orderUntil: (at: string) => `${at}まで予約できます。`,
     orderClosed: "予約の受付は終わりました。",
     confirm: "確認へ進む",
-    itemsLater: "価格を押すと、今の献立に入れます。1品だけの注文は、まだできません。",
-    toCart: (name: string, price: string) => `${name}（${price}）をカートに入れる`,
+    itemsLater: "1品だけの注文は、まだできません。商品を開いて、献立に入れてください。",
+    reserve: (name: string, price: string) => `${name}を${price}で確認へ進む`,
     pickupAt: (day: DateString, meal: MealTime) => `${date(day)}の${mealTimes[meal]}にお店で受け取り`,
     deliveredAt: (at: string) => `${at}から配送`,
     dismiss: "今週は見送る",
@@ -347,7 +345,7 @@ export const ja = {
     noneExcluded: "除くアレルゲンは選ばれていません。",
     changeExcluded: "Chat で変える",
     empty: "条件に合う商品がありません。条件を減らすと、見つかることがあります。",
-    add: (name: string) => `${name}をカートに入れる`,
+    add: (name: string) => `${name}を献立に入れる`,
   },
   item: {
     back: "戻る",
@@ -382,8 +380,7 @@ export const ja = {
     excluded: "あなたが除いているアレルゲンを含みます。献立には入れられません。",
     closed: "この商品の注文は締め切られました。",
     soldOut: "この商品は売り切れました。",
-    add: "カートに入れる",
-    chooseOwn: "入れる食事を自分で選ぶ",
+    add: "献立に入れる",
     chooseMeal: "どの食事に入れますか？",
     chooseNote: "選ぶと、価格と手間の差を見てから決められます。",
     now: (names: string[]) => `今は、${names.join("、")}`,
@@ -515,22 +512,6 @@ export const ja = {
       ].join("、") + `で${c.mode === "plan" ? "献立" : "商品"}をさがす`,
     plan: (weekStart: DateString, meals: MealTime[], count: number, budget: number) =>
       `${date(weekStart)}からの週の${meals.map((m) => `${mealTimes[m]}ごはん`).join("と")}を${count}食選びました。送料を入れて、予算の${yen(budget)}以内です。`,
-    /** One-tap kinds of week, also shown as what the user said */
-    weeks: { busy: "忙しい週", save: "節約したい", light: "軽めに食べたい" } as Record<QuickWeek, string>,
-    cart: (name: string) => `${name}をカートに入れる`,
-    placed: (name: string, day: DateString, meal: MealTime) => `${name}を${date(day)}の${mealTimes[meal]}に入れました。`,
-    updated: ({ count, ...change }: PlanDiff) =>
-      count === 0 && change.priceDiff === 0 ? "提案の内容は変わりません。" : `提案を${count}食変えました。${difference(change)}`,
-    leftOut: (names: string[]) => `カートに入れた${names.join("、")}は、条件に合わず外れました。`,
-    notPlaced: (name: string) => `${name}は、今の提案に入れられませんでした。`,
-    cartProblems: {
-      excluded: "除いているアレルゲンを含みます。",
-      unavailable: "締め切りを過ぎたか、売り切れています。",
-      conditions: "手間の上限か、受け取り方の条件に合いません。",
-      week: "提案の週の、選んだ日に食べられません。",
-      main: "一緒に食べる主菜のある日がありません。",
-      already: "もう提案に入っています。",
-    },
     items: (weekStart: DateString, count: number) =>
       `${date(weekStart)}からの週に、条件に合う商品が${count}件ありました。`,
     noResult: "条件に合う食事が見つかりませんでした。",

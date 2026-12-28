@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { ensureWeeklySuggestion, getChat } from "@/lib/chat";
-import { jstDate, mondayOf } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { getPreferences } from "@/lib/preferences";
 import { needsRegistration } from "@/lib/registration";
@@ -33,13 +32,9 @@ export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
     getChat(user.id, locale), loadPreferenceChoices(), getPanelSettings(), searchParams, getSavedMenuIds(user.id),
   ]);
   const registered = registeredDraft(prefs, settings);
-  const thisWeek = mondayOf(jstDate(now));
-  const current = entries.findLast((e) =>
-    e.kind === "proposal" && e.plan.status === "proposed" && e.plan.weekStart >= thisWeek);
 
   return (
     <ChatScreen
-      currentId={current?.kind === "proposal" ? current.plan.proposalId : null}
       newestId={entries.at(-1)?.id ?? null}
       registered={registered}
       searched={lastSearchedDraft(entries, registered, settings)}
