@@ -71,13 +71,13 @@ export const en: Messages = {
   app: {
     notFound: "Page not found",
     notFoundLead: "The link is old, or the item is no longer offered.",
-    toChat: "Open Chat",
+    toChat: "Open Plan",
     broken: "This page could not be shown",
     brokenLead: "Please wait a moment and try again.",
     retry: "Try again",
     description: "Reserve a week of meals from shops near you.", language: "Language",
   },
-  nav: { label: "Main", chat: "Chat", search: "Search", orders: "Orders", me: "My page" },
+  nav: { label: "Main", chat: "Plan", search: "Search", orders: "Orders", me: "My page" },
 
   login: {
     pageTitle: "Get started",
@@ -128,19 +128,19 @@ export const en: Messages = {
 
   me: {
     account: "Account",
-    guest: "Log in to use the same preferences and chat on other devices. You can also sign up with this button.",
+    guest: "Log in to use the same preferences and plans on other devices. You can also sign up with this button.",
     login: "Log in or sign up",
     logOut: "Log out",
     preferences: "Meal preferences",
     weekly: "Weekly suggestions",
     weeklyOn: "On",
     weeklyOff: "Off",
-    change: "Change preferences in Chat",
+    change: "Change preferences in Plan",
     support: "Contact us",
   },
 
   chat: {
-    title: "Chat",
+    title: "Plan",
     chooseConditions: "Set conditions",
     log: "Conversation",
     you: "You",
@@ -308,7 +308,7 @@ export const en: Messages = {
     sorts: { ease: "Least effort", price: "Lowest price", protein: "Most protein", kcal: "Least energy", salt: "Least salt" },
     excluded: (names) => `Items with ${names.join(", ")} are not shown.`,
     noneExcluded: "No allergens are excluded.",
-    changeExcluded: "Change in Chat",
+    changeExcluded: "Change in Plan",
     empty: "No items match. Try removing a filter.",
     add: (name) => `Add ${name} to cart`,
   },
@@ -355,8 +355,8 @@ export const en: Messages = {
     saved: "Saved",
     noPlan:
       "No meal in your current plans can take this item. The day, effort limit or delivery method does not match, or the meals have no main dish.",
-    noPreferences: "First, build a week of meals in Chat.",
-    openChat: "Open Chat",
+    noPreferences: "First, build a week of meals in Plan.",
+    openChat: "Open Plan",
   },
 
   orders: {
@@ -388,7 +388,7 @@ export const en: Messages = {
     savedNote: "You have not ordered these yet. Prices and stock are not reserved.",
     plans: "Meal plans",
     items: "Items",
-    noPlans: "No saved plans. You can save one from a plan in Chat.",
+    noPlans: "No saved plans. You can save one in the Plan tab.",
     noItems: "No saved items. You can save one from its details page.",
     planTitle: (from, to, n) => `${from === to ? date(from) : `${date(from)} – ${date(to)}`}, ${count(n, "meal")}`,
     planNote: (work, until) => `Work at home: ${work}. Order by ${until}.`,
@@ -437,8 +437,8 @@ export const en: Messages = {
       `You can put a meal up for resale before you pick it up, or before the shop starts preparing the delivery. If it sells, you get the amount minus a fee as credit, valid for ${days} days. Meals not picked up at the shop go up for resale automatically, and expire if they do not sell.`,
     pay: (total) => `Agree and pay ${total}`,
     payLater: "Payment is not available yet. Nothing has been ordered.",
-    stale: "This plan was updated or skipped. Please check the current plan in Chat.",
-    noPreferences: "Please choose your preferences in Chat first, so we can check the allergens you exclude.",
+    stale: "This plan was updated or skipped. Please check the current one in the Plan tab.",
+    noPreferences: "Please choose your preferences in Plan first, so we can check the allergens you exclude.",
     failed: "Could not review again. Please try again.",
   },
   address: {

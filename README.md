@@ -1,6 +1,6 @@
 # MiraReMeal
 
-Reserve a week of meals from nearby shops at once. So far there is Chat (preferences, suggestions, search), Search, Orders (ordered, saved, calendar), My page, signup and the order review. Payments and placing orders do not exist yet. People can start without signing up and are asked to sign up at their first order. Available in Japanese and English.
+Reserve a week of meals from nearby shops at once. So far there is Plan (preferences, suggestions, search), Search, Orders (ordered, saved, calendar), My page, signup and the order review. Payments and placing orders do not exist yet. People can start without signing up and are asked to sign up at their first order. Available in Japanese and English.
 
 ## Run
 

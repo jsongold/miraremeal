@@ -80,14 +80,14 @@ export const ja = {
   app: {
     notFound: "ページが見つかりません",
     notFoundLead: "リンクが古いか、商品の提供が終わっています。",
-    toChat: "Chat を開く",
+    toChat: "Plan を開く",
     broken: "表示できませんでした",
     brokenLead: "少し待ってから、もう一度試してください。",
     retry: "もう一度試す",
     description: "近くのお店の食事を、1週間分まとめて予約できます。", language: "言語",
   },
   // The Japanese names of the menu tabs are not decided yet
-  nav: { label: "メイン", chat: "Chat", search: "Search", orders: "Orders", me: "My page" },
+  nav: { label: "メイン", chat: "Plan", search: "Search", orders: "Orders", me: "My page" },
 
   login: {
     pageTitle: "はじめる",
@@ -145,12 +145,12 @@ export const ja = {
     weekly: "毎週のおすすめ",
     weeklyOn: "受け取る",
     weeklyOff: "受け取らない",
-    change: "Chat で好みを変える",
+    change: "Plan で好みを変える",
     support: "問い合わせ",
   },
 
   chat: {
-    title: "Chat",
+    title: "Plan",
     chooseConditions: "条件を選ぶ",
     log: "会話",
     you: "あなた",
@@ -324,7 +324,7 @@ export const ja = {
     } as Record<SearchQuery["sort"], string>,
     excluded: (names: string[]) => `${names.join("、")}を含む商品は出していません。`,
     noneExcluded: "除くアレルゲンは選ばれていません。",
-    changeExcluded: "Chat で変える",
+    changeExcluded: "Plan で変える",
     empty: "条件に合う商品がありません。条件を減らすと、見つかることがあります。",
     add: (name: string) => `${name}をカートに入れる`,
   },
@@ -370,8 +370,8 @@ export const ja = {
     weekOf: (weekStart: DateString) => `${date(weekStart)}からの献立`,
     saved: "保存中",
     noPlan: "入れられる食事が、今の献立にありません。食べられる日、手間の上限、受け取り方が合わないか、主菜のない食事です。",
-    noPreferences: "先に、Chat で1週間の献立を組んでください。",
-    openChat: "Chat を開く",
+    noPreferences: "先に、Plan で1週間の献立を組んでください。",
+    openChat: "Plan を開く",
   },
 
   orders: {
@@ -405,7 +405,7 @@ export const ja = {
     savedNote: "まだ注文していないものです。価格と在庫は確保されていません。",
     plans: "献立",
     items: "商品",
-    noPlans: "保存した献立はありません。Chat の献立から保存できます。",
+    noPlans: "保存した献立はありません。Plan の献立から保存できます。",
     noItems: "保存した商品はありません。商品の詳細から保存できます。",
     planTitle: (from: DateString, to: DateString, count: number) =>
       from === to ? `${date(from)}、${count}食` : `${date(from)}〜${date(to)}、${count}食`,
@@ -455,8 +455,8 @@ export const ja = {
       `店で受け取る前か、発送の準備が始まる前なら、リセールに出せます。売れると、手数料を引いた額が${days}日使える残高になります。お店で受け取らなかった食事は、自動でリセールに出し、売れなければ失効します。`,
     pay: (total: string) => `同意して支払う ${total}`,
     payLater: "支払いは、まだ使えません。注文は確定していません。",
-    stale: "この献立は、新しくなったか、見送り済みです。Chat で今の献立を確かめてください。",
-    noPreferences: "除くアレルゲンを確かめるため、先に Chat で好みを選んでください。",
+    stale: "この献立は、新しくなったか、見送り済みです。Plan で今の献立を確かめてください。",
+    noPreferences: "除くアレルゲンを確かめるため、先に Plan で好みを選んでください。",
     failed: "確認し直せませんでした。もう一度試してください。",
   },
   address: {
