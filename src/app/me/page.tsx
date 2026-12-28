@@ -5,6 +5,8 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import { TabBar } from "@/components/tab-bar";
 import { getUser } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n/server";
+import { getPreferences } from "@/lib/preferences";
+import { getSupport } from "@/lib/settings";
 import { logOut } from "./actions";
 import styles from "./me.module.css";
 
@@ -13,7 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function MyPage() {
-  const [user, messages] = await Promise.all([getUser(), getMessages()]);
+  const [user, messages, support] = await Promise.all([getUser(), getMessages(), getSupport()]);
+  const prefs = user && (await getPreferences(user.id));
   const m = messages.me;
   return (
     <>
@@ -33,15 +36,30 @@ export default async function MyPage() {
             </div>
           )}
         </section>
+        <section className="card" aria-labelledby="preferences">
+          <h2 id="preferences" className={styles.title}>{m.preferences}</h2>
+          {prefs && (
+            <Link className={styles.row} href="/chat?change=weekly">
+              <span>{m.weekly}</span>
+              <span className={styles.value}>{prefs.suggestionsEnabled ? m.weeklyOn : m.weeklyOff}<Icon name="next" /></span>
+            </Link>
+          )}
+          <Link className={styles.row} href="/chat?change"><span>{prefs ? m.change : m.answer}</span><Icon name="next" /></Link>
+        </section>
         <section className="card" aria-labelledby="language">
           <div className={styles.row}>
             <h2 id="language">{messages.app.language}</h2>
             <LanguageSwitcher />
           </div>
         </section>
-        <section className="card" aria-labelledby="preferences">
-          <Link className={styles.row} href="/chat?change"><h2 id="preferences">{m.preferences}</h2><Icon name="next" /></Link>
-        </section>
+        {support && (
+          <section className="card" aria-labelledby="support">
+            <h2 id="support" className={styles.title}>{m.support}</h2>
+            <a className={styles.row} href={`mailto:${support.email}`}>
+              <span className={styles.email}>{support.email}</span><Icon name="next" />
+            </a>
+          </section>
+        )}
       </main>
       <TabBar current="me" />
     </>

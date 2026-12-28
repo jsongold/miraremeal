@@ -6,14 +6,22 @@ import type { PanelConditions, PlanningRules, Preferences } from "./types";
 
 // 設定は settings の表に持つ。変更は行を足して行うので、変えた人と日時が残る。
 
-async function readSetting<T>(key: string): Promise<T> {
+async function findSetting<T>(key: string): Promise<T | null> {
   const [row] = await db()<{ value: T }[]>`
     select value from settings
     where key = ${key} and effective_from <= now()
     order by effective_from desc, id desc limit 1`;
-  if (!row) throw new Error(`設定がありません: ${key}`);
-  return row.value;
+  return row ? row.value : null;
 }
+
+async function readSetting<T>(key: string): Promise<T> {
+  const value = await findSetting<T>(key);
+  if (value === null) throw new Error(`設定がありません: ${key}`);
+  return value;
+}
+
+/** 運営者への問い合わせ先（FR-52）。決まるまでは設定がなく、画面にも出さない */
+export const getSupport = cache(() => findSetting<{ email: string }>("support"));
 
 /** 今の Mode で、それぞれの決まりごとに使う戦略の名前 */
 export type Strategies = { registration: string; planning: string };

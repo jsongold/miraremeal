@@ -136,7 +136,13 @@ export const ja = {
     guest: "ログインすると、ほかの端末でも同じ好みと会話を使えます。登録も同じボタンからできます。",
     login: "ログイン・登録",
     logOut: "ログアウト",
-    preferences: "Chat で献立の好みを変える",
+    preferences: "献立の好み",
+    weekly: "毎週のおすすめ",
+    weeklyOn: "受け取る",
+    weeklyOff: "受け取らない",
+    change: "Chat で好みを変える",
+    answer: "Chat で好みを答える",
+    support: "問い合わせ",
   },
 
   /** はじめて開いたときの会話 */

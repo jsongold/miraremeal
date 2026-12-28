@@ -130,7 +130,13 @@ export const en: Messages = {
     guest: "Log in to use the same preferences and chat on other devices. You can also sign up with this button.",
     login: "Log in or sign up",
     logOut: "Log out",
-    preferences: "Change meal preferences in Chat",
+    preferences: "Meal preferences",
+    weekly: "Weekly suggestions",
+    weeklyOn: "On",
+    weeklyOff: "Off",
+    change: "Change preferences in Chat",
+    answer: "Set your preferences in Chat",
+    support: "Contact us",
   },
 
   first: {
