@@ -14,7 +14,7 @@ import { getDraft, getPickedMenus } from "./order-draft";
 import { getPlanningRules } from "./settings";
 import type {
   CartProblem, DateString, Meal, MealSlot, MealTime, Offer, Picked, Plan, PlanMeal, PlanningRules, Preferences,
-  SearchConditions, Shortage, Taps, Taste,
+  SearchConditions, Shortage, Taps,
 } from "./types";
 
 // The set of dishes that Plan offers. It is built from the settings each time and only stored once it goes into Orders.
@@ -228,8 +228,6 @@ export async function getCurrentSuggestion(
   const [plan] = row ? await getPlans(userId, [row.groupId], locale) : [];
   return row && plan ? { plan, shortage: row.shortage } : null;
 }
-
-const menusOf = (meals: PlanMeal[]) => meals.flatMap((meal) => meal.dishes.map((d) => d.menuId));
 
 /**
  * Puts an item in the current suggestion where it fits. Without a suggestion, builds a week around it.

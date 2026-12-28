@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type * as Chat from "@/lib/chat";
 import type { db as Db } from "@/lib/db";
 import { addDays, jstDate, mondayOf } from "@/lib/dates";
 import {
@@ -11,7 +10,7 @@ import type * as Proposals from "@/lib/proposals";
 import type * as Saved from "@/lib/saved";
 import type { PanelConditions, Preferences } from "@/lib/types";
 import { resetDatabase } from "../scripts/reset";
-import { storedPlans } from "./stored-plans";
+import { storedPlans, storePlan } from "./stored-plans";
 
 const SUNDAY = new Date("2027-01-03T18:00:00+09:00");
 function right(id: string, date: string, over: Partial<Right> = {}, item: Partial<Right["item"]> = {}): Right {
@@ -68,11 +67,10 @@ describe("saved items and rights", () => {
     excludedAllergens: [], nutritionGoal: "balance", freshMethod: "pickup", suggestionsEnabled: false,
   };
   const CONDITIONS: PanelConditions = {
-    mode: "plan", lunchDays: [0, 1, 2], dinnerDays: [], budget: 1200, kind: "any", goal: "balance", maxEffort: "heat",
+    mode: "plan", lunchDays: [0, 1, 2], dinnerDays: [], budget: 1200, kinds: [], goal: "balance", maxEffort: "heat",
     priorities: [], method: "any",
   };
   let db: typeof Db;
-  let chat: typeof Chat;
   let proposals: typeof Proposals;
   let saved: typeof Saved;
   let orders: typeof Orders;
@@ -86,7 +84,6 @@ describe("saved items and rights", () => {
     await resetDatabase(url);
     process.env.DATABASE_URL = url;
     ({ db } = await import("@/lib/db"));
-    chat = await import("@/lib/chat");
     proposals = await import("@/lib/proposals");
     saved = await import("@/lib/saved");
     orders = await import("@/lib/orders");
@@ -117,7 +114,7 @@ describe("saved items and rights", () => {
   });
 
   it("lists only saved plans and counts meals that cannot be ordered", async () => {
-    await chat.buildSuggestion(userId, PREFS, { ...CONDITIONS, freshMethod: PREFS.freshMethod }, EARLY);
+    await storePlan(userId, PREFS, { ...CONDITIONS, freshMethod: PREFS.freshMethod }, EARLY);
     expect(await proposals.getSavedPlans(userId, "ja")).toEqual([]);
     const [entry] = await storedPlans(userId);
     expect(await proposals.savePlan(userId, entry!.proposalId, true, EARLY)).toBeNull();

@@ -1,6 +1,6 @@
 import { addDays } from "./dates";
 import type {
-  Meal, MealSlot, MealTime, NutritionGoal, Offer, PanelConditions, PlanningRules, Priority, ReasonCode,
+  Meal, MealSlot, MealTime, NutritionGoal, Offer, PlanningRules, Priority, ReasonCode,
   SearchConditions, Taste, Weekday,
 } from "./types";
 
