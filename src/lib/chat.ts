@@ -140,6 +140,8 @@ async function findWeek(
   const candidates = await db()<Offer[]>`
     select ${offerColumns(DEFAULT_LOCALE)} from offer_details
     where area_id = ${prefs.areaId}
+      and level = 4 -- 複数の品を組み合わせるまでは、1品で1食になるできたてだけを出す
+      and method = ${prefs.freshMethod}
       and pickup_date >= ${firstMonday}::date
       and pickup_date < ${addDays(firstMonday, 7 * WEEKS_AHEAD)}::date
       and order_deadline > ${now}
@@ -254,14 +256,9 @@ async function addProposal(
   });
 }
 
-/** その週のおすすめを、まだなければ1つだけ作る */
-export async function ensureWeeklySuggestion(
-  userId: string,
-  prefs: Preferences,
-  now = new Date(),
-): Promise<void> {
-  if (!prefs.suggestionsEnabled) return;
-  const conditions: SearchConditions = {
+/** 登録した好みで1週間分を組むときの条件 */
+export function weeklyConditions(prefs: Preferences): SearchConditions {
+  return {
     mode: "plan",
     lunchDays: prefs.lunchDays,
     dinnerDays: prefs.dinnerDays,
@@ -269,6 +266,16 @@ export async function ensureWeeklySuggestion(
     kind: "any",
     goal: prefs.nutritionGoal,
   };
+}
+
+/** その週のおすすめを、まだなければ1つだけ作る */
+export async function ensureWeeklySuggestion(
+  userId: string,
+  prefs: Preferences,
+  now = new Date(),
+): Promise<void> {
+  if (!prefs.suggestionsEnabled) return;
+  const conditions = weeklyConditions(prefs);
   const { weekStart, offers } = await findWeek(prefs, conditions, now);
   const { lines, missing } = buildPlan(conditions, offers);
   if (lines.length === 0) return;

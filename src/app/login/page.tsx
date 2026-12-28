@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  if (await getUser()) redirect("/");
+  if ((await getUser())?.email) redirect("/");
   const m = (await getMessages()).login;
   return (
     <main className={styles.page}>

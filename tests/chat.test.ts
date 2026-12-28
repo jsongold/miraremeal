@@ -17,7 +17,8 @@ const NOW = new Date(DEADLINE.getTime() - 60_000);
 
 const PREFS: Preferences = {
   areaId: "sample", lunchDays: [0, 1, 2, 3, 4], dinnerDays: [], weeklyBudget: 4500,
-  excludedAllergens: ["shrimp"], nutritionGoal: "protein", suggestionsEnabled: true,
+  maxEffort: "heat", priorities: [],
+  excludedAllergens: ["shrimp"], nutritionGoal: "protein", freshMethod: "pickup", suggestionsEnabled: true,
 };
 const CONDITIONS: SearchConditions = {
   mode: "plan", lunchDays: [0, 1, 2, 3, 4], dinnerDays: [], budget: 4500, kind: "fish", goal: "salt",

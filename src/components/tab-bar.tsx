@@ -7,7 +7,7 @@ import { Icon } from "./icon";
 const TABS = [
   { id: "chat", icon: "chat", href: "/chat" },
   { id: "search", icon: "search", href: null },
-  { id: "plan", icon: "calendar", href: null },
+  { id: "orders", icon: "bag", href: null },
   { id: "me", icon: "person", href: null },
 ] as const;
 

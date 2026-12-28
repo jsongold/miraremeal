@@ -1,6 +1,6 @@
 # MiraReMeal
 
-近くのお店の食事を、1週間分まとめて予約できるサービスです。今あるのは、会員登録、好みの登録、チャット（おすすめと検索）です。日本語と英語で使えます。
+近くのお店の食事を、1週間分まとめて予約できるサービスです。今あるのは、好みの登録、チャット（おすすめと検索）、会員登録です。会員登録をしなくても使い始められ、登録は最初の注文のときに求めます。日本語と英語で使えます。
 
 ## 動かす
 
@@ -30,6 +30,8 @@ pnpm test                    # TEST_DATABASE_URL のデータベースを初期�
 - `supabase/migrations/` 表の定義。標準の PostgreSQL の機能だけを使う
 - `src/lib/planner.ts` 献立を組むルール。データベースにも画面にも依存しない
 - `src/lib/chat.ts` チャットの読み書きと、おすすめ、検索
+- `src/lib/settings.ts` 決まりごとの選び方（Mode）と選択肢。中身は `settings` の表にあり、変更は行を足して行う
+- `src/lib/registration.ts` 会員登録を求める時点
 - `src/lib/auth.ts` ログイン。`supabase-login.ts` がメールアドレスを確かめ、ログインの状態は自前の Cookie で持つ
 - `src/lib/i18n/` 言語ごとの文。`ja.ts` が元の形で、言語を足すときは同じ形のファイルを作り、`locales.ts` と `messages.ts` に加える。料理、アレルゲン、エリアの名前の訳は、表の `name_translations` に入れる
 - `src/app/` 画面

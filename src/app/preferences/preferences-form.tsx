@@ -2,10 +2,9 @@
 
 import { useActionState } from "react";
 import { useMessages } from "@/lib/i18n/client";
-import { GOALS } from "@/lib/options";
-import type { Allergen, Area, Preferences } from "@/lib/types";
+import { GOALS, METHODS, PRIORITIES } from "@/lib/options";
+import type { Allergen, Area, EffortOption, Preferences } from "@/lib/types";
 import { submitPreferences } from "./actions";
-import { BUDGETS } from "./budgets";
 import styles from "./preferences.module.css";
 
 type Option = { value: string | number; label: string };
@@ -26,8 +25,12 @@ function Chips({ type, name, options, selected }: {
 
 const toOption = ({ id, name }: { id: string; name: string }) => ({ value: id, label: name });
 
-export function PreferencesForm({ initial, areas, allergens }: {
+/** 好みの入力。first は、使い始めるときに Chat の中で聞く場合 */
+export function PreferencesForm({ first, initial, budgets, areas, allergens, efforts }: {
+  first: boolean;
   initial: Preferences;
+  budgets: number[];
+  efforts: EffortOption[];
   areas: Area[];
   allergens: Allergen[];
 }) {
@@ -41,7 +44,9 @@ export function PreferencesForm({ initial, areas, allergens }: {
 
   return (
     // React は送信のあとにフォームを初期値へ戻す。エラーのときに選んだ内容が消えるので、止める
-    <form className="card" action={action} onReset={(event) => event.preventDefault()}>
+    <form className="card" action={action} onReset={(event) => event.preventDefault()}
+      aria-labelledby={first ? "preferences-title" : undefined}>
+      {first && <h2 id="preferences-title" className={styles.cardTitle}>{m.cardTitle}</h2>}
       <fieldset className={styles.group} aria-describedby={daysError}>
         <legend className="muted">{m.lunchDays}</legend>
         <div className={styles.days}>
@@ -58,7 +63,20 @@ export function PreferencesForm({ initial, areas, allergens }: {
         <legend className="muted">{m.budget}</legend>
         <div className={styles.chips}>
           <Chips type="radio" name="budget" selected={[initial.weeklyBudget]}
-            options={BUDGETS.map((value) => ({ value, label: messages.yen(value) }))} />
+            options={budgets.map((value) => ({ value, label: messages.yen(value) }))} />
+        </div>
+      </fieldset>
+      <fieldset className={styles.group}>
+        <legend className="muted">{m.effort}</legend>
+        <div className={styles.chips}>
+          <Chips type="radio" name="maxEffort" selected={[initial.maxEffort]} options={efforts.map(toOption)} />
+        </div>
+      </fieldset>
+      <fieldset className={styles.group}>
+        <legend className="muted">{m.priorities}</legend>
+        <div className={styles.chips}>
+          <Chips type="checkbox" name="priorities" selected={initial.priorities}
+            options={PRIORITIES.map((value) => ({ value, label: m.priorityNames[value] }))} />
         </div>
       </fieldset>
       <fieldset className={styles.group}>
@@ -88,6 +106,13 @@ export function PreferencesForm({ initial, areas, allergens }: {
           <Chips type="radio" name="area" selected={[initial.areaId]} options={areas.map(toOption)} />
         </div>
       </fieldset>
+      <fieldset className={styles.group}>
+        <legend className="muted">{m.freshMethod}</legend>
+        <div className={styles.chips}>
+          <Chips type="radio" name="freshMethod" selected={[initial.freshMethod]}
+            options={METHODS.map((value) => ({ value, label: m.methods[value] }))} />
+        </div>
+      </fieldset>
       <div className={styles.group}>
         <label className={styles.suggestions}>
           <input type="checkbox" name="suggestionsEnabled" defaultChecked={initial.suggestionsEnabled}
@@ -100,7 +125,7 @@ export function PreferencesForm({ initial, areas, allergens }: {
       </div>
       <div className={styles.submit}>
         {error && <p className="error" id="preferences-error" role="alert">{m[error]}</p>}
-        <button className="button" disabled={pending}>{m.submit}</button>
+        <button className="button" disabled={pending}>{first ? m.submit : m.save}</button>
       </div>
     </form>
   );

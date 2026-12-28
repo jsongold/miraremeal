@@ -25,6 +25,7 @@ export function OpenPanelButton() {
 }
 
 type Props = {
+  header: React.ReactNode;
   newestId: string | null;
   registered: Draft;
   searched: Draft;
@@ -33,7 +34,7 @@ type Props = {
 };
 
 /** 会話の並びと、その下の入力欄、操作パネル */
-export function ChatScreen({ newestId, registered, searched, excluded, children }: Props) {
+export function ChatScreen({ header, newestId, registered, searched, excluded, children }: Props) {
   const m = useMessages().chat;
   const log = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement>(null);
@@ -102,7 +103,7 @@ export function ChatScreen({ newestId, registered, searched, excluded, children 
   return (
     <OpenPanel value={openPanel}>
       <main className={styles.main}>
-        <header className={styles.header}><h1>{m.title}</h1></header>
+        {header}
         <div ref={log} className={styles.log} role="log" aria-label={m.log} aria-busy={pending} tabIndex={0}>
           {children}
         </div>

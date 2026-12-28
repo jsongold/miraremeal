@@ -6,6 +6,8 @@ import { getUser } from "@/lib/auth";
 import { dismissProposal, searchByPanel, sendText } from "@/lib/chat";
 import { getMessages } from "@/lib/i18n/server";
 import { getPreferences } from "@/lib/preferences";
+import { needsRegistration } from "@/lib/registration";
+import { getStrategies } from "@/lib/settings";
 import type { SearchConditions } from "@/lib/types";
 import { parseConditions, TEXT_MAX } from "./conditions";
 
@@ -13,11 +15,12 @@ import { parseConditions, TEXT_MAX } from "./conditions";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-async function requireMember() {
+/** 好みを答えた人。会員登録の前でもよい */
+async function requireUser() {
   const user = await getUser();
-  if (!user) redirect("/login");
-  const prefs = await getPreferences(user.id);
-  if (!prefs) redirect("/preferences");
+  if (!user?.email && needsRegistration((await getStrategies()).registration, "open")) redirect("/login");
+  const prefs = user && (await getPreferences(user.id));
+  if (!prefs) redirect("/chat");
   return { userId: user.id, prefs };
 }
 
@@ -33,7 +36,7 @@ async function run(work: Promise<void>, message: string): Promise<string | null>
 }
 
 export async function search(input: SearchConditions): Promise<string | null> {
-  const { userId, prefs } = await requireMember();
+  const { userId, prefs } = await requireUser();
   const m = (await getMessages()).chat;
   const conditions = parseConditions(input);
   if (!conditions) return m.invalidConditions;
@@ -41,7 +44,7 @@ export async function search(input: SearchConditions): Promise<string | null> {
 }
 
 export async function send(input: string): Promise<string | null> {
-  const { userId } = await requireMember();
+  const { userId } = await requireUser();
   const m = (await getMessages()).chat;
   const text = typeof input === "string" ? input.trim() : "";
   if (text.length < 1 || text.length > TEXT_MAX) return m.textLength(TEXT_MAX);
@@ -49,7 +52,7 @@ export async function send(input: string): Promise<string | null> {
 }
 
 export async function dismiss(proposalId: string): Promise<string | null> {
-  const { userId } = await requireMember();
+  const { userId } = await requireUser();
   const m = (await getMessages()).chat;
   if (typeof proposalId !== "string" || !UUID.test(proposalId)) return m.cannotDismiss;
   return run(dismissProposal(userId, proposalId), m.dismissFailed);

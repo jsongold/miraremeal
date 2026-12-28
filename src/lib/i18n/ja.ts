@@ -1,6 +1,6 @@
 import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
 import type {
-  DateString, ItemsHint, MealKind, MealTime, NutritionGoal, ReasonCode, SearchConditions, Shortage, Weekday,
+  DateString, ItemsHint, MealKind, MealTime, Method, NutritionGoal, Priority, ReasonCode, SearchConditions, Shortage, Weekday,
 } from "../types";
 
 // 画面に出す日本語。ほかの言語は、この形（Messages）に合わせて書く。
@@ -47,7 +47,8 @@ export const ja = {
   goals,
 
   app: { description: "近くのお店の食事を、1週間分まとめて予約できます。", language: "言語" },
-  nav: { label: "メイン", chat: "チャット", search: "さがす", plan: "献立", me: "マイページ" },
+  // メニューの日本語での名前は、まだ決まっていない
+  nav: { label: "メイン", chat: "Chat", search: "Search", orders: "Orders", me: "My page" },
 
   login: {
     pageTitle: "はじめる",
@@ -74,20 +75,29 @@ export const ja = {
     lead: "あとからいつでも変えられます。",
     lunchDays: "食べる日（昼）",
     dinnerDays: "食べる日（夜）",
-    budget: "1週間の予算",
+    budget: "価格（1週間の予算）",
+    effort: "手間（家でどこまでするか）",
+    priorities: "特に重視するもの（いくつでも）",
+    priorityNames: { price: "価格", quality: "品質", ease: "手間の少なさ" } as Record<Priority, string>,
+    freshMethod: "できたての受け取り",
+    methods: { pickup: "お店で受け取り", delivery: "配送" } as Record<Method, string>,
+    cardTitle: "あなたの好み",
     allergens: "除くアレルゲン",
     moreAllergens: (count: number) => `ほかの${count}品目`,
     goal: "栄養の目標",
     area: "受け取るエリア",
     suggestions: "毎週のおすすめをチャットに出す",
     suggestionsNote: "好みに合わせて1週間分の食事を提案し、そのまま購入へ進める機能です。いつでも止められます。",
-    submit: "この好みではじめる",
+    submit: "この好みで献立を組む",
+    save: "保存する",
     noDays: "食べる日を、昼か夜から1日以上選んでください。",
     invalid: "保存できない項目がありました。ページを読み込み直して、もう一度選んでください。",
   },
 
   chat: {
-    title: "チャット",
+    title: "Chat",
+    login: "ログイン",
+    welcome: "価格・品質・手間のバランスから、あなたに合う1週間の献立を提案し、そのまま注文へ進めます。まず好みを教えてください。",
     log: "会話",
     you: "あなた",
     empty: "操作パネルで食べる日や予算を選ぶと、食事をさがせます。",

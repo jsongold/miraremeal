@@ -10,20 +10,34 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 /** 日本時間の日付。"2027-01-04" の形 */
 export type DateString = string;
 
-export type User = { id: string; email: string };
+/** email が null の間は、まだ会員登録していない人 */
+export type User = { id: string; email: string | null };
+
+/** 家でかける手間。efforts の表の id */
+export type Effort = "none" | "heat" | "cook";
+/** 重視するもの。ease は手間の少なさ */
+export type Priority = "price" | "quality" | "ease";
+export type Method = "pickup" | "delivery";
 
 export type Preferences = {
   areaId: string;
   lunchDays: Weekday[];
   dinnerDays: Weekday[];
   weeklyBudget: number;
+  /** 家でかける手間の上限 */
+  maxEffort: Effort;
+  /** 入っていないものは「ふつう」 */
+  priorities: Priority[];
   excludedAllergens: string[];
   nutritionGoal: NutritionGoal;
+  /** できたての食事の受け取り方 */
+  freshMethod: Method;
   suggestionsEnabled: boolean;
 };
 
 export type Allergen = { id: string; name: string; required: boolean };
 export type Area = { id: string; name: string };
+export type EffortOption = { id: Effort; name: string };
 
 /** 予約できる食事。商品、受取日時、期限をまとめたもの（offer_details の1行） */
 export type Offer = {

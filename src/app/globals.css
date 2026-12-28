@@ -130,6 +130,4 @@ button:disabled { cursor: default; }
 .tab-bar [aria-current="page"] { color: var(--ink); font-weight: 700; }
 .tab-bar [aria-disabled="true"] { opacity: 0.45; }
 
-.languages { display: flex; justify-content: flex-end; gap: 16px; }
-.languages button { min-height: 44px; padding: 0; border: 0; background: none; font-size: 13px; }
-.languages [aria-pressed="true"] { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.languages { display: flex; justify-content: flex-end; gap: 8px; }

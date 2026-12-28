@@ -47,7 +47,7 @@ export const en: Messages = {
   goals,
 
   app: { description: "Reserve a week of meals from shops near you.", language: "Language" },
-  nav: { label: "Main", chat: "Chat", search: "Search", plan: "My meals", me: "Account" },
+  nav: { label: "Main", chat: "Chat", search: "Search", orders: "Orders", me: "My page" },
 
   login: {
     pageTitle: "Get started",
@@ -73,7 +73,13 @@ export const en: Messages = {
     lead: "You can change this at any time.",
     lunchDays: "Lunch days",
     dinnerDays: "Dinner days",
-    budget: "Weekly budget",
+    budget: "Price (weekly budget)",
+    effort: "Effort (what you do at home)",
+    priorities: "What matters most (choose any)",
+    priorityNames: { price: "Price", quality: "Quality", ease: "Less effort" },
+    freshMethod: "How to get freshly made meals",
+    methods: { pickup: "Pick up at the shop", delivery: "Delivery" },
+    cardTitle: "Your preferences",
     allergens: "Allergens to exclude",
     moreAllergens: (n) => `${n} more allergens`,
     goal: "Nutrition goal",
@@ -81,13 +87,17 @@ export const en: Messages = {
     suggestions: "Show weekly suggestions in chat",
     suggestionsNote:
       "We suggest a week of meals that fit your preferences, and you can go on to buy them. You can turn this off at any time.",
-    submit: "Save and continue",
+    submit: "Build my meal plan",
+    save: "Save",
     noDays: "Choose at least one lunch or dinner day.",
     invalid: "Some choices could not be saved. Reload the page and choose again.",
   },
 
   chat: {
     title: "Chat",
+    login: "Log in",
+    welcome:
+      "We suggest a week of meals that balances price, quality and effort for you, and you can go on to order them. First, tell us what you like.",
     log: "Conversation",
     you: "You",
     empty: "Open the search panel and choose days and a budget to find meals.",
