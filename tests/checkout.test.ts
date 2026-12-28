@@ -136,6 +136,31 @@ describe("購入の確認", () => {
     }
   });
 
+  it("flags dish price changes that cancel out within one meal", async () => {
+    // One meal made of a main with sides, so that no other meal shares the dishes
+    await db()`update offers set status = 'stopped' where menu_id in (select id from menus where role = 'set')`;
+    try {
+      await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, lunchDays: [0] }, EARLY);
+    } finally {
+      await db()`update offers set status = 'open'`;
+    }
+    plan = (await plansOf(userId)).at(-1)!;
+    const [up, down] = plan.meals[0]!.dishes;
+    const shift = async (by: number) => {
+      await db()`update menus set price = price + ${by} where id = ${up!.menuId}`;
+      await db()`update menus set price = price - ${by} where id = ${down!.menuId}`;
+    };
+    await shift(50);
+    try {
+      const now = (await proposals.getCurrentPlan(userId, plan.proposalId, "ja"))!;
+      expect(check({}, now).changed).toBe(true);
+      const next = await proposals.repricePlan(userId, plan.proposalId, EARLY);
+      expect(check({}, (await proposals.getCurrentPlan(userId, next!, "ja"))!).changed).toBe(false);
+    } finally {
+      await shift(-50);
+    }
+  });
+
   it("初めてのアドレスで登録しても、選んだ献立が残る", async () => {
     await auth.requestLogin(`${crypto.randomUUID()}@example.com`, plan.proposalId);
     expect((await auth.getUser())!.id).toBe(userId);

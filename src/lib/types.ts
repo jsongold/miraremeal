@@ -161,6 +161,8 @@ export type Plan = {
   missing: number;
   /** お店が提供をやめた品があり、見せられない食事の数 */
   gone: number;
+  /** A dish now costs more or less than when it was proposed, even if the total is the same */
+  repriced: boolean;
   saved: boolean;
   /** 最後にした操作の結果 */
   notice: PlanNotice | null;

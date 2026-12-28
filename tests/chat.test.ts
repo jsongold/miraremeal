@@ -98,6 +98,20 @@ describe("週1回のおすすめ", () => {
     expect(plan!.meals.every((m) => m.dishes.every((d) => d.orderDeadline > DEADLINE))).toBe(true);
   });
 
+  it("prefers a later complete week over an earlier one that only looks full slot by slot", async () => {
+    // Every day of the first week has a candidate, but all share one main dish, which is allowed once a week
+    await db()`update offers set status = 'stopped'
+      where (pickup_start at time zone 'Asia/Tokyo')::date between ${MONDAY}::date and ${addDays(MONDAY, 6)}::date
+        and menu_id <> (select id from menus where name = 'そぼろ三色弁当')`;
+    try {
+      await chat.ensureWeeklySuggestion(userId, { ...PREFS, maxEffort: "none" }, NOW);
+      const [plan] = plansOf(await chat.getChat(userId, "ja"));
+      expect(plan).toMatchObject({ weekStart: addDays(MONDAY, 7), missing: 0 });
+    } finally {
+      await db()`update offers set status = 'open'`;
+    }
+  });
+
   it("希望していない人や、合う食事がない人には作らない", async () => {
     await chat.ensureWeeklySuggestion(userId, { ...PREFS, suggestionsEnabled: false }, NOW);
     await chat.ensureWeeklySuggestion(userId, { ...PREFS, excludedAllergens: ["soy", "milk"] }, NOW);

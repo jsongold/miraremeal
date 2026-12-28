@@ -73,7 +73,7 @@ export function reviewPlan(plan: Plan, checks: {
   return {
     groups, subtotal, shipping, total: subtotal + shipping, proposedTotal: plan.total,
     // 高くなった品と安くなった品が打ち消し合っても、変わったとみなす
-    changed: plan.gone > 0 || shipping !== plan.shipping || meals.some((meal) => mealPrice(meal) !== meal.price),
+    changed: plan.gone > 0 || plan.repriced || shipping !== plan.shipping,
     blocked: lines.some((l) => l.problem !== null),
     deadline: dishes.length === 0 ? null : new Date(Math.min(...dishes.map((d) => d.orderDeadline.getTime()))),
     duplicates: meals.filter((meal) => rights.some((r) => isOpen(r) && sameSlot(r, meal)))

@@ -21,7 +21,7 @@ const MAX_PLACEMENT_PLANS = 3;
 
 // 読む -------------------------------------------------------------------
 
-type ProposalRow = Omit<Plan, "meals" | "total" | "missing" | "gone" | "notice">;
+type ProposalRow = Omit<Plan, "meals" | "total" | "missing" | "gone" | "repriced" | "notice">;
 type LineRow = MealSlot & Pick<PlanMeal, "price" | "score" | "reason"> & { proposalId: string; offerId: string };
 type EventRow = { proposalId: string; action: PlanNotice["action"]; result: object };
 
@@ -49,7 +49,8 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
   const linesByProposal = Map.groupBy(lines, (l) => l.proposalId);
 
   return proposals.map((proposal) => {
-    const byMeal = Map.groupBy(linesByProposal.get(proposal.proposalId) ?? [], (l) => `${l.date} ${l.mealTime}`);
+    const ownLines = linesByProposal.get(proposal.proposalId) ?? [];
+    const byMeal = Map.groupBy(ownLines, (l) => `${l.date} ${l.mealTime}`);
     // お店が提供をやめた品は offer_details に出ない。1品でも欠けた食事は見せず、足りない食数に数える
     const meals = [...byMeal.values()].flatMap((rows): PlanMeal[] => {
       const dishes = rows.flatMap((l) => offerById.get(l.offerId) ?? []);
@@ -64,6 +65,7 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
       total: meals.reduce((sum, meal) => sum + meal.price, 0) + proposal.shipping,
       missing: wantedSlots(proposal.conditions, proposal.weekStart).length - meals.length,
       gone: byMeal.size - meals.length,
+      repriced: ownLines.some((l) => (offerById.get(l.offerId)?.price ?? l.price) !== l.price),
       notice: event ? ({ action: event.action, ...event.result } as PlanNotice) : null,
     };
   });
