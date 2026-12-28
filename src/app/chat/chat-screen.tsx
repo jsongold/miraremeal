@@ -1,6 +1,6 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
+import { unstable_rethrow, useSearchParams } from "next/navigation";
 import { createContext, use, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/icon";
 import { TabBar } from "@/components/tab-bar";
@@ -40,13 +40,11 @@ type Props = {
   settings: PanelSettings;
   prefs: Preferences;
   choices: PreferenceChoices;
-  /** Set when another screen sends the user here to change preferences. A preference name opens the form there */
-  change: string | null;
   children: React.ReactNode;
 };
 
 /** The conversation, with the input and the search panel below */
-export function ChatScreen({ currentId, newestId, registered, searched, settings, prefs, choices, change, children }: Props) {
+export function ChatScreen({ currentId, newestId, registered, searched, settings, prefs, choices, children }: Props) {
   const messages = useMessages();
   const m = messages.chat;
   const log = useRef<HTMLDivElement>(null);
@@ -62,10 +60,10 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [pending, startTransition] = useTransition();
-  /** The form for changing preferences. Hidden while null */
-  const [form, setForm] = useState<{ first: PreferenceName | null } | null>(
-    change === null ? null : { first: PREFERENCE_NAMES.find((name) => name === change) ?? null },
-  );
+  // The address says whether the preferences are open, and at which picker, so that the back button closes them
+  const change = useSearchParams().get("change");
+  const formOpen = change !== null;
+  const picking = PREFERENCE_NAMES.find((name) => name === change) ?? null;
   const excluded = choices.allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name);
 
   // Keep the latest entry at the top when opened, and the user's own request after an action
@@ -88,10 +86,10 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
 
   // The input can only take focus after the panel or form has closed and the input is visible again
   useEffect(() => {
-    if (panelOpen || form) return;
+    if (panelOpen || formOpen) return;
     opener.current?.focus({ preventScroll: true });
     opener.current = null;
-  }, [panelOpen, form]);
+  }, [panelOpen, formOpen]);
 
   function openPanel(from: HTMLElement, conditions?: PanelConditions) {
     setEditing(conditions ? draftFrom(conditions, registered, settings) : null);
@@ -99,14 +97,16 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
     setPanelOpen(true);
   }
 
-  function closeForm() {
-    setForm(null);
-    // Do not start again after a reload
-    if (change !== null) window.history.replaceState(null, "", "/chat");
+  function openForm(name: PreferenceName | "") {
+    window.history.pushState({ opened: true }, "", `/chat?change=${name}`);
+  }
+  /** Goes back if this screen opened it, or else replaces the address, since the entry before is another screen */
+  function closeTo(address: string) {
+    if ((window.history.state as { opened?: boolean } | null)?.opened) window.history.back();
+    else window.history.replaceState(null, "", address);
   }
 
   function request(label: string, action: () => Promise<string | null>, onDone?: (sent: boolean) => void) {
-    closeForm();
     setError(null);
     setStatus(label);
     startTransition(async () => {
@@ -141,7 +141,10 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
       <main className={styles.main}>
         <ChatHeader />
         <div ref={log} className={styles.log} role="log" aria-label={m.log} aria-busy={pending} tabIndex={0}>
-          {form ? <PreferenceForm key={form.first} prefs={prefs} choices={choices} first={form.first} onClose={closeForm} /> : children}
+          {formOpen ? (
+            <PreferenceForm prefs={prefs} choices={choices} picking={picking} onPick={openForm}
+              onClosePicker={() => closeTo("/chat?change=")} onClose={() => closeTo("/chat")} />
+          ) : children}
           {pending && sending !== null && <div className={styles.entry} data-role="user"><p>{sending}</p></div>}
           {pending && <p className={styles.thinking}>{status}</p>}
           <div ref={end} />
@@ -158,7 +161,7 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
           onChangePreferences={(first) => {
             opener.current = null;
             setPanelOpen(false);
-            setForm({ first });
+            openForm(first ?? "");
           }}
           pending={pending}
           onSearch={handleSearch}
@@ -166,11 +169,11 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
         />
       )}
 
-      <div className={styles.dock} hidden={panelOpen || form !== null}>
+      <div className={styles.dock} hidden={panelOpen || formOpen}>
         {error && <p className="error" role="alert">{error}</p>}
         <button type="button" className={styles.allergens} onClick={(e) => {
           opener.current = e.currentTarget;
-          setForm({ first: "allergens" });
+          openForm("allergens");
         }}>
           <span>{messages.panel.excluded(excluded)}</span><u>{messages.panel.changeExcluded}</u>
         </button>

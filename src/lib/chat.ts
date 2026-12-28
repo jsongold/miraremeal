@@ -396,12 +396,28 @@ export async function previewWeek(prefs: Preferences, locale: Locale, now = new 
   };
 }
 
-/** Builds the current suggestion again if it now has an excluded allergen. Checking the order would refuse it anyway */
-export async function dropExcluded(userId: string, prefs: Preferences, now = new Date()): Promise<void> {
+/**
+ * Builds the current suggestion again after the preferences changed, so that it follows them.
+ * A saved suggestion stays. With a newly excluded allergen a new one is added next to it, because it cannot be ordered.
+ */
+export async function followPreferences(
+  userId: string, prefs: Preferences, change: Partial<Preferences>, now = new Date(),
+): Promise<void> {
   const current = await getCurrentSuggestion(userId, now);
-  const excluded = current?.meals.some((meal) =>
+  if (!current) return;
+  const wanted: Partial<PanelConditions> = {
+    ...(change.lunchDays && { lunchDays: prefs.lunchDays }),
+    ...(change.dinnerDays && { dinnerDays: prefs.dinnerDays }),
+    ...(change.weeklyBudget && { budget: prefs.weeklyBudget }),
+    ...(change.maxEffort && { maxEffort: prefs.maxEffort }),
+    ...(change.priorities && { priorities: prefs.priorities }),
+    ...(change.nutritionGoal && { goal: prefs.nutritionGoal }),
+  };
+  const excluded = current.meals.some((meal) =>
     meal.dishes.some((d) => d.allergens.some((id) => prefs.excludedAllergens.includes(id))));
-  if (excluded) await searchByPanel(userId, prefs, await getLastConditions(userId, prefs), now);
+  const follows = Object.keys(wanted).length > 0 || Boolean(change.freshMethod ?? change.areaId);
+  if (!excluded && (current.saved || !follows)) return;
+  await searchByPanel(userId, prefs, { ...current.conditions, ...wanted }, now);
 }
 
 /** One tap for a kind of week. Everything the tap does not say comes from the last conditions */

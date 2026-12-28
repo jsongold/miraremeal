@@ -484,16 +484,30 @@ describe("without questions", () => {
     expect(stored!.meals.map((m) => m.dishes)).toEqual(plan!.meals.map((m) => m.dishes));
   });
 
-  it("builds the suggestion again only if it has an allergen that is now excluded", async () => {
+  it("follows changed preferences, but keeps a saved suggestion unless it has an excluded allergen", async () => {
     const prefs = { ...PREFS, weeklyBudget: 8000 };
-    await chat.searchByPanel(userId, prefs, chat.weeklyConditions(prefs), EARLY);
-    const [plan] = plansOf(await chat.getChat(userId, "ja"));
-    await chat.dropExcluded(userId, prefs, EARLY);
-    expect(await chat.getChat(userId, "ja")).toHaveLength(2);
-    const allergen = plan!.meals.flatMap((m) => m.dishes).flatMap((d) => d.allergens)[0]!;
-    await chat.dropExcluded(userId, { ...prefs, excludedAllergens: [allergen] }, EARLY);
-    const last = (await chat.getChat(userId, "ja")).at(-1)!;
-    expect(plansOf([last])[0]!.meals.flatMap((m) => m.dishes).some((d) => d.allergens.includes(allergen))).toBe(false);
+    const lastPlan = async () => plansOf(await chat.getChat(userId, "ja")).at(-1)!;
+    const follow = (change: Partial<Preferences>) => chat.followPreferences(userId, { ...prefs, ...change }, change, EARLY);
+    await chat.searchByPanel(userId, prefs, { ...chat.weeklyConditions(prefs), kind: "fish" }, EARLY);
+    const first = await lastPlan();
+    await follow({ suggestionsEnabled: false });
+    await follow({ excludedAllergens: prefs.excludedAllergens });
+    expect((await lastPlan()).proposalId).toBe(first.proposalId);
+
+    await follow({ lunchDays: [0, 2], weeklyBudget: 3000 });
+    const next = await lastPlan();
+    expect(next).toMatchObject({ groupId: first.groupId, conditions: { lunchDays: [0, 2], budget: 3000, kind: "fish" } });
+    expect(next.meals).toHaveLength(2);
+    expect(next.total).toBeLessThanOrEqual(3000);
+
+    await proposals.savePlan(userId, next.proposalId, true);
+    await follow({ weeklyBudget: 6000 });
+    expect((await lastPlan()).proposalId).toBe(next.proposalId);
+    const allergen = next.meals.flatMap((m) => m.dishes).flatMap((d) => d.allergens)[0]!;
+    await follow({ excludedAllergens: [allergen] });
+    const added = await lastPlan();
+    expect(added.groupId).not.toBe(next.groupId);
+    expect(added.meals.flatMap((m) => m.dishes).some((d) => d.allergens.includes(allergen))).toBe(false);
   });
 });
 

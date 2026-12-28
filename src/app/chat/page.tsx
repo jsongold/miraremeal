@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).chat.title };
 }
 
-export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
+export default async function ChatPage() {
   const { userId, prefs, answered } = await getViewer();
 
   const locale = await getLocale();
@@ -25,8 +25,8 @@ export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
   const m = messages.chat;
   const now = new Date();
   if (userId && answered) await ensureWeeklySuggestion(userId, prefs, now);
-  const [entries, { choices }, settings, { change }, savedMenus] = await Promise.all([
-    userId ? getChat(userId, locale) : [], loadPreferenceChoices(), getPanelSettings(), searchParams, userId ? getSavedMenuIds(userId) : new Set<string>(),
+  const [entries, choices, settings, savedMenus] = await Promise.all([
+    userId ? getChat(userId, locale) : [], loadPreferenceChoices(), getPanelSettings(), userId ? getSavedMenuIds(userId) : new Set<string>(),
   ]);
   const registered = registeredDraft(prefs, settings);
   // Until something is stored, show a week from the current settings. Opening Chat does not store it
@@ -44,7 +44,6 @@ export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
       settings={settings}
       prefs={prefs}
       choices={choices}
-      change={typeof change === "string" ? change : null}
     >
       {entries.map((entry, i) => {
         // A search result always comes right after its request

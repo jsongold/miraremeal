@@ -8,8 +8,17 @@ import styles from "./sheet.module.css";
 
 const Close = createContext(() => {});
 
-/** Slides up over the screen that opened it. Every way of closing goes back in the history */
-export function Sheet({ label, children }: { label: string; children: React.ReactNode }) {
+/** For content that closes its own sheet. Closing twice does nothing */
+export const useCloseSheet = () => use(Close);
+
+/** Slides up over the screen that opened it. Every way of closing goes back in the history, or calls onClose if given */
+export function Sheet({ label, compact, onClose, children }: {
+  label: string;
+  /** As tall as its content, instead of almost the whole screen */
+  compact?: boolean;
+  onClose?: () => void;
+  children: React.ReactNode;
+}) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element>(null);
@@ -28,11 +37,12 @@ export function Sheet({ label, children }: { label: string; children: React.Reac
   function close() {
     if (closing.current) return;
     closing.current = true;
-    router.back();
+    if (onClose) onClose();
+    else router.back();
   }
 
   return (
-    <dialog ref={dialog} className={styles.sheet} aria-label={label} onClose={close}
+    <dialog ref={dialog} className={`${styles.sheet} ${compact ? styles.compact : ""}`} aria-label={label} onClose={close}
       onCancel={(e) => { e.preventDefault(); close(); }}
       onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className={styles.content}><Close value={close}>{children}</Close></div>
@@ -41,7 +51,7 @@ export function Sheet({ label, children }: { label: string; children: React.Reac
 }
 
 export function CloseSheetButton() {
-  const close = use(Close);
+  const close = useCloseSheet();
   return (
     <button type="button" className={styles.close} aria-label={useMessages().item.close} onClick={close}>
       <Icon name="down" />

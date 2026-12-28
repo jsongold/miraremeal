@@ -11,6 +11,8 @@
   color: var(--ink);
   overflow: hidden;
 }
+.compact { height: fit-content; }
+.compact .content { max-height: 88dvh; }
 .sheet::backdrop { background: rgb(22 24 22 / 0.45); }
 .content { display: flex; flex-direction: column; height: 100%; }
 .close {

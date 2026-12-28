@@ -35,8 +35,8 @@ export const getPlanningRules = cache(async () =>
   readSetting<PlanningRules>(`planning:${(await getStrategies()).planning}`),
 );
 
-/** Budget choices for the preference questions, and the initial values */
-export type PreferenceSettings = { budgets: number[]; initial: Omit<Preferences, "areaId"> };
+/** The preferences of someone who has not stored any */
+export type PreferenceSettings = { initial: Omit<Preferences, "areaId"> };
 
 export const getPreferenceSettings = cache(() => readSetting<PreferenceSettings>("preferences"));
 

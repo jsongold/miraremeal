@@ -13,6 +13,10 @@ export function toConditions({ budgets, ...rest }: Draft): PanelConditions {
   return { ...rest, budget: budgets[rest.mode] };
 }
 
+/** Every amount in the range */
+export const amountsOf = ({ min, max, step }: BudgetRange): number[] =>
+  Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, i) => min + i * step);
+
 /** The nearest amount the slider can take, rounded down */
 const fit = (budget: number, { min, max, step }: BudgetRange) =>
   Math.min(max, min + Math.max(0, Math.floor((budget - min) / step)) * step);

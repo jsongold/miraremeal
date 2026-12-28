@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { getUser, startGuest } from "@/lib/auth";
-import { addToCart, dropExcluded, searchByPanel, searchWeek, sendText, tuneSuggestion, weeklyConditions } from "@/lib/chat";
+import { addToCart, followPreferences, searchByPanel, searchWeek, sendText, tuneSuggestion, weeklyConditions } from "@/lib/chat";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
 import { PRIORITIES, QUICK_WEEKS } from "@/lib/options";
@@ -12,11 +12,11 @@ import { needsRegistration } from "@/lib/registration";
 import {
   dismissPlan, removeMeal, replaceMeal, type ReviseFailure, savePlan,
 } from "@/lib/proposals";
-import { getPanelSettings, getPreferenceSettings, getStrategies } from "@/lib/settings";
+import { getPanelSettings, getStrategies } from "@/lib/settings";
 import type { MealSlot, PanelConditions, Preferences, Priority, QuickWeek } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 import { isId, parseSlot } from "./ids";
-import { parseConditions, TEXT_MAX } from "./conditions";
+import { amountsOf, parseConditions, TEXT_MAX } from "./conditions";
 import { parsePreferences } from "./parse-preferences";
 
 // Every action returns a message to show only when it fails.
@@ -47,22 +47,20 @@ async function run(work: Promise<unknown>, message: string): Promise<string | nu
 
 async function readPreferences(input: Partial<Preferences>) {
   const [{ budgets }, areas, allergens, efforts] = await Promise.all([
-    getPreferenceSettings(), listAreas(DEFAULT_LOCALE), listAllergens(DEFAULT_LOCALE), listEfforts(DEFAULT_LOCALE),
+    getPanelSettings(), listAreas(DEFAULT_LOCALE), listAllergens(DEFAULT_LOCALE), listEfforts(DEFAULT_LOCALE),
   ]);
   const ids = <T,>(list: { id: T }[]) => list.map(({ id }) => id);
-  return parsePreferences(input ?? {}, { budgets, areaIds: ids(areas), allergenIds: ids(allergens), efforts: ids(efforts) });
+  return parsePreferences(input ?? {}, { budgets: amountsOf(budgets.plan), areaIds: ids(areas), allergenIds: ids(allergens), efforts: ids(efforts) });
 }
 
-/** Changes some preferences. Existing proposals stay the same, unless the suggestion has an allergen that is now excluded */
+/** Changes some preferences, and the suggestion that is not saved with them */
 export async function changePreferences(change: Partial<Preferences>): Promise<string | null> {
   const { userId, prefs: saved } = await requireUser({ create: true });
   const m = (await getMessages()).preferences;
   const prefs = await readPreferences({ ...saved, ...change });
   if (typeof prefs === "string") return m[prefs];
-  return run((async () => {
-    await savePreferences(userId, prefs);
-    if (change.excludedAllergens) await dropExcluded(userId, prefs);
-  })(), m.failed);
+  return (await run(savePreferences(userId, prefs), m.failed))
+    ?? run(followPreferences(userId, prefs, change), m.followFailed);
 }
 
 export async function search(input: PanelConditions): Promise<string | null> {

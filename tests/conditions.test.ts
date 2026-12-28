@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftFrom, parseConditions, registeredDraft, toConditions } from "@/app/chat/conditions";
+import { amountsOf, draftFrom, parseConditions, registeredDraft, toConditions } from "@/app/chat/conditions";
 import type { PanelSettings } from "@/lib/settings";
 import type { PanelConditions, Preferences } from "@/lib/types";
 
@@ -19,6 +19,12 @@ describe("panel conditions", () => {
     expect(registered).toMatchObject({
       budgets: { plan: 4500, items: 900 }, maxEffort: "heat", priorities: ["price"], goal: "salt", method: "any",
     });
+  });
+
+  it("offers every amount in the range for the weekly budget", () => {
+    const amounts = amountsOf(SETTINGS.budgets.plan);
+    expect([amounts.length, amounts[0], amounts[1], amounts.at(-1)]).toEqual([17, 2000, 2500, 10000]);
+    expect(amountsOf({ min: 100, max: 350, step: 100 })).toEqual([100, 200, 300]);
   });
 
   it("reopens with the conditions of an earlier result and keeps the other budget", () => {
