@@ -1,9 +1,18 @@
 .main { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 
-.log { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; padding: 8px 10px; overflow-y: auto; }
+.log { position: relative; display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; padding: 12px 10px; overflow-y: auto; }
 .asked { display: flex; flex-direction: column; gap: 12px; }
 
-.block { flex: none; padding: 8px; border-radius: 16px; background: var(--surface); }
+/* Messages from the app */
+.message { display: flex; flex: none; align-items: flex-start; gap: 6px; }
+.avatar { display: flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--yellow); }
+.body { flex: 1; min-width: 0; }
+.block, .notice, .past { border-radius: 4px 16px 16px; background: var(--surface); }
+.block { padding: 8px; }
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 8px 12px; font-size: 13px; }
+.past { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; padding: 8px 12px; color: var(--muted); font-size: 13px; }
+.past div { display: flex; gap: 3px; }
+.past img { border-radius: 4px; background: var(--plate); object-fit: cover; }
 .head { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-left: 4px; }
 .head h2 { flex: 1; font-size: 16px; }
 .head b { font-size: 16px; }
@@ -18,20 +27,20 @@
 .caption a { display: block; padding: 4px 0; color: var(--muted); }
 .caption b { display: block; }
 
-.text { padding: 0 4px 8px; }
+.text { padding: 4px 4px 6px; }
 .notes { padding: 6px 4px 0; font-size: 12px; line-height: 18px; }
 .allergens { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 0 4px; border: 0; background: none; font-size: 13px; text-align: left; }
 .wide { width: 100%; min-height: 44px; margin-bottom: 6px; border: 1.5px dashed var(--ink); border-radius: 12px; background: #fff; font-size: 13px; font-weight: 700; }
 .order { min-height: 48px; }
 
-/* What to pick from */
-.types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.types button { flex-direction: column; gap: 2px; min-width: 0; min-height: 56px; padding: 4px 0; font-size: 12px; font-weight: 700; line-height: 16px; white-space: normal; }
-.kinds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
-.kinds button { min-width: 0; padding: 0; font-size: 13px; }
-.settings { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0 4px; border: 0; background: none; font-size: 13px; }
-
-.message { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 8px 12px; font-size: 13px; }
+/* What to pick from, where a chat has its text box */
+.dock { display: grid; flex: none; gap: 6px; padding: 8px; border-top: 1px solid var(--line); background: #fff; }
+.types { display: grid; grid-template-columns: repeat(4, auto); gap: 4px; }
+.types button { gap: 3px; min-width: 0; padding: 0 2px; font-size: 12px; }
+.kinds { display: flex; gap: 4px; }
+.kinds > div { display: grid; flex: 1; grid-template-columns: repeat(5, auto); gap: 4px; min-width: 0; }
+.kinds > div button { min-width: 0; padding: 0; font-size: 13px; }
+.settings { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: var(--surface); }
 
 /* Text for screen readers only */
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

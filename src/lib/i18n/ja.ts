@@ -161,7 +161,7 @@ export const ja = {
     choose: "選び方",
     types: "商品の種類",
     kinds: "食べ物の種類",
-    upTo: (amount: number) => `1食${yen(amount)}まで`,
+    intro: (count: number, amount: number) => `1食${yen(amount)}までで、${count}品選びました。`,
     shipping: (fee: number) => (fee === 0 ? "送料はかかりません。" : `送料は別に${yen(fee)}です。`),
     deadline: (at: string) => `Orders の品は、${at}までに注文してください。`,
     /** What is left out. null when not answered yet */

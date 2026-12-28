@@ -50,7 +50,20 @@ type Props = {
 const LEVEL_ICONS = { 1: "prepped", 2: "dish", 3: "set", 4: "fresh" } as const;
 const toggled = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
 
-/** What the app has to say, as cards: the set it picked, what to pick from, and the deadline of the order */
+/** Earlier sets kept above the current one, until the screen is left */
+const MAX_PAST = 5;
+
+/** One message from the app */
+function Message({ children, ref }: { children: React.ReactNode; ref?: React.Ref<HTMLDivElement> }) {
+  return (
+    <div ref={ref} className={styles.message}>
+      <span className={styles.avatar} aria-hidden="true"><Icon name="chat" size={18} /></span>
+      <div className={styles.body}>{children}</div>
+    </div>
+  );
+}
+
+/** Plan as a chat in which only the app writes. The user answers by tapping, in the messages or in the dock below them */
 export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answered, choices, children }: Props) {
   const messages = useMessages();
   const m = messages.plan;
@@ -66,8 +79,20 @@ export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answe
   const picking = PREFERENCE_NAMES.find((name) => name === change) ?? null;
 
   const ids = set.items.map((item) => item.menuId).join();
-  const [seen, setSeen] = useState<{ ids: string; changed: string[] }>({ ids, changed: [] });
-  if (seen.ids !== ids) setSeen({ ids, changed: ids.split(",").filter((id) => !seen.ids.split(",").includes(id)) });
+  const [seen, setSeen] = useState<{ ids: string; set: SetCard; changed: string[]; past: SetCard[] }>({ ids, set, changed: [], past: [] });
+  if (seen.ids !== ids) {
+    setSeen({
+      ids, set, changed: ids.split(",").filter((id) => !seen.ids.split(",").includes(id)),
+      past: seen.set.items.length > 0 ? [...seen.past, seen.set].slice(-MAX_PAST) : seen.past,
+    });
+  }
+
+  // The newest message starts at the top of the screen, with the earlier ones above it
+  const log = useRef<HTMLDivElement>(null);
+  const newest = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (log.current && newest.current) log.current.scrollTop = newest.current.offsetTop - 8;
+  }, [ids, formOpen]);
 
   // Older links point to a plan with #<group>. The server cannot see that, so ask for the plan in the address
   useEffect(() => {
@@ -118,91 +143,99 @@ export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answe
     <>
       <main className={styles.main}>
         <h1 className={styles.hidden}>{messages.chat.title}</h1>
-        <div className={styles.log}>
+        <div ref={log} className={styles.log}>
           {children ? children : formOpen ? (
             <PreferenceForm prefs={prefs} answered={answered} choices={choices} picking={picking} onPick={openForm}
               onClosePicker={() => closeTo("/chat?change=")} onClose={() => closeTo("/chat")} />
           ) : (
             <>
-              <section className={styles.block} aria-labelledby="set" aria-busy={pending}>
-                <div className={styles.head}>
-                  <h2 id="set">{m.suggestion}</h2>
+              {deadline && (
+                <Message>
+                  <Link className={styles.notice} href="/orders"><span>{m.deadline(deadline)}</span><Icon name="next" /></Link>
+                </Message>
+              )}
+              {seen.past.map((past, i) => (
+                <Message key={i}>
+                  <div className={styles.past}>
+                    <span>{m.count(past.items.length)} {messages.yen(past.total)}</span>
+                    <div>{past.items.map((item) => item.image && <Image key={item.menuId} src={item.image} alt={item.name} width={40} height={30} />)}</div>
+                  </div>
+                </Message>
+              ))}
+              <Message ref={newest}>
+                <section className={styles.block} aria-label={m.suggestion} aria-busy={pending}>
+                  <p className={styles.text} role="status">{set.complete ? m.complete : set.items.length > 0 ? m.intro(set.items.length, prefs.mealBudget) : messages.chat.nothing}</p>
                   {set.items.length > 0 && (
-                    <>
-                      <span role="status">{set.adding ? m.rest(set.items.length) : m.count(set.items.length)} <b>{messages.yen(set.total)}</b></span>
+                    <div className={styles.head}>
+                      <h2>{m.suggestion}</h2>
+                      <span>{set.adding ? m.rest(set.items.length) : m.count(set.items.length)} <b>{messages.yen(set.total)}</b></span>
                       <button type="button" className={styles.swap} aria-label={m.swap} disabled={pending}
                         onClick={() => handleTap({ swap: true })}><Icon name="change" size={22} /></button>
+                    </div>
+                  )}
+                  {set.complete ? (
+                    <Link className="button" href="/orders">{m.toOrders}</Link>
+                  ) : (
+                    <>
+                      {set.items.length > 0 && (
+                        <ul className={styles.tiles}>
+                          {set.items.map((item) => (
+                            <li key={item.menuId} className={styles.tile} data-changed={seen.changed.includes(item.menuId) || undefined}>
+                              <Link href={`/items/${item.offerId}`} scroll={false} aria-label={m.details(item.name)}>
+                                {item.image ? <Image className={styles.picture} src={item.image} alt="" width={180} height={135} />
+                                  : <span className={styles.picture} />}
+                              </Link>
+                              <div className={styles.caption}>
+                                {item.name}
+                                {item.extras.map((extra) => <Link key={extra.id} href={`/items/${extra.id}`} scroll={false}>＋{extra.name}</Link>)}
+                                <b>{messages.yen(item.price)}</b>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {set.notes.length > 0 && <p className={styles.notes}>{set.notes.join(messages.sentenceGap)}</p>}
+                      <Link className={styles.allergens} href={allergensPath()} scroll={false}>
+                        <span>{set.allergens}</span><Icon name="next" size={16} />
+                      </Link>
+                      {set.raise && choices.budgets.includes(set.raise.budget) && (
+                        <button type="button" className={styles.wide} disabled={pending} onClick={() => handleTap({ budget: set.raise!.budget })}>
+                          {m.raise(set.raise.budget, set.raise.count)}
+                        </button>
+                      )}
+                      {error && <p className="error" role="alert">{error}</p>}
+                      {set.items.length > 0 && (
+                        <button type="button" className={`button ${styles.order}`} disabled={pending}
+                          onClick={() => run(() => orderSet(set.items.map((item) => item.offerId)))}>{m.order(set.items.length)}</button>
+                      )}
                     </>
                   )}
-                </div>
-                {set.complete ? (
-                  <>
-                    <p className={styles.text}>{m.complete}</p>
-                    <Link className="button" href="/orders">{m.toOrders}</Link>
-                  </>
-                ) : (
-                  <>
-                    {set.items.length > 0 ? (
-                      <ul className={styles.tiles}>
-                        {set.items.map((item) => (
-                          <li key={item.menuId} className={styles.tile} data-changed={seen.changed.includes(item.menuId) || undefined}>
-                            <Link href={`/items/${item.offerId}`} scroll={false} aria-label={m.details(item.name)}>
-                              {item.image ? <Image className={styles.picture} src={item.image} alt="" width={180} height={135} />
-                                : <span className={styles.picture} />}
-                            </Link>
-                            <div className={styles.caption}>
-                              {item.name}
-                              {item.extras.map((extra) => <Link key={extra.id} href={`/items/${extra.id}`} scroll={false}>＋{extra.name}</Link>)}
-                              <b>{messages.yen(item.price)}</b>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : <p className={styles.text}>{messages.chat.nothing}</p>}
-                    {set.notes.length > 0 && <p className={styles.notes}>{set.notes.join(messages.sentenceGap)}</p>}
-                    <Link className={styles.allergens} href={allergensPath()} scroll={false}>
-                      <span>{set.allergens}</span><Icon name="next" size={16} />
-                    </Link>
-                    {set.raise && choices.budgets.includes(set.raise.budget) && (
-                      <button type="button" className={styles.wide} disabled={pending} onClick={() => handleTap({ budget: set.raise!.budget })}>
-                        {m.raise(set.raise.budget, set.raise.count)}
-                      </button>
-                    )}
-                    {error && <p className="error" role="alert">{error}</p>}
-                    {set.items.length > 0 && (
-                      <button type="button" className={`button ${styles.order}`} disabled={pending}
-                        onClick={() => run(() => orderSet(set.items.map((item) => item.offerId)))}>{m.order(set.items.length)}</button>
-                    )}
-                  </>
-                )}
-              </section>
-              {!set.complete && (
-                <section className={styles.block} aria-label={m.choose}>
-                  <div className={styles.types} role="group" aria-label={m.types}>
-                    {levels.map(({ id, name }) => (
-                      <button key={id} type="button" className="chip" aria-pressed={chosen.levels.includes(id)}
-                        onClick={() => handleTap({ levels: toggled(chosen.levels, id) })}><Icon name={LEVEL_ICONS[id]} size={22} />{name}</button>
-                    ))}
-                  </div>
-                  <div className={styles.kinds} role="group" aria-label={m.kinds}>
-                    {FOOD_TYPES.map((kind) => (
-                      <button key={kind} type="button" className="chip" aria-pressed={chosen.kinds.includes(kind)}
-                        onClick={() => handleTap({ kinds: toggled(chosen.kinds, kind) })}>{messages.kinds[kind]}</button>
-                    ))}
-                  </div>
-                  <button ref={settings} type="button" className={styles.settings} onClick={() => openForm("")}>
-                    <span>{m.upTo(prefs.mealBudget)}</span><u>{m.settings}</u>
-                  </button>
                 </section>
-              )}
-              {deadline && (
-                <Link className={`${styles.block} ${styles.message}`} href="/orders">
-                  <span>{m.deadline(deadline)}</span><Icon name="next" />
-                </Link>
-              )}
+              </Message>
             </>
           )}
         </div>
+        {!children && !formOpen && !set.complete && (
+          <section className={styles.dock} aria-label={m.choose}>
+            <div className={styles.types} role="group" aria-label={m.types}>
+              {levels.map(({ id, name }) => (
+                <button key={id} type="button" className="chip" aria-pressed={chosen.levels.includes(id)}
+                  onClick={() => handleTap({ levels: toggled(chosen.levels, id) })}><Icon name={LEVEL_ICONS[id]} size={18} />{name}</button>
+              ))}
+            </div>
+            <div className={styles.kinds}>
+              <div role="group" aria-label={m.kinds}>
+                {FOOD_TYPES.map((kind) => (
+                  <button key={kind} type="button" className="chip" aria-pressed={chosen.kinds.includes(kind)}
+                    onClick={() => handleTap({ kinds: toggled(chosen.kinds, kind) })}>{messages.kinds[kind]}</button>
+                ))}
+              </div>
+              <button ref={settings} type="button" className={styles.settings} aria-label={m.settings} onClick={() => openForm("")}>
+                <Icon name="add" />
+              </button>
+            </div>
+          </section>
+        )}
       </main>
       <TabBar current="chat" />
     </>

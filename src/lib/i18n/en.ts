@@ -145,7 +145,7 @@ export const en: Messages = {
     choose: "What to pick from",
     types: "Type of product",
     kinds: "Type of food",
-    upTo: (amount) => `Up to ${yen(amount)} a meal`,
+    intro: (n, amount) => `I picked ${count(n, "meal")} for up to ${yen(amount)} each.`,
     shipping: (fee) => (fee === 0 ? "No delivery fee." : `Delivery is ${yen(fee)} extra.`),
     deadline: (at) => `Order the dishes in Orders by ${at}.`,
     leftOut: (names) =>
