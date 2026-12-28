@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { loadPreferencesForm } from "@/app/preferences/load-form";
 import { getUser } from "@/lib/auth";
 import { ensureWeeklySuggestion, getChat } from "@/lib/chat";
 import { getLocale, getMessages } from "@/lib/i18n/server";
@@ -10,8 +11,7 @@ import styles from "./chat.module.css";
 import { ChatScreen, OpenPanelButton } from "./chat-screen";
 import { lastSearchedDraft, registeredDraft } from "./conditions";
 import { Entry } from "./entry";
-import { ChatHeader } from "./header";
-import { Welcome } from "./welcome";
+import { FirstChat } from "./first-chat";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).chat.title };
@@ -21,10 +21,10 @@ export default async function ChatPage() {
   const user = await getUser();
   if (!user?.email && needsRegistration((await getStrategies()).registration, "open")) redirect("/login");
   const prefs = user && (await getPreferences(user.id));
-  if (!prefs) return <Welcome member={Boolean(user?.email)} />;
+  if (!prefs) return <FirstChat {...await loadPreferencesForm(null)} />;
 
   const locale = await getLocale();
-  const m = (await getMessages()).chat;
+  const { chat: m, first } = await getMessages();
   const now = new Date();
   await ensureWeeklySuggestion(user.id, prefs, now);
   const [entries, allergens] = await Promise.all([getChat(user.id, locale), listAllergens(locale)]);
@@ -32,7 +32,6 @@ export default async function ChatPage() {
 
   return (
     <ChatScreen
-      header={<ChatHeader member={user.email !== null} />}
       newestId={entries.at(-1)?.id ?? null}
       registered={registered}
       searched={lastSearchedDraft(entries, registered)}
@@ -40,7 +39,8 @@ export default async function ChatPage() {
     >
       {entries.map((entry) => <Entry key={entry.id} entry={entry} now={now} />)}
       {entries.length === 0 && (
-        <div className={styles.entry}>
+        <div className={styles.greeting}>
+          <h2>{first.greeting}</h2>
           <p>{m.empty}</p>
           <OpenPanelButton />
         </div>

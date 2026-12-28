@@ -6,5 +6,5 @@ import { finishLogin } from "@/lib/auth";
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
   const done = code ? await finishLogin(code) : false;
-  redirect(done ? "/" : "/login?error=link");
+  redirect(done ? "/me" : "/login?error=link");
 }

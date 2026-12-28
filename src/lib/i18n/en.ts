@@ -25,7 +25,7 @@ const days = (list: Weekday[]) =>
   list.length === 7 ? "daily" : summarizeDays(list, WEEKDAYS, "–", ", ");
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-const conditionDays = ({ lunchDays, dinnerDays }: SearchConditions) =>
+const conditionDays = ({ lunchDays, dinnerDays }: Pick<SearchConditions, "lunchDays" | "dinnerDays">) =>
   [
     ...(lunchDays.length ? [`${days(lunchDays)} lunch`] : []),
     ...(dinnerDays.length ? [`${days(dinnerDays)} dinner`] : []),
@@ -39,6 +39,7 @@ export const en: Messages = {
   dateTime: (at) => `${jstTime(at)} on ${date(jstDate(at))}`,
   // 幅の狭い列に出すので、2行に分ける
   dayAndMeal: (day, meal) => `${monthDay(day)}\n${meal}`,
+  days: conditionDays,
   weekdays: WEEKDAYS,
   weekdayNames: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
   weekdayButtons: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
@@ -69,8 +70,8 @@ export const en: Messages = {
 
   preferences: {
     pageTitle: "Preferences",
-    title: "Tell us what you like",
-    lead: "You can change this at any time.",
+    title: "Meal preferences",
+    lead: "We use these from your next meal plan.",
     lunchDays: "Lunch days",
     dinnerDays: "Dinner days",
     budget: "Price (weekly budget)",
@@ -79,7 +80,6 @@ export const en: Messages = {
     priorityNames: { price: "Price", quality: "Quality", ease: "Less effort" },
     freshMethod: "How to get freshly made meals",
     methods: { pickup: "Pick up at the shop", delivery: "Delivery" },
-    cardTitle: "Your preferences",
     allergens: "Allergens to exclude",
     moreAllergens: (n) => `${n} more allergens`,
     goal: "Nutrition goal",
@@ -87,17 +87,62 @@ export const en: Messages = {
     suggestions: "Show weekly suggestions in chat",
     suggestionsNote:
       "We suggest a week of meals that fit your preferences, and you can go on to buy them. You can turn this off at any time.",
-    submit: "Build my meal plan",
-    save: "Save",
+    submit: "Save",
     noDays: "Choose at least one lunch or dinner day.",
     invalid: "Some choices could not be saved. Reload the page and choose again.",
   },
 
+  me: {
+    account: "Account",
+    guest: "Log in to use the same preferences and chat on other devices. You can also sign up with this button.",
+    login: "Log in or sign up",
+    logOut: "Log out",
+    preferences: "Meal preferences",
+    startInChat: "Set your preferences in Chat",
+    change: "Change preferences",
+    none: "None",
+    weekly: "Weekly suggestions",
+    weeklyOn: "On",
+    weeklyOff: "Off",
+    days: "Days",
+    budget: "Weekly budget",
+    effort: "Most effort at home",
+    priorities: "Matters most",
+    allergens: "Excluded allergens",
+    goal: "Nutrition goal",
+    area: "Pickup area",
+    freshMethod: "Freshly made meals",
+  },
+
+  first: {
+    greeting: "What would you like to eat?",
+    lead: "We suggest a week of meals that balances price, quality and effort for you, and you can go on to buy them.",
+    start: "Plan my week",
+    ask: "What can you do?",
+    about:
+      "I build a week of meals from shops near you, within your budget. I leave out allergens you choose, based on what the shops register. You can start without signing up.",
+    cannotRead: "I cannot read written requests yet, so please choose your answers instead. ",
+    intro: (n) => `Just ${n} questions before I build your plan. You can change your answers later in My page.`,
+    questions: {
+      days: "When will you eat?",
+      budget: "What is your budget for the week?",
+      area: "Which area will you pick up in?",
+      effort: "How much are you happy to do at home?",
+      allergens: "Any allergens to exclude?",
+      weekly: "Would you like a suggestion here every week?",
+    },
+    next: "Next",
+    noAllergens: "Nothing to exclude",
+    weeklyYes: "Yes, every week",
+    weeklyNo: "Just this once",
+    change: "Change",
+    changeAnswer: (answer) => `Change “${answer}”`,
+    building: "Building your meal plan…",
+  },
+
   chat: {
     title: "Chat",
-    login: "Log in",
-    welcome:
-      "We suggest a week of meals that balances price, quality and effort for you, and you can go on to order them. First, tell us what you like.",
+    chooseConditions: "Set conditions",
     log: "Conversation",
     you: "You",
     empty: "Open the search panel and choose days and a budget to find meals.",

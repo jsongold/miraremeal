@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { LanguageSwitcher } from "@/components/language-switcher";
+import { BackToMe } from "@/components/back-to-me";
 import { getUser } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n/server";
 import { getPreferences } from "@/lib/preferences";
@@ -20,12 +20,12 @@ export default async function PreferencesPage() {
 
   return (
     <main className={styles.page}>
-      <LanguageSwitcher />
+      <BackToMe />
       <div>
         <h1>{m.title}</h1>
         <p className={styles.lead}>{m.lead}</p>
       </div>
-      <PreferencesForm first={false} {...await loadPreferencesForm(saved)} />
+      <PreferencesForm {...await loadPreferencesForm(saved)} />
     </main>
   );
 }

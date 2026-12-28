@@ -24,7 +24,7 @@ const date = (day: DateString) => `${monthAndDay(day).join("/")}(${WEEKDAYS[week
 const days = (list: Weekday[]) =>
   list.length === 7 ? "毎日" : summarizeDays(list, WEEKDAYS, "〜", "・");
 
-const conditionDays = ({ lunchDays, dinnerDays }: SearchConditions) =>
+const conditionDays = ({ lunchDays, dinnerDays }: Pick<SearchConditions, "lunchDays" | "dinnerDays">) =>
   [
     ...(lunchDays.length ? [`${days(lunchDays)}の昼`] : []),
     ...(dinnerDays.length ? [`${days(dinnerDays)}の夜`] : []),
@@ -38,6 +38,8 @@ export const ja = {
   date,
   dateTime: (at: Date) => `${date(jstDate(at))} ${jstTime(at)}`,
   dayAndMeal: (day: DateString, meal: MealTime) => `${monthAndDay(day).join("/")} ${mealTimes[meal]}`,
+  /** 月〜金の昼 */
+  days: conditionDays,
   weekdays: WEEKDAYS,
   weekdayNames: WEEKDAYS.map((day) => `${day}曜`),
   /** 小さな曜日ボタンに出す文字 */
@@ -71,8 +73,8 @@ export const ja = {
 
   preferences: {
     pageTitle: "好み",
-    title: "好みを教えてください",
-    lead: "あとからいつでも変えられます。",
+    title: "献立の好み",
+    lead: "次に組む献立から使います。",
     lunchDays: "食べる日（昼）",
     dinnerDays: "食べる日（夜）",
     budget: "価格（1週間の予算）",
@@ -81,23 +83,68 @@ export const ja = {
     priorityNames: { price: "価格", quality: "品質", ease: "手間の少なさ" } as Record<Priority, string>,
     freshMethod: "できたての受け取り",
     methods: { pickup: "お店で受け取り", delivery: "配送" } as Record<Method, string>,
-    cardTitle: "あなたの好み",
     allergens: "除くアレルゲン",
     moreAllergens: (count: number) => `ほかの${count}品目`,
     goal: "栄養の目標",
     area: "受け取るエリア",
     suggestions: "毎週のおすすめをチャットに出す",
     suggestionsNote: "好みに合わせて1週間分の食事を提案し、そのまま購入へ進める機能です。いつでも止められます。",
-    submit: "この好みで献立を組む",
-    save: "保存する",
+    submit: "保存する",
     noDays: "食べる日を、昼か夜から1日以上選んでください。",
     invalid: "保存できない項目がありました。ページを読み込み直して、もう一度選んでください。",
   },
 
+  me: {
+    account: "アカウント",
+    guest: "ログインすると、ほかの端末でも同じ好みと会話を使えます。登録も同じボタンからできます。",
+    login: "ログイン・登録",
+    logOut: "ログアウト",
+    preferences: "献立の好み",
+    startInChat: "Chat で好みを答える",
+    change: "好みを変える",
+    none: "なし",
+    weekly: "毎週のおすすめ",
+    weeklyOn: "受け取る",
+    weeklyOff: "受け取らない",
+    days: "食べる日",
+    budget: "1週間の予算",
+    effort: "手間の上限",
+    priorities: "重視するもの",
+    allergens: "除くアレルゲン",
+    goal: "栄養の目標",
+    area: "受け取るエリア",
+    freshMethod: "できたての受け取り",
+  },
+
+  /** はじめて開いたときの会話 */
+  first: {
+    greeting: "何を食べたいですか？",
+    lead: "価格・品質・手間のバランスから、あなたに合う1週間の献立を提案し、そのまま購入へ進める機能です。",
+    start: "1週間の献立を組む",
+    ask: "どんなことができる？",
+    about: "近くのお店の食事から、予算に合う1週間分の献立を組みます。除きたいアレルゲンは、お店が登録した情報をもとに外します。登録しなくても使い始められます。",
+    cannotRead: "文章での依頼は、まだ読み取れません。代わりに、選んで答えてください。",
+    intro: (count: number) => `献立を組む前に、${count}つだけ教えてください。あとから My page で変えられます。`,
+    questions: {
+      days: "いつ食べますか？",
+      budget: "1週間の予算はどのくらいですか？",
+      area: "どのエリアで受け取りますか？",
+      effort: "家での手間は、どこまでかけられますか？",
+      allergens: "除きたいアレルゲンはありますか？",
+      weekly: "毎週のおすすめも、ここに出しますか？",
+    },
+    next: "次へ",
+    noAllergens: "除くものはない",
+    weeklyYes: "毎週受け取る",
+    weeklyNo: "今回だけ",
+    change: "変える",
+    changeAnswer: (answer: string) => `「${answer}」を変える`,
+    building: "献立を組んでいます…",
+  },
+
   chat: {
     title: "Chat",
-    login: "ログイン",
-    welcome: "価格・品質・手間のバランスから、あなたに合う1週間の献立を提案し、そのまま注文へ進めます。まず好みを教えてください。",
+    chooseConditions: "条件を選ぶ",
     log: "会話",
     you: "あなた",
     empty: "操作パネルで食べる日や予算を選ぶと、食事をさがせます。",

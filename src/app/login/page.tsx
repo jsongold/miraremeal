@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
-import { LanguageSwitcher } from "@/components/language-switcher";
+import { BackToMe } from "@/components/back-to-me";
 import { Tape } from "@/components/tape";
 import { getUser, isDevLogin } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n/server";
@@ -13,12 +13,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  if ((await getUser())?.email) redirect("/");
+  if ((await getUser())?.email) redirect("/me");
   const m = (await getMessages()).login;
   return (
     <main className={styles.page}>
       <div className={styles.plate}>
-        <div className={styles.languages}><LanguageSwitcher /></div>
+        <div className={styles.back}><BackToMe /></div>
         <Image className={styles.meal} src="/meals/sake.svg" alt="" width={360} height={260} priority />
         <div className={styles.tape}><Tape>{m.tape}</Tape></div>
       </div>

@@ -25,9 +25,7 @@ function Chips({ type, name, options, selected }: {
 
 const toOption = ({ id, name }: { id: string; name: string }) => ({ value: id, label: name });
 
-/** 好みの入力。first は、使い始めるときに Chat の中で聞く場合 */
-export function PreferencesForm({ first, initial, budgets, areas, allergens, efforts }: {
-  first: boolean;
+export function PreferencesForm({ initial, budgets, areas, allergens, efforts }: {
   initial: Preferences;
   budgets: number[];
   efforts: EffortOption[];
@@ -44,9 +42,7 @@ export function PreferencesForm({ first, initial, budgets, areas, allergens, eff
 
   return (
     // React は送信のあとにフォームを初期値へ戻す。エラーのときに選んだ内容が消えるので、止める
-    <form className="card" action={action} onReset={(event) => event.preventDefault()}
-      aria-labelledby={first ? "preferences-title" : undefined}>
-      {first && <h2 id="preferences-title" className={styles.cardTitle}>{m.cardTitle}</h2>}
+    <form className="card" action={action} onReset={(event) => event.preventDefault()}>
       <fieldset className={styles.group} aria-describedby={daysError}>
         <legend className="muted">{m.lunchDays}</legend>
         <div className={styles.days}>
@@ -125,7 +121,7 @@ export function PreferencesForm({ first, initial, budgets, areas, allergens, eff
       </div>
       <div className={styles.submit}>
         {error && <p className="error" id="preferences-error" role="alert">{m[error]}</p>}
-        <button className="button" disabled={pending}>{first ? m.submit : m.save}</button>
+        <button className="button" disabled={pending}>{m.submit}</button>
       </div>
     </form>
   );

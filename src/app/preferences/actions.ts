@@ -63,5 +63,5 @@ export async function submitPreferences(_: PreferencesError, form: FormData): Pr
   await savePreferences(userId, prefs);
   // 毎週のおすすめを希望しなかった人にも、今押したボタンの分だけは献立を組む
   if (first && !prefs.suggestionsEnabled) await searchByPanel(userId, prefs, weeklyConditions(prefs));
-  redirect("/chat");
+  redirect(first ? "/chat" : "/me");
 }

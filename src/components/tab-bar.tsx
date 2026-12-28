@@ -8,7 +8,7 @@ const TABS = [
   { id: "chat", icon: "chat", href: "/chat" },
   { id: "search", icon: "search", href: null },
   { id: "orders", icon: "bag", href: null },
-  { id: "me", icon: "person", href: null },
+  { id: "me", icon: "person", href: "/me" },
 ] as const;
 
 /** 下のタブ。まだ作っていない画面は押せない */
