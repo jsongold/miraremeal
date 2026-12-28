@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BackButton } from "@/components/back-button";
+import { SaveButton } from "@/components/cards/action-button";
 import { MealImage } from "@/components/cards/meal-row";
 import { jstDate, jstTime } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOffers } from "@/lib/offers";
+import { getSavedMenuIds } from "@/lib/saved";
 import type { Offer } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
+import { saveItem } from "../actions";
 import styles from "../items.module.css";
 import { loadItem } from "./load-item";
 
@@ -30,10 +33,10 @@ async function findExtras(item: Offer, prefs: Awaited<ReturnType<typeof getViewe
 /** 商品の詳細 */
 export default async function ItemPage({ params }: Props) {
   const item = await loadItem((await params).offerId);
-  const [{ prefs }, messages] = await Promise.all([getViewer(), getMessages()]);
+  const [{ userId, prefs }, messages] = await Promise.all([getViewer(), getMessages()]);
   const m = messages.item;
   const now = new Date();
-  const extras = await findExtras(item, prefs, now);
+  const [extras, savedMenus] = await Promise.all([findExtras(item, prefs, now), userId ? getSavedMenuIds(userId) : null]);
   const problem = item.allergens.some((id) => prefs.excludedAllergens.includes(id)) ? m.excluded
     : item.orderDeadline <= now ? m.closed
     : item.remaining <= 0 ? m.soldOut
@@ -100,6 +103,7 @@ export default async function ItemPage({ params }: Props) {
         <div className={styles.note}><b>{m.cancelTitle}</b><p className="muted">{m.cancelNote}</p></div>
       </main>
       <footer className={styles.footer}>
+        <SaveButton id={item.menuId} saved={savedMenus?.has(item.menuId) ?? false} action={saveItem} />
         {problem ? <p role="status">{problem}</p> : <Link className="button" href={`/items/${item.id}/add`}>{m.add}</Link>}
       </footer>
     </>

@@ -159,6 +159,8 @@ export type Plan = {
   total: number;
   /** 頼まれた食数のうち、入っていない数 */
   missing: number;
+  /** お店が提供をやめた品があり、見せられない食事の数 */
+  gone: number;
   saved: boolean;
   /** 最後にした操作の結果 */
   notice: PlanNotice | null;

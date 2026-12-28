@@ -1,5 +1,6 @@
 import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
 import type { Step } from "@/app/chat/question";
+import type { RightStatus } from "../order-views";
 import type { ReviseFailure } from "../proposals";
 import type { SearchQuery } from "../search";
 import type {
@@ -347,7 +348,7 @@ export const ja = {
       receive: "受け取り", shipping: "送料", seller: "販売者", place: "お店の場所",
     },
     noAllergens: "登録なし",
-    effort: ({ level, homeMinutes, needsCooking }: Offer) =>
+    effort: ({ level, homeMinutes, needsCooking }: Pick<Offer, "level" | "homeMinutes" | "needsCooking">) =>
       level === 4 ? "なし。そのまま食べられます" : needsCooking ? `加熱が必要、${homeMinutes}分` : `温める、${homeMinutes}分`,
     storages,
     dateTypes: { use_by: "消費期限", best_before: "賞味期限" },
@@ -370,6 +371,59 @@ export const ja = {
     noPlan: "入れられる食事が、今の献立にありません。食べられる日、手間の上限、受け取り方が合わないか、主菜のない食事です。",
     noPreferences: "先に、Chat で1週間の献立を組んでください。",
     openChat: "Chat を開く",
+  },
+
+  orders: {
+    title: "Orders",
+    views: { ordered: "注文済み", saved: "保存中", calendar: "カレンダー" },
+    view: "表示",
+    byEating: "食べる日で見る",
+    byReceiving: "受け取る日で見る",
+    noOrders: "注文した食事はありません。",
+    orderLater: "注文と支払いは、まだ使えません。",
+    span: (from: DateString, to: DateString) => `${monthAndDay(from).join("/")}〜${monthAndDay(to).join("/")}`,
+    window: (from: Date, to: Date) => `${dateTime(from)}〜${jstTime(to)}`,
+    from: (provider: string, method: Method) => (method === "delivery" ? `${provider}から配送` : `${provider}で受け取り`),
+    eatAt: (day: DateString, meal: MealTime) => `${date(day)}の${mealTimes[meal]}に食べる`,
+    keep: { ambient: "常温で保存", chilled: "冷蔵庫へ", frozen: "冷凍庫へ" } as Record<Offer["storageId"], string>,
+    consumeBy: (at: string) => `期限 ${at}`,
+    cookingSteps: "加熱が必要です。仕上げ方を見る",
+    dayTotal: (kcal: number, protein: number, salt: string) =>
+      `この日の合計 ${kcal}kcal、たんぱく質${protein}g、食塩相当${salt}g`,
+    weekTotal: (count: number, price: string, work: string) => `${count}食 ${price}、家での手間 ${work}`,
+    work: (minutes: number) => (minutes === 0 ? "なし" : `${minutes}分`),
+    status: {
+      valid: "注文済み", shipped: "発送済み", on_sale: "リセール中", received: "受け取り済み", sold: "リセール済み",
+      expired: "失効", refunded: "返金済み", saved: "保存中",
+    } as Record<RightStatus | "saved", string>,
+    /** カレンダーの日に収まる長さ */
+    shortStatus: {
+      valid: "注文済", shipped: "発送済", on_sale: "出品中", received: "済み", sold: "売れた", expired: "失効",
+      refunded: "返金", saved: "保存中",
+    } as Record<RightStatus | "saved", string>,
+    savedNote: "まだ注文していないものです。価格と在庫は確保されていません。",
+    plans: "献立",
+    items: "商品",
+    noPlans: "保存した献立はありません。Chat の献立から保存できます。",
+    noItems: "保存した商品はありません。商品の詳細から保存できます。",
+    planTitle: (from: DateString, to: DateString, count: number) =>
+      from === to ? `${date(from)}、${count}食` : `${date(from)}〜${date(to)}、${count}食`,
+    planNote: (work: string, until: string) => `家での手間 ${work}。${until}まで注文できます。`,
+    closedMeals: (count: number) => `${count}食は、今は注文できません。食事を替えるか、外してください。`,
+    closedPlan: "この献立は、今は注文できません。",
+    closedItem: "今は注文できません。締め切り、売り切れ、除くアレルゲンのどれかに当たります。",
+    remove: "外す",
+    removeNamed: (name: string) => `${name}を保存から外す`,
+    seePlan: "献立を見る",
+    addToPlan: "献立へ",
+    saveFailed: "保存を変えられませんでした。もう一度試してください。",
+    month: (year: number, month: number) => `${year}年${month}月`,
+    previous: "前の月",
+    next: "次の月",
+    nothing: "この日の予定はありません。",
+    none: "予定なし",
+    until: (at: string) => `まだ注文していません。${at}まで注文できます。`,
+    closed: "まだ注文していません。注文は締め切られました。",
   },
 
   /** チャットに出る、システムの文 */

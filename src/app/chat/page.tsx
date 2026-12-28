@@ -5,6 +5,7 @@ import { ensureWeeklySuggestion, getChat } from "@/lib/chat";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { getPreferences } from "@/lib/preferences";
 import { needsRegistration } from "@/lib/registration";
+import { getSavedMenuIds } from "@/lib/saved";
 import { getPanelSettings, getStrategies } from "@/lib/settings";
 import styles from "./chat.module.css";
 import { ChatScreen, OpenPanelButton } from "./chat-screen";
@@ -27,8 +28,8 @@ export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
   const { chat: m, first } = await getMessages();
   const now = new Date();
   await ensureWeeklySuggestion(user.id, prefs, now);
-  const [entries, { choices }, settings, { change }] = await Promise.all([
-    getChat(user.id, locale), loadPreferenceChoices(), getPanelSettings(), searchParams,
+  const [entries, { choices }, settings, { change }, savedMenus] = await Promise.all([
+    getChat(user.id, locale), loadPreferenceChoices(), getPanelSettings(), searchParams, getSavedMenuIds(user.id),
   ]);
   const registered = registeredDraft(prefs, settings);
 
@@ -46,7 +47,7 @@ export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
         // 検索の結果は、必ず依頼のすぐ次に並ぶ
         const before = entries[i - 1];
         const searched = before?.kind === "request" ? before.conditions : undefined;
-        return <Entry key={entry.id} entry={entry} now={now} searched={searched} />;
+        return <Entry key={entry.id} entry={entry} now={now} searched={searched} savedMenus={savedMenus} />;
       })}
       {entries.length === 0 && (
         <div className={styles.greeting}>

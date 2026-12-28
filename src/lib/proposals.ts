@@ -21,7 +21,7 @@ const MAX_PLACEMENT_PLANS = 3;
 
 // 読む -------------------------------------------------------------------
 
-type ProposalRow = Omit<Plan, "meals" | "total" | "missing" | "notice">;
+type ProposalRow = Omit<Plan, "meals" | "total" | "missing" | "gone" | "notice">;
 type LineRow = MealSlot & Pick<PlanMeal, "price" | "score" | "reason"> & { proposalId: string; offerId: string };
 type EventRow = { proposalId: string; action: PlanNotice["action"]; result: object };
 
@@ -63,9 +63,19 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
       meals,
       total: meals.reduce((sum, meal) => sum + meal.price, 0) + proposal.shipping,
       missing: wantedSlots(proposal.conditions, proposal.weekStart).length - meals.length,
+      gone: byMeal.size - meals.length,
       notice: event ? ({ action: event.action, ...event.result } as PlanNotice) : null,
     };
   });
+}
+
+/** 保存中の献立。始まる週の順 */
+export async function getSavedPlans(userId: string, locale: Locale): Promise<Plan[]> {
+  const rows = await db()<{ groupId: string }[]>`
+    select group_id from proposals
+    where user_id = ${userId} and status = 'proposed' and saved_at is not null`;
+  const plans = await getPlans(userId, rows.map((r) => r.groupId), locale);
+  return plans.sort((a, b) => (a.weekStart < b.weekStart ? -1 : a.weekStart > b.weekStart ? 1 : 0));
 }
 
 /** 本人の、まだ有効な最新の版。なければ null */

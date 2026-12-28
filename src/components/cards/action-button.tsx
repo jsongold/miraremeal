@@ -64,16 +64,32 @@ export function TuneButtons({ proposalId, action, notice }: {
   );
 }
 
-export function SaveButton({ proposalId, saved, action }: {
-  proposalId: string; saved: boolean; action: CardActions["save"];
+/** 献立や商品を保存する、または外す */
+export type SaveAction = (id: string, saved: boolean) => Promise<string | null>;
+
+/** 保存中の一覧から外す */
+export function UnsaveButton({ id, name, action }: { id: string; name: string; action: SaveAction }) {
+  const m = useMessages().orders;
+  const [error, run, pending] = useCardAction();
+  return (
+    <form action={() => run(() => action(id, false))}>
+      <button className="chip" disabled={pending} aria-label={m.removeNamed(name)}>{m.remove}</button>
+      <Failed message={error} />
+    </form>
+  );
+}
+
+/** name は、同じ画面に保存のボタンがいくつもあるときに、読み上げで区別するための名前 */
+export function SaveButton({ id, saved, action, name, small }: {
+  id: string; saved: boolean; action: SaveAction; name?: string; small?: boolean;
 }) {
   const m = useMessages().cards;
   const [error, run, pending] = useCardAction();
   return (
-    <form action={() => run(() => action(proposalId, !saved))}>
-      <button className={styles.save} aria-pressed={saved} disabled={pending}
-        aria-label={saved ? m.saved : m.save}>
-        <Icon name="bookmark" size={24} />
+    <form action={() => run(() => action(id, !saved))}>
+      <button className={small ? styles.saveSmall : styles.save} aria-pressed={saved} disabled={pending}
+        aria-label={[name, saved ? m.saved : m.save].filter(Boolean).join(" ")}>
+        <Icon name="bookmark" size={small ? 20 : 24} />
       </button>
       <Failed message={error} />
     </form>

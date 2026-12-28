@@ -14,5 +14,5 @@ export async function getViewer(): Promise<{ userId: string | null; prefs: Prefe
   const saved = user && (await getPreferences(user.id));
   if (saved) return { userId: user.id, prefs: saved, answered: true };
   const [{ initial }, [area]] = await Promise.all([getPreferenceSettings(), listAreas(DEFAULT_LOCALE)]);
-  return { userId: null, prefs: { ...initial, areaId: area?.id ?? "" }, answered: false };
+  return { userId: user?.id ?? null, prefs: { ...initial, areaId: area?.id ?? "" }, answered: false };
 }
