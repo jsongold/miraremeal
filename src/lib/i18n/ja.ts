@@ -1,0 +1,187 @@
+import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
+import type {
+  DateString, ItemsHint, MealKind, MealTime, NutritionGoal, ReasonCode, SearchConditions, Shortage, Weekday,
+} from "../types";
+
+// 画面に出す日本語。ほかの言語は、この形（Messages）に合わせて書く。
+
+const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"];
+const mealTimes: Record<MealTime, string> = { lunch: "昼", dinner: "夜" };
+const kinds: Record<MealKind | "any", string> = { any: "おまかせ", meat: "肉", fish: "魚", vegetable: "野菜" };
+const goals: Record<NutritionGoal, string> = {
+  balance: "バランス", protein: "たんぱく質", salt: "塩分", kcal: "カロリー",
+};
+const goalPhrases: Record<NutritionGoal, string> = {
+  balance: "栄養バランス重視", protein: "たんぱく質多め", salt: "塩分少なめ", kcal: "カロリー控えめ",
+};
+const nutritionReasons: Record<NutritionGoal, string> = {
+  balance: "栄養が目安に近い", protein: "たんぱく質が多め", salt: "塩分が少なめ", kcal: "カロリーが控えめ",
+};
+
+const yen = (amount: number) => `${amount.toLocaleString("ja-JP")}円`;
+/** 1/4(月) */
+const date = (day: DateString) => `${monthAndDay(day).join("/")}(${WEEKDAYS[weekdayOf(day)]})`;
+const days = (list: Weekday[]) =>
+  list.length === 7 ? "毎日" : summarizeDays(list, WEEKDAYS, "〜", "・");
+
+const conditionDays = ({ lunchDays, dinnerDays }: SearchConditions) =>
+  [
+    ...(lunchDays.length ? [`${days(lunchDays)}の昼`] : []),
+    ...(dinnerDays.length ? [`${days(dinnerDays)}の夜`] : []),
+  ].join("と");
+
+export const ja = {
+  /** 文と文の間に入れる文字 */
+  sentenceGap: "",
+  list: (items: string[]) => items.join("、"),
+  yen,
+  date,
+  dateTime: (at: Date) => `${date(jstDate(at))} ${jstTime(at)}`,
+  dayAndMeal: (day: DateString, meal: MealTime) => `${monthAndDay(day).join("/")} ${mealTimes[meal]}`,
+  weekdays: WEEKDAYS,
+  weekdayNames: WEEKDAYS.map((day) => `${day}曜`),
+  /** 小さな曜日ボタンに出す文字 */
+  weekdayButtons: WEEKDAYS,
+  mealTimes,
+  kinds,
+  goals,
+
+  app: { description: "近くのお店の食事を、1週間分まとめて予約できます。", language: "言語" },
+  nav: { label: "メイン", chat: "チャット", search: "さがす", plan: "献立", me: "マイページ" },
+
+  login: {
+    pageTitle: "はじめる",
+    tape: "1週間分をまとめて予約",
+    lead: "好みを一度教えると、近くのお店の食事から毎週の献立を組みます。",
+    email: "メールアドレス",
+    submit: "メールアドレスではじめる",
+    returning: "登録済みの方も、同じボタンからログインできます。",
+    devNote: "開発用の仮ログインです。メールは届きません。",
+    sent: (email: string) =>
+      `${email} にメールを送りました。このブラウザーで、メールのリンクを開くとログインできます。`,
+    resend: "もう一度送る",
+    linkInvalid: "リンクの期限が切れたか、別のブラウザーで開かれました。もう一度メールを送ってください。",
+    rateLimited: "メールを続けて送れません。しばらくたってから、もう一度試してください。",
+    notAllowed: "今は試験中のため、このメールアドレスには送れません。",
+    sendFailed: "メールを送れませんでした。もう一度試してください。",
+    emailMissing: "メールアドレスを入れてください。",
+    emailInvalid: "メールアドレスを、name@example.com のような形で、半角で入れてください。",
+  },
+
+  preferences: {
+    pageTitle: "好み",
+    title: "好みを教えてください",
+    lead: "あとからいつでも変えられます。",
+    lunchDays: "食べる日（昼）",
+    dinnerDays: "食べる日（夜）",
+    budget: "1週間の予算",
+    allergens: "除くアレルゲン",
+    moreAllergens: (count: number) => `ほかの${count}品目`,
+    goal: "栄養の目標",
+    area: "受け取るエリア",
+    suggestions: "毎週のおすすめをチャットに出す",
+    suggestionsNote: "好みに合わせて1週間分の食事を提案し、そのまま購入へ進める機能です。いつでも止められます。",
+    submit: "この好みではじめる",
+    noDays: "食べる日を、昼か夜から1日以上選んでください。",
+    invalid: "保存できない項目がありました。ページを読み込み直して、もう一度選んでください。",
+  },
+
+  chat: {
+    title: "チャット",
+    log: "会話",
+    you: "あなた",
+    empty: "操作パネルで食べる日や予算を選ぶと、食事をさがせます。",
+    openPanel: "操作パネルを開く",
+    placeholder: "変えたいこと、食べたいもの",
+    send: "送る",
+    privacy: "氏名や住所は書かないでください。",
+    searching: "さがしています…",
+    sending: "送っています…",
+    networkError: "通信できませんでした。もう一度試してください。",
+    invalidConditions: "この条件ではさがせません。操作パネルで選び直してください。",
+    searchFailed: "さがせませんでした。もう一度試してください。",
+    textLength: (max: number) => `1〜${max}文字で書いてください。`,
+    sendFailed: "送れませんでした。もう一度試してください。",
+    cannotDismiss: "この提案は見送れません。",
+    dismissFailed: "見送れませんでした。もう一度試してください。",
+  },
+
+  panel: {
+    title: "操作パネル",
+    close: "操作パネルを閉じる",
+    mode: "さがす",
+    modes: { plan: "献立", items: "商品" } as Record<SearchConditions["mode"], string>,
+    daysFor: (meal: MealTime) => `${mealTimes[meal]}に食べる日`,
+    budgets: { plan: "週の予算", items: "1食の予算" } as Record<SearchConditions["mode"], string>,
+    kind: "料理",
+    goal: "栄養",
+    excluded: (names: string[]) => `除くアレルゲン: ${names.join("、") || "なし"}`,
+    changeExcluded: "（変更は好みの設定から）",
+    reset: "条件を戻す",
+    submit: "この条件でさがす",
+  },
+
+  cards: {
+    nextWeek: "来週のおすすめ",
+    suggestionFrom: (weekStart: DateString) => `${date(weekStart)}からのおすすめ`,
+    newPlan: "新しい献立",
+    items: "見つかった商品",
+    itemCount: (count: number) => `${count}件`,
+    planSummary: (count: number, total: number) => `${count}食 ${yen(total)}`,
+    startsOn: (day: DateString) => `${date(day)}から`,
+    average: (kcal: number, protein: number, salt: string) =>
+      `1食の平均${kcal}kcal、たんぱく質${protein}g、食塩相当${salt}g`,
+    orderUntil: (at: string) => `${at}まで予約できます。`,
+    orderClosed: "予約の受付は終わりました。",
+    confirm: "確認へ進む",
+    confirmLater: "購入の確認は、次に作ります。",
+    reserve: (name: string, price: string) => `${name}を${price}で予約`,
+    dismiss: "今週は見送る",
+    dismissing: "見送っています…",
+    dismissed: "見送りました",
+    superseded: "新しい提案に変わりました",
+    reason: (reason: ReasonCode, { kind, goal }: SearchConditions) =>
+      reason === "kind" ? `${kinds[kind]}の希望に合う` : nutritionReasons[goal],
+    conditions: (c: SearchConditions) =>
+      [
+        conditionDays(c),
+        `${c.mode === "plan" ? "合計" : "1食"}${yen(c.budget)}まで`,
+        `料理は${kinds[c.kind]}`,
+        `栄養は${goals[c.goal]}`,
+      ].join("、"),
+  },
+
+  /** チャットに出る、システムの文 */
+  talk: {
+    request: (c: SearchConditions) =>
+      [
+        conditionDays(c),
+        `${c.mode === "plan" ? "1週間" : "1食"}${yen(c.budget)}まで`,
+        ...(c.kind === "any" ? [] : [kinds[c.kind]]),
+        goalPhrases[c.goal],
+      ].join("、") + `で${c.mode === "plan" ? "献立" : "商品"}をさがす`,
+    plan: (weekStart: DateString, meals: MealTime[], count: number, budget: number) =>
+      `${date(weekStart)}からの週の${meals.map((m) => `${mealTimes[m]}ごはん`).join("と")}を${count}食選びました。予算の${yen(budget)}以内です。`,
+    items: (weekStart: DateString, count: number) =>
+      `${date(weekStart)}からの週に、条件に合う食事が${count}件ありました。`,
+    noResult: "条件に合う食事が見つかりませんでした。",
+    excluded: (names: string[]) => `${names.join("、")}を除いています。`,
+    shortage: ({ missing, overBudget, extraBudget, budget, noOffer, noVariety }: Shortage) => [
+      `${missing}食分が足りません。`,
+      ...(overBudget === 0 ? []
+        : extraBudget === null ? [`${overBudget}食分は、予算に収まる食事がありません。`]
+        : [`予算をあと${yen(extraBudget)}増やして${yen(budget + extraBudget)}にすると、${overBudget}食増やせます。`]),
+      ...(noOffer > 0 ? [`${noOffer}食分は、受け取れる食事がありません。`] : []),
+      ...(noVariety > 0
+        ? [`${noVariety}食分は、料理の種類が足りません（同じ料理は週1回、同じお店は週2回までにしています）。`]
+        : []),
+    ],
+    itemsHint: (hint: ItemsHint) =>
+      hint.type === "budget" ? `1食の予算を${yen(hint.price)}にすると見つかります。`
+      : hint.type === "kind" ? `食べたいものを「${kinds.any}」にすると、${hint.count}件見つかります。`
+      : "選んだ日に受け取れて、条件に合う食事が出ていません。",
+    guide: "文章での依頼は、まだ読み取れません。操作パネルで条件を選ぶと、献立や商品をさがせます。",
+  },
+};
+
+export type Messages = typeof ja;
