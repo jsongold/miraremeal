@@ -4,15 +4,11 @@
 
 ## 動かす
 
-Node.js 22以上、pnpm、PostgreSQL 16以上を使います。
+Requires Node.js 22+, pnpm, and Docker.
 
 ```sh
-createdb miraremeal
-createdb miraremeal_test
-cp .env.example .env.local   # 接続先と AUTH_SECRET を書き換える
-pnpm install
-pnpm db:reset                # 表を作り、見本のデータを入れる（中身は消える）
-pnpm dev                     # http://localhost:3000
+make setup   # install, create .env.local, start PostgreSQL, load sample data (safe to re-run)
+make dev     # http://localhost:3000
 ```
 
 手元では仮のログインになり、メールアドレスを入れるだけで入れます。見本の食事は今日から5週間分なので、日がたったら `pnpm db:reset` をやり直してください。
