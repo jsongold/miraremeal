@@ -21,6 +21,6 @@ export async function login(_: LoginState, form: FormData): Promise<LoginState> 
     console.error(error);
     return "sendFailed" as const;
   });
-  if (result === "signedIn") redirect("/");
+  if (result === "signedIn") redirect("/me");
   return result === "sent" ? { email, sent: true, error: null } : { email, sent: false, error: result };
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
-import { LanguageSwitcher } from "@/components/language-switcher";
+import { BackToMe } from "@/components/back-to-me";
 import { getUser, isDevLogin } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n/server";
 import { LoginForm } from "./login-form";
@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  if (await getUser()) redirect("/");
+  if ((await getUser())?.email) redirect("/me");
   const m = (await getMessages()).login;
   return (
     <main className={styles.page}>
@@ -30,7 +30,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       <div className={styles.sheet}>
         <div className={styles.header}>
           <p className={styles.brand}>MiraReMeal</p>
-          <LanguageSwitcher />
+          <BackToMe />
         </div>
         <h1 className={styles.title}>{m.headline}</h1>
         <LoginForm linkFailed={(await searchParams).error === "link"} />

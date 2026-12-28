@@ -1,0 +1,90 @@
+import { existsSync } from "node:fs";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import type * as Auth from "@/lib/auth";
+import type { db as Db } from "@/lib/db";
+import { needsRegistration } from "@/lib/registration";
+import type * as Settings from "@/lib/settings";
+import { resetDatabase } from "../scripts/reset";
+
+const jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined),
+    set: (name: string, value: string) => jar.set(name, value),
+    delete: (name: string) => jar.delete(name),
+  }),
+}));
+
+let auth: typeof Auth;
+let settings: typeof Settings;
+let db: typeof Db;
+
+beforeAll(async () => {
+  if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url) throw new Error("TEST_DATABASE_URL が設定されていません");
+  await resetDatabase(url);
+  Object.assign(process.env, { DATABASE_URL: url, AUTH_SECRET: "test", AUTH_MODE: "dev" });
+  delete process.env.VERCEL;
+  auth = await import("@/lib/auth");
+  settings = await import("@/lib/settings");
+  ({ db } = await import("@/lib/db"));
+});
+beforeEach(() => jar.clear());
+afterAll(async () => {
+  await db?.().end();
+});
+
+const newEmail = () => `${crypto.randomUUID()}@example.com`;
+
+it("登録前の利用者が登録すると、同じ利用者のまま会員になる", async () => {
+  const guest = await auth.startGuest();
+  expect(await auth.getUser()).toEqual({ id: guest.id, email: null });
+  const email = newEmail();
+  await auth.requestLogin(email);
+  expect(await auth.getUser()).toEqual({ id: guest.id, email });
+});
+
+it("登録する前の Cookie では、登録したあとの会員として入れない", async () => {
+  await auth.startGuest();
+  const before = jar.get("session")!;
+  await auth.requestLogin(newEmail());
+  jar.set("session", before);
+  expect(await auth.getUser()).toBeNull();
+});
+
+it("登録済みのアドレスなら、その会員に切り替わり、会員の好みは変わらない", async () => {
+  const email = newEmail();
+  await auth.requestLogin(email);
+  const member = await auth.getUser();
+  jar.clear();
+  const guest = await auth.startGuest();
+  await auth.requestLogin(email);
+  expect(await auth.getUser()).toEqual(member);
+  expect(member!.id).not.toBe(guest.id);
+});
+
+it("書き換えた Cookie では入れない", async () => {
+  const guest = await auth.startGuest();
+  const other = await auth.startGuest();
+  jar.set("session", `${guest.id}.${jar.get("session")!.split(".")[1]}`);
+  expect(other.id).not.toBe(guest.id);
+  expect(await auth.getUser()).toBeNull();
+});
+
+it("会員登録を求める時点を、設定の Mode で切り替えられる。注文ではいつも求める", async () => {
+  const now = async () => (await settings.getStrategies()).registration;
+  expect(await now()).toBe("first-order");
+  expect(needsRegistration(await now(), "open")).toBe(false);
+  expect(needsRegistration(await now(), "order")).toBe(true);
+
+  await db()`insert into settings (key, value) values
+    ('mode:strict', '{"registration": "on-open"}'), ('mode', '"strict"')`;
+  expect(needsRegistration(await now(), "open")).toBe(true);
+  expect(() => needsRegistration("unknown", "open")).toThrow();
+  await expect(db()`update settings set value = '"x"'`).rejects.toThrow("追記だけ");
+});
+
+it("加熱が必要な品は、調理方法がないと公開できない", async () => {
+  await expect(db()`update menus set cooking_steps = '{}' where level = 1`).rejects.toThrow("menus_cooking_steps");
+});

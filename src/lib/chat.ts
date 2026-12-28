@@ -4,10 +4,16 @@ import type { TransactionSql } from "postgres";
 import { addDays, jstDate, mondayOf } from "./dates";
 import { db } from "./db";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales";
-import { buildPlan, findItems, inSlot, wantedSlots } from "./planner";
+import { findOffers, findWeekOffers, getOffers } from "./offers";
+import { EFFORTS } from "./options";
+import {
+  buildPlan, type BuiltPlan, canEat, findCandidates, findItems, wantedSlots, weekStock,
+} from "./planner";
+import { getPlans, insertProposal } from "./proposals";
+import { getPlanningRules } from "./settings";
 import type {
-  ChatEntry, DateString, ItemsHint, MealTime, Offer, Picked, Plan, PlanLine, Preferences, SearchConditions,
-  Shortage,
+  ChatEntry, DateString, ItemsHint, Loosening, MealTime, Offer, PanelConditions, Picked, Plan, PlanMeal, PlanningRules,
+  Preferences, SearchConditions, Shortage,
 } from "./types";
 
 const WEEKS_AHEAD = 4;
@@ -18,7 +24,7 @@ const BUDGET_STEP = 100;
 // 保存する1件。文章があるのは、利用者が書いたものだけ。excluded はアレルゲンの id
 type NewMessage =
   | { kind: "text"; body: string }
-  | { kind: "request"; payload: { conditions: SearchConditions } }
+  | { kind: "request"; payload: { conditions: PanelConditions } }
   | { kind: "guide" }
   | {
       kind: "proposal";
@@ -27,18 +33,11 @@ type NewMessage =
   | {
       kind: "items";
       payload: {
-        conditions: SearchConditions; weekStart: DateString; offerIds: string[]; excluded: string[];
+        conditions: PanelConditions; weekStart: DateString; offerIds: string[]; excluded: string[];
       };
     }
   | { kind: "no-result"; payload: { hint: Shortage | ItemsHint; excluded: string[] } };
 type MessageRow = { id: string; createdAt: Date } & NewMessage;
-type ProposalRow = Omit<Plan, "lines" | "total" | "missing"> & { groupId: string };
-type LineRow = Omit<PlanLine, "offer"> & { proposalId: string; offerId: string };
-
-const offerColumns = (locale: Locale) => db()`
-  id, menu_id, coalesce(name_translations ->> ${locale}::text, name) as name, kind, price, image, kcal, protein, fat, carbs, salt, allergens,
-  provider_id, provider_name, pickup_date::text as pickup_date, meal_time,
-  pickup_start, pickup_end, consume_by, order_deadline`;
 
 // 期限を過ぎた食事も、チャットの記録として返す。注文できるかは orderDeadline で決まる
 export async function getChat(userId: string, locale: Locale): Promise<ChatEntry[]> {
@@ -48,22 +47,10 @@ export async function getChat(userId: string, locale: Locale): Promise<ChatEntry
     from chat_messages where user_id = ${userId} order by id`;
 
   const groupIds = messages.flatMap((m) => (m.kind === "proposal" ? [m.payload.groupId] : []));
-  const proposals = await sql<ProposalRow[]>`
-    select distinct on (group_id) group_id, id as proposal_id, source, status,
-      week_start::text as week_start, conditions
-    from proposals where user_id = ${userId} and group_id = any(${groupIds}::uuid[])
-    order by group_id, version desc`;
-  const lines = await sql<LineRow[]>`
-    select proposal_id, offer_id, price, score::float8 as score, reason
-    from proposal_lines where proposal_id = any(${proposals.map((p) => p.proposalId)}::uuid[])`;
-
-  const offerIds = new Set([
-    ...lines.map((l) => l.offerId),
-    ...messages.flatMap((m) => (m.kind === "items" ? m.payload.offerIds : [])),
+  const offerIds = messages.flatMap((m) => (m.kind === "items" ? m.payload.offerIds : []));
+  const [plans, offers] = await Promise.all([
+    getPlans(userId, groupIds, locale), getOffers([...new Set(offerIds)], locale),
   ]);
-  const offers = await sql<Offer[]>`
-    select ${offerColumns(locale)} from offer_details where id = any(${[...offerIds]}::uuid[])
-    order by pickup_start, id`;
 
   const allergens = await sql<{ id: string; name: string }[]>`
     select id, coalesce(name_translations ->> ${locale}::text, name) as name
@@ -72,26 +59,7 @@ export async function getChat(userId: string, locale: Locale): Promise<ChatEntry
     allergens.filter(({ id }) => ids.includes(id)).map(({ name }) => name);
 
   const offerById = new Map(offers.map((o) => [o.id, o]));
-  const linesByProposal = Map.groupBy(lines, (l) => l.proposalId);
-  const planByGroup = new Map(
-    proposals.map(({ groupId, ...proposal }): [string, Plan] => {
-      const found = new Map(linesByProposal.get(proposal.proposalId)?.map((l) => [l.offerId, l]));
-      // お店が提供をやめた食事は offer_details に出ない。残りだけを見せ、足りない食数に数える
-      const planLines = offers.flatMap((offer) => {
-        const line = found.get(offer.id);
-        return line ? [{ offer, price: line.price, score: line.score, reason: line.reason }] : [];
-      });
-      return [
-        groupId,
-        {
-          ...proposal,
-          lines: planLines,
-          total: planLines.reduce((sum, l) => sum + l.price, 0),
-          missing: wantedSlots(proposal.conditions).length - planLines.length,
-        },
-      ];
-    }),
-  );
+  const planByGroup = new Map(plans.map((plan) => [plan.groupId, plan]));
 
   return messages.flatMap((m): ChatEntry[] => {
     const base = { id: m.id, createdAt: m.createdAt };
@@ -135,37 +103,31 @@ async function findWeek(
   prefs: Preferences,
   conditions: SearchConditions,
   now: Date,
+  rules: PlanningRules,
 ): Promise<{ weekStart: DateString; offers: Offer[] }> {
   const firstMonday = addDays(mondayOf(jstDate(now)), 7);
-  const candidates = await db()<Offer[]>`
-    select ${offerColumns(DEFAULT_LOCALE)} from offer_details
-    where area_id = ${prefs.areaId}
-      and pickup_date >= ${firstMonday}::date
-      and pickup_date < ${addDays(firstMonday, 7 * WEEKS_AHEAD)}::date
-      and order_deadline > ${now}
-      and remaining > 0
-      and not allergens && ${prefs.excludedAllergens}::text[]
-    order by pickup_start, id`;
-  const byWeek = Map.groupBy(candidates, (o) => mondayOf(o.pickupDate));
+  const until = addDays(firstMonday, 7 * WEEKS_AHEAD);
+  const offers = await findOffers(prefs, conditions, addDays(firstMonday, -7), until, now, DEFAULT_LOCALE);
 
-  const slots = wantedSlots(conditions);
-  let best = { weekStart: firstMonday, offers: [] as Offer[], filled: 0 };
+  let best = { weekStart: firstMonday, offers: weekStock(offers, firstMonday), filled: 0 };
   for (let i = 0; i < WEEKS_AHEAD; i++) {
     const weekStart = addDays(firstMonday, 7 * i);
-    const offers = byWeek.get(weekStart) ?? [];
-    const filled = slots.filter((slot) => offers.some((o) => inSlot(o, slot))).length;
-    if (filled > best.filled) best = { weekStart, offers, filled };
+    const stock = weekStock(offers, weekStart);
+    const slots = wantedSlots(conditions, weekStart);
+    const filled = conditions.mode === "items"
+      ? slots.filter((slot) => stock.some((offer) => canEat(offer, slot))).length
+      : findCandidates(conditions, stock, slots, rules).bySlot.filter((meals) => meals.length > 0).length;
+    if (filled > best.filled) best = { weekStart, offers: stock, filled };
+    if (best.filled === slots.length) break;
   }
   return best;
 }
 
 // 結果の中身を作る ------------------------------------------------------------
 
-function pickedFrom(lines: PlanLine[]): Picked {
-  const meals = (["lunch", "dinner"] satisfies MealTime[]).filter((meal) =>
-    lines.some((line) => line.offer.mealTime === meal),
-  );
-  return { count: lines.length, meals };
+function pickedFrom(meals: Pick<PlanMeal, "mealTime">[]): Picked {
+  const times = (["lunch", "dinner"] satisfies MealTime[]).filter((time) => meals.some((m) => m.mealTime === time));
+  return { count: meals.length, meals: times };
 }
 
 /** 足りない食数と理由。パネルで探したときだけ、ゆるめられる条件も伝える（おすすめでは増額をすすめない） */
@@ -173,18 +135,21 @@ function findShortage(
   source: Plan["source"],
   conditions: SearchConditions,
   offers: Offer[],
+  weekStart: DateString,
+  rules: PlanningRules,
   missing: number,
 ): Shortage | null {
   if (missing === 0) return null;
-  const slots = wantedSlots(conditions);
-  const missingAt = (budget: number) => buildPlan({ ...conditions, budget }, offers).missing;
+  const slots = wantedSlots(conditions, weekStart);
+  const missingAt = (budget: number) => buildPlan({ ...conditions, budget }, offers, weekStart, rules).missing;
+  const { bySlot } = findCandidates(conditions, offers, slots, rules);
 
-  // どの食事も1食の目安に収まる予算なら、これ以上増やしても結果は変わらない
-  const enough = Math.max(0, ...offers.map((o) => o.price)) * slots.length;
-  const maxSteps = Math.max(0, Math.ceil((enough - conditions.budget) / BUDGET_STEP));
-  const unfillable = missingAt(conditions.budget + maxSteps * BUDGET_STEP);
+  // いちばん高い食事と送料を毎回払える予算なら、これ以上増やしても結果は変わらない
+  const priciest = Math.max(0, ...bySlot.flat().map((m) => m.price + m.dishes.reduce((sum, d) => sum + d.shippingFee, 0)));
+  const maxSteps = Math.max(0, Math.ceil((priciest * slots.length - conditions.budget) / BUDGET_STEP));
+  const unfillable = Math.min(missing, missingAt(conditions.budget + maxSteps * BUDGET_STEP));
   const overBudget = missing - unfillable;
-  const noOffer = slots.filter((slot) => !offers.some((o) => inSlot(o, slot))).length;
+  const noOffer = bySlot.filter((meals) => meals.length === 0).length;
   const noVariety = unfillable - noOffer;
 
   let extraBudget: number | null = null;
@@ -192,22 +157,57 @@ function findShortage(
     let [low, high] = [0, maxSteps];
     while (high - low > 1) {
       const middle = Math.floor((low + high) / 2);
-      if (missingAt(conditions.budget + middle * BUDGET_STEP) === unfillable) high = middle;
+      if (missingAt(conditions.budget + middle * BUDGET_STEP) <= unfillable) high = middle;
       else low = middle;
     }
     extraBudget = high * BUDGET_STEP;
   }
-  return { missing, budget: conditions.budget, overBudget, extraBudget, noOffer, noVariety };
+  return { missing, budget: conditions.budget, overBudget, extraBudget, noOffer, noVariety, maxProviders: rules.maxProviders };
 }
 
-function findHint(conditions: SearchConditions, offers: Offer[]): ItemsHint {
-  const cheapest = (c: SearchConditions) =>
-    Math.min(...findItems({ ...c, budget: Infinity }, offers).map((o) => o.price));
-  const price = cheapest(conditions);
-  if (Number.isFinite(price)) return { type: "budget", price };
-  const count = findItems({ ...conditions, kind: "any" }, offers).length;
-  if (count > 0) return { type: "kind", count };
-  return { type: "none" };
+/** 手間の上限と受け取り方を1つずつゆるめ、増える数を調べる。アレルギーと予算はゆるめない */
+async function findLoosenings(
+  prefs: Preferences,
+  conditions: SearchConditions,
+  weekStart: DateString,
+  now: Date,
+  countGain: (looser: SearchConditions, offers: Offer[]) => number,
+): Promise<Loosening[]> {
+  const gain = async (change: Partial<SearchConditions>) => {
+    const looser = { ...conditions, ...change };
+    const found = await findWeekOffers(prefs, looser, weekStart, now, DEFAULT_LOCALE);
+    return countGain(looser, weekStock(found, weekStart));
+  };
+  const found: Loosening[] = [];
+  for (const effort of EFFORTS.slice(EFFORTS.indexOf(conditions.maxEffort) + 1)) {
+    const count = await gain({ maxEffort: effort });
+    if (count <= 0) continue;
+    found.push({ type: "effort", effort, count });
+    break;
+  }
+  if (conditions.method === "pickup" || conditions.method === "delivery") {
+    const count = await gain({ method: "any" });
+    if (count > 0) found.push({ type: "method", count });
+  }
+  return found;
+}
+
+/** 商品が1つも合わないときに、1つだけ変えれば見つかる条件を探す */
+async function findHint(
+  prefs: Preferences,
+  conditions: SearchConditions,
+  offers: Offer[],
+  weekStart: DateString,
+  now: Date,
+  rules: PlanningRules,
+): Promise<ItemsHint> {
+  const find = (c: SearchConditions, from = offers) => findItems(c, from, weekStart, rules);
+  const prices = find({ ...conditions, budget: Infinity }).map((o) => o.price);
+  if (prices.length > 0) return { type: "budget", price: Math.min(...prices) };
+  const [loosening] = await findLoosenings(prefs, conditions, weekStart, now, (c, found) => find(c, found).length);
+  if (loosening) return loosening;
+  const count = find({ ...conditions, kind: "any" }).length;
+  return count > 0 ? { type: "kind", count } : { type: "none" };
 }
 
 // 書く -------------------------------------------------------------------
@@ -230,28 +230,38 @@ async function addProposal(
   tx: TransactionSql,
   userId: string,
   now: Date,
-  proposal: Pick<Plan, "source" | "weekStart" | "conditions" | "lines"> & {
+  proposal: Pick<Plan, "source" | "weekStart" | "conditions"> & {
+    plan: BuiltPlan;
     excluded: string[];
     shortage: Shortage | null;
   },
 ): Promise<void> {
-  const { source, weekStart, conditions, lines, excluded, shortage } = proposal;
+  const { source, weekStart, conditions, plan, excluded, shortage } = proposal;
   const groupId = randomUUID();
-  const [created] = await tx<{ id: string }[]>`
-    insert into proposals (group_id, version, user_id, source, week_start, conditions, created_at)
-    values (${groupId}, 1, ${userId}, ${source}, ${weekStart}::date, ${tx.json(conditions)}, ${now})
-    on conflict do nothing
-    returning id`;
+  const { meals, shipping } = plan;
+  const created = await insertProposal(tx, userId, now, {
+    groupId, version: 1, source, weekStart, conditions, meals, shipping, savedAt: null,
+  });
   if (!created) return;
-  await tx`insert into proposal_lines ${tx(
-    lines.map(({ offer, price, score, reason }) => ({
-      proposalId: created.id, offerId: offer.id, price, score, reason,
-    })),
-  )}`;
   await addMessage(tx, userId, now, {
     kind: "proposal",
-    payload: { groupId, picked: pickedFrom(lines), excluded, shortage },
+    payload: { groupId, picked: pickedFrom(meals), excluded, shortage },
   });
+}
+
+/** 登録した好みで1週間分を組むときの条件 */
+export function weeklyConditions(prefs: Preferences): PanelConditions {
+  return {
+    mode: "plan",
+    lunchDays: prefs.lunchDays,
+    dinnerDays: prefs.dinnerDays,
+    budget: prefs.weeklyBudget,
+    kind: "any",
+    goal: prefs.nutritionGoal,
+    maxEffort: prefs.maxEffort,
+    priorities: prefs.priorities,
+    method: "any",
+  };
 }
 
 /** その週のおすすめを、まだなければ1つだけ作る */
@@ -262,22 +272,20 @@ export async function ensureWeeklySuggestion(
 ): Promise<void> {
   if (!prefs.suggestionsEnabled) return;
   const conditions: SearchConditions = {
-    mode: "plan",
-    lunchDays: prefs.lunchDays,
-    dinnerDays: prefs.dinnerDays,
-    budget: prefs.weeklyBudget,
-    kind: "any",
-    goal: prefs.nutritionGoal,
+    ...weeklyConditions(prefs), method: "registered", freshMethod: prefs.freshMethod,
   };
-  const { weekStart, offers } = await findWeek(prefs, conditions, now);
-  const { lines, missing } = buildPlan(conditions, offers);
-  if (lines.length === 0) return;
-  const shortage = findShortage("suggestion", conditions, offers, missing);
+  const rules = await getPlanningRules();
+  const { weekStart, offers } = await findWeek(prefs, conditions, now, rules);
+  const [made] = await db()`
+    select from proposals
+    where user_id = ${userId} and source = 'suggestion' and week_start = ${weekStart}::date limit 1`;
+  if (made) return;
+  const plan = buildPlan(conditions, offers, weekStart, rules);
+  if (plan.meals.length === 0) return;
+  const shortage = findShortage("suggestion", conditions, offers, weekStart, rules, plan.missing);
   const excluded = prefs.excludedAllergens;
   await db().begin((tx) =>
-    addProposal(tx, userId, now, {
-      source: "suggestion", weekStart, conditions, lines, excluded, shortage,
-    }),
+    addProposal(tx, userId, now, { source: "suggestion", weekStart, conditions, plan, excluded, shortage }),
   );
 }
 
@@ -285,29 +293,34 @@ export async function ensureWeeklySuggestion(
 export async function searchByPanel(
   userId: string,
   prefs: Preferences,
-  conditions: SearchConditions,
+  panel: PanelConditions,
   now = new Date(),
 ): Promise<void> {
-  const { weekStart, offers } = await findWeek(prefs, conditions, now);
+  const conditions: SearchConditions = { ...panel, freshMethod: prefs.freshMethod };
+  const rules = await getPlanningRules();
+  const { weekStart, offers } = await findWeek(prefs, conditions, now, rules);
   const excluded = prefs.excludedAllergens;
-  const plan = conditions.mode === "plan" ? buildPlan(conditions, offers) : null;
-  const items = plan ? [] : findItems(conditions, offers);
+  const plan = panel.mode === "plan" ? buildPlan(conditions, offers, weekStart, rules) : null;
+  const items = plan ? [] : findItems(panel, offers, weekStart, rules);
+  let shortage = plan && findShortage("panel", conditions, offers, weekStart, rules, plan.missing);
+  if (shortage) {
+    const { missing } = shortage;
+    const loosenings = await findLoosenings(prefs, conditions, weekStart, now, (looser, found) =>
+      missing - buildPlan(looser, found, weekStart, rules).missing);
+    shortage = { ...shortage, loosenings };
+  }
+  const hint = shortage ?? (items.length > 0 ? null : await findHint(prefs, conditions, offers, weekStart, now, rules));
 
   await db().begin(async (tx) => {
-    await addMessage(tx, userId, now, { kind: "request", payload: { conditions } });
-    if (plan && plan.lines.length > 0) {
-      const shortage = findShortage("panel", conditions, offers, plan.missing);
-      await addProposal(tx, userId, now, {
-        source: "panel", weekStart, conditions, lines: plan.lines, excluded, shortage,
-      });
+    await addMessage(tx, userId, now, { kind: "request", payload: { conditions: panel } });
+    if (plan && plan.meals.length > 0) {
+      await addProposal(tx, userId, now, { source: "panel", weekStart, conditions, plan, excluded, shortage });
     } else if (items.length > 0) {
       const offerIds = items.map((o) => o.id);
       await addMessage(tx, userId, now, {
-        kind: "items", payload: { conditions, weekStart, offerIds, excluded },
+        kind: "items", payload: { conditions: panel, weekStart, offerIds, excluded },
       });
-    } else {
-      const shortage = plan && findShortage("panel", conditions, offers, plan.missing);
-      const hint = shortage ?? findHint(conditions, offers);
+    } else if (hint) {
       await addMessage(tx, userId, now, { kind: "no-result", payload: { hint, excluded } });
     }
   });
@@ -320,11 +333,4 @@ export async function sendText(userId: string, text: string): Promise<void> {
     await addMessage(tx, userId, now, { kind: "text", body: text });
     await addMessage(tx, userId, now, { kind: "guide" });
   });
-}
-
-/** 今週は見送る。本人の、まだ有効な提案だけを変える */
-export async function dismissProposal(userId: string, proposalId: string): Promise<void> {
-  await db()`
-    update proposals set status = 'dismissed'
-    where id = ${proposalId} and user_id = ${userId} and status = 'proposed'`;
 }

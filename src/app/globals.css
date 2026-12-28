@@ -10,6 +10,7 @@
   --plate: #dce5df;
   --yellow: #ffd84a;
   --salmon: #e9785a;
+  --highlight: #fff6d1;
   --danger: #b3261e;
 }
 
@@ -31,7 +32,7 @@ h1 { font-size: 22px; line-height: 32px; }
 h2 { font-size: 16px; line-height: 24px; }
 img { display: block; }
 a { color: inherit; text-decoration: none; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink); }
@@ -129,8 +130,7 @@ button:disabled { cursor: default; }
   line-height: 16px;
 }
 .tab-bar [aria-current="page"] { color: var(--ink); font-weight: 700; }
-.tab-bar [aria-disabled="true"] { opacity: 0.45; }
 
-.languages { display: flex; justify-content: flex-end; gap: 16px; }
-.languages button { min-height: 44px; padding: 0; border: 0; background: none; font-size: 13px; }
-.languages [aria-pressed="true"] { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.languages { display: flex; justify-content: flex-end; gap: 8px; }
+
+.back { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; min-height: 44px; font-size: 15px; }
