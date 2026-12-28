@@ -44,9 +44,11 @@ export async function moveTo(from: MealSlot, to: MealSlot): Promise<string | nul
   return change(start !== null && end !== null, (userId, prefs) => moveDay(userId, prefs, start!, end!));
 }
 
-/** Takes the day from a dish, or the dish out of the order */
-export async function takeOff(menuId: string, out: boolean): Promise<string | null> {
-  return change(isId(menuId), (userId) => (out ? unpick(userId, menuId) : unplace(userId, menuId)));
+/** Takes the day from a dish, or one serving out of the order. from is its day, or null while it waits */
+export async function takeOff(menuId: string, from: MealSlot | null, out: boolean): Promise<string | null> {
+  const slot = from && readSlot(from);
+  return change(isId(menuId) && (slot !== null || (from === null && out)), (userId) =>
+    (out ? unpick(userId, menuId, slot) : unplace(userId, menuId, slot!)));
 }
 
 /** Tells when some dishes fit no day of the week */

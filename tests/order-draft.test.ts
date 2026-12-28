@@ -6,7 +6,6 @@ import { addDays, jstDate, mondayOf } from "@/lib/dates";
 import type { db as Db } from "@/lib/db";
 import type * as Drafts from "@/lib/order-draft";
 import type * as Proposals from "@/lib/proposals";
-import type * as Saved from "@/lib/saved";
 import type { MealSlot, Preferences } from "@/lib/types";
 import type * as Viewer from "@/lib/viewer";
 import { resetDatabase } from "../scripts/reset";
@@ -31,7 +30,6 @@ const lunch = (day: number): MealSlot => ({ date: addDays(MONDAY, day), mealTime
 describe("order draft", () => {
   let db: typeof Db;
   let draft: typeof Drafts;
-  let saved: typeof Saved;
   let proposals: typeof Proposals;
   let auth: typeof Auth;
   let viewer: typeof Viewer;
@@ -42,7 +40,7 @@ describe("order draft", () => {
   let side: string;
 
   const get = () => draft.getDraft(userId, PREFS, "ja", EARLY);
-  const pick = (...menuIds: string[]) => Promise.all(menuIds.map((id) => saved.saveItem(userId, id, true)));
+  const pick = (...menuIds: string[]) => Promise.all(menuIds.map((id) => draft.pick(userId, id)));
   const place = (menuId: string, to: MealSlot) => draft.placeDish(userId, PREFS, menuId, to, EARLY);
   const days = async () => (await get()).meals.map((m) => [m.date, ...m.dishes.map((d) => d.menuId)]);
   const waiting = async () => (await get()).undecided.map((item) => item.menuId).sort();
@@ -60,7 +58,6 @@ describe("order draft", () => {
     delete process.env.VERCEL;
     ({ db } = await import("@/lib/db"));
     draft = await import("@/lib/order-draft");
-    saved = await import("@/lib/saved");
     proposals = await import("@/lib/proposals");
     auth = await import("@/lib/auth");
     viewer = await import("@/lib/viewer");
@@ -83,12 +80,12 @@ describe("order draft", () => {
     expect(await place(fresh[0]!, lunch(0))).toBeNull();
     expect(await waiting()).toEqual([fresh[1]]);
     // A day outside the preferences is fine too, and is shown while it has a dish
-    expect(await place(fresh[0]!, lunch(5))).toBeNull();
+    expect(await draft.moveDay(userId, PREFS, lunch(0), lunch(5), EARLY)).toBeNull();
     const moved = await get();
     expect(moved.meals).toMatchObject([{ ...lunch(5), dishes: [{ menuId: fresh[0], pickupDate: lunch(5).date }] }]);
     expect(moved.slots).toContainEqual(lunch(5));
     expect((await draft.getPickedMenus(userId)).map((m) => m.menuId).sort()).toEqual([fresh[0], fresh[1]].sort());
-    expect(await draft.unplace(userId, fresh[0]!, EARLY)).toBeNull();
+    expect(await draft.unplace(userId, fresh[0]!, lunch(5), EARLY)).toBeNull();
     expect(await get()).toMatchObject({ proposalId: null, meals: [] });
     expect(await waiting()).toEqual([fresh[0], fresh[1]].sort());
   });
@@ -170,8 +167,8 @@ describe("order draft", () => {
   it("removes a dish wherever it is", async () => {
     await pick(fresh[0]!, fresh[1]!);
     await place(fresh[0]!, lunch(0));
-    await draft.unpick(userId, fresh[0]!, EARLY);
-    await draft.unpick(userId, fresh[1]!, EARLY);
+    await draft.unpick(userId, fresh[0]!, undefined, EARLY);
+    await draft.unpick(userId, fresh[1]!, undefined, EARLY);
     expect(await draft.getPickedMenus(userId)).toEqual([]);
   });
 
@@ -185,7 +182,7 @@ describe("order draft", () => {
     try {
       expect(await days()).toEqual([[lunch(1).date, fresh[1]]]);
       expect((await get()).undecided).toMatchObject([{ menuId: fresh[0], offer: null }]);
-      await place(fresh[1]!, lunch(2));
+      await draft.moveDay(userId, PREFS, lunch(1), lunch(2), EARLY);
       expect(await repriced()).toBe(true);
       await draft.repriceDraft(userId, EARLY);
       expect(await repriced()).toBe(false);
@@ -201,6 +198,114 @@ describe("order draft", () => {
     expect(await days()).toEqual([[lunch(0).date, fresh[0]], [lunch(1).date, fresh[1]]]);
   });
 
+  describe("several servings of a dish", () => {
+    const count = async (menuId = fresh[0]!) => (await draft.getPickedMenus(userId)).find((d) => d.menuId === menuId)?.count ?? 0;
+    const thrice = () => pick(fresh[0]!, fresh[0]!, fresh[0]!);
+    const datesOf = async () => (await days()).map(([date]) => date);
+
+    it("go on different days, and moving or removing one leaves the others", async () => {
+      await thrice();
+      expect(await waiting()).toEqual([fresh[0], fresh[0], fresh[0]]);
+      await place(fresh[0]!, lunch(4));
+      expect(await waiting()).toHaveLength(2);
+      // On top of itself nothing changes
+      await place(fresh[0]!, lunch(4));
+      expect([await waiting(), await datesOf()]).toEqual([[fresh[0], fresh[0]], [lunch(4).date]]);
+      expect(await draft.placeAll(userId, PREFS, EARLY)).toBeNull();
+      expect(await datesOf()).toEqual([lunch(0).date, lunch(1).date, lunch(4).date]);
+      await draft.moveDay(userId, PREFS, lunch(4), lunch(2), EARLY);
+      await draft.unplace(userId, fresh[0]!, lunch(1), EARLY);
+      expect([await waiting(), await datesOf()]).toEqual([[fresh[0]], [lunch(0).date, lunch(2).date]]);
+      await draft.unpick(userId, fresh[0]!, lunch(0), EARLY);
+      expect([await waiting(), await datesOf()]).toEqual([[fresh[0]], [lunch(2).date]]);
+      expect(await draft.unpick(userId, fresh[0]!, lunch(0), EARLY)).toBe("stale");
+      expect(await count()).toBe(2);
+      const { proposalId, subtotal } = await get();
+      const plan = (await proposals.getCurrentPlan(userId, proposalId!, "ja"))!;
+      expect(plan.meals).toHaveLength(1);
+      expect(subtotal).toBe(plan.meals[0]!.price);
+    });
+
+    it("are taken out from the waiting ones first, then from the latest day", async () => {
+      await thrice();
+      await place(fresh[0]!, lunch(0));
+      await place(fresh[0]!, lunch(1));
+      const take = () => draft.unpick(userId, fresh[0]!, undefined, EARLY);
+      await take();
+      expect([await waiting(), await datesOf()]).toEqual([[], [lunch(0).date, lunch(1).date]]);
+      expect(await draft.unpick(userId, fresh[0]!, null, EARLY)).toBe("stale");
+      await take();
+      expect(await datesOf()).toEqual([lunch(0).date]);
+      await take();
+      await take();
+      expect(await count()).toBe(0);
+    });
+
+    it("stop at the most allowed, with and without a day", async () => {
+      await pick(fresh[0]!);
+      await place(fresh[0]!, lunch(0));
+      const results = await Promise.all(Array.from({ length: 16 }, () => draft.pick(userId, fresh[0]!)));
+      expect(results.filter((result) => result === "full")).toHaveLength(3);
+      expect(await count()).toBe(14);
+      expect(await draft.pick(userId, crypto.randomUUID())).toBe("unavailable");
+    });
+
+    it("are neither lost nor made by changes at the same time", async () => {
+      await thrice();
+      const results = await Promise.all([
+        place(fresh[0]!, lunch(0)), place(fresh[0]!, lunch(1)), draft.pick(userId, fresh[0]!), draft.unpick(userId, fresh[0]!, null, EARLY),
+      ]);
+      expect(results).toEqual([null, null, null, null]);
+      expect([await waiting(), await datesOf()]).toEqual([[fresh[0]], [lunch(0).date, lunch(1).date]]);
+      // One left, wanted twice
+      const last = await Promise.all([place(fresh[0]!, lunch(2)), draft.unpick(userId, fresh[0]!, null, EARLY)]);
+      expect(last.filter((result) => result === "stale")).toHaveLength(1);
+      expect(await count()).toBe(last[0] === null ? 3 : 2);
+    });
+
+    it("all stay through another week and when a shop stops the dish", async () => {
+      await thrice();
+      await place(fresh[0]!, lunch(0));
+      await place(fresh[0]!, lunch(1));
+      await draft.setWeek(userId, PREFS, addDays(MONDAY, 7), EARLY);
+      expect([await waiting(), await datesOf()]).toEqual([[fresh[0]], [lunch(7).date, lunch(8).date]]);
+      await db()`update offers set status = 'stopped' where menu_id = ${fresh[0]!}`;
+      try {
+        expect([await waiting(), await datesOf()]).toEqual([[fresh[0], fresh[0], fresh[0]], []]);
+      } finally {
+        await db()`update offers set status = 'open'`;
+      }
+    });
+
+    it("share the stock of one delivery in the review, and join sides on different days", async () => {
+      await pick(main, main, side, side);
+      expect(await draft.placeAll(userId, PREFS, EARLY)).toBeNull();
+      expect((await days()).map(([, ...menus]) => menus)).toEqual([[main, side], [main, side]]);
+      const plan = (await proposals.getCurrentPlan(userId, (await get()).proposalId!, "ja"))!;
+      const checks = { excludedAllergens: [], outOfArea: new Set<string>(), rights: [], now: EARLY };
+      expect(reviewPlan(plan, checks)).toMatchObject({ blocked: false, subtotal: plan.meals.reduce((sum, m) => sum + m.price, 0) });
+      plan.meals.forEach((meal) => { meal.dishes[0]!.remaining = 1; });
+      const lines = reviewPlan(plan, checks).groups.flatMap((group) => group.lines);
+      expect(lines.filter((line) => line.problem === "soldOut").map((line) => line.dish.menuId)).toEqual([main, main]);
+    });
+
+    it("add up when a guest's order joins a member's, up to the most allowed", async () => {
+      const memberId = (await db()<{ id: string }[]>`
+        insert into profiles (email) values (${`${crypto.randomUUID()}@example.com`}) returning id`)[0]!.id;
+      const guestId = userId;
+      await pick(...Array<string>(8).fill(fresh[0]!), fresh[1]!, fresh[1]!);
+      await place(fresh[0]!, lunch(0));
+      await place(fresh[1]!, lunch(1));
+      const { proposalId } = await get();
+      userId = memberId;
+      await pick(...Array<string>(9).fill(fresh[0]!), fresh[1]!, fresh[1]!);
+      await place(fresh[1]!, lunch(0));
+      await proposals.movePlan(guestId, memberId, proposalId!);
+      expect([await count(), await count(fresh[1])]).toEqual([14, 4]);
+      expect(await days()).toEqual([[lunch(0).date, fresh[0]], [lunch(1).date, fresh[1]]]);
+    });
+  });
+
   it("is neither the suggestion nor a saved plan, and other people cannot change it", async () => {
     await pick(fresh[0]!);
     await place(fresh[0]!, lunch(0));
@@ -213,7 +318,7 @@ describe("order draft", () => {
     await db()`insert into settings (key, value) values ('mode:guests', '{"registration": "first-order", "planning": "standard"}'), ('mode', '"guests"')`;
     try {
       const guest = await auth.startGuest();
-      await Promise.all(fresh.slice(0, 3).map((id) => saved.saveItem(guest.id, id, true)));
+      await Promise.all(fresh.slice(0, 3).map((id) => draft.pick(guest.id, id)));
       const { userId: id, prefs, answered } = await viewer.getViewer();
       expect([id, answered]).toEqual([guest.id, false]);
       expect((await draft.getDraft(id!, prefs, "ja")).undecided).toHaveLength(3);

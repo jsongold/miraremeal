@@ -136,8 +136,15 @@ describe("the set in Plan", () => {
     expect(await chat.swapWeek({ ...PREFS, areaId: "elsewhere" }, NO_TAPS, chat.NOTHING_PICKED, NOW)).toBeNull();
   });
 
+  it("counts every serving toward the week, and does not repeat the dish itself", async () => {
+    const menuId = mainsOf((await plan(PREFS, {}, EARLY)).meals)[0]!;
+    for (let i = 0; i < 3; i++) await drafts.pick(userId, menuId);
+    const rest = await plan(PREFS, {}, EARLY, await chat.getInOrders(userId, PREFS, "ja", EARLY));
+    expect([rest.wanted, rest.meals.length]).toEqual([2, 2]);
+    expect(new Set([menuId, ...mainsOf(rest.meals)]).size).toBe(3);
+  });
+
   it("adds only what Orders still lacks, on free days and without repeating a dish", async () => {
-    const { saveItem } = await import("@/lib/saved");
     const { savePreferences } = await import("@/lib/preferences");
     await savePreferences(userId, PREFS);
     const all = (await plan(PREFS, {}, EARLY)).meals;
@@ -145,7 +152,7 @@ describe("the set in Plan", () => {
     const add = (meals: typeof all) => drafts.addPlaced(userId, PREFS,
       meals.map(({ date, mealTime, dishes }) => ({ slot: { date, mealTime }, offerIds: dishes.map((d) => d.id) })), EARLY);
     expect(await add([two!])).toBeNull();
-    await saveItem(userId, one!.dishes[0]!.menuId, true);
+    await drafts.pick(userId, one!.dishes[0]!.menuId);
 
     const picked = await chat.getInOrders(userId, PREFS, "ja", EARLY);
     const rest = await plan(PREFS, {}, EARLY, picked);

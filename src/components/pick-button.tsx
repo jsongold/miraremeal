@@ -1,28 +1,34 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useOptimistic, useState, useTransition } from "react";
-import { saveItem } from "@/app/items/actions";
+import { useOptimistic, useRef, useState, useTransition } from "react";
+import { pickItem } from "@/app/items/actions";
 import { useMessages } from "@/lib/i18n/client";
+import { MAX_SERVINGS } from "@/lib/options";
 import { Icon } from "./icon";
 
-/** Puts a dish in the order without a day, or takes it out. Shows + or a check, and words too if given children */
-export function PickButton({ menuId, name, picked, className, children }: {
-  menuId: string; name: string; picked: boolean; className: string | undefined;
-  /** Shown while not picked, and while picked */
-  children?: readonly [string, string];
+/** Picks a dish, once per tap. With at least one, the number and a button to take one out come before the + */
+export function PickButton({ menuId, name, count, className, words, closed = false }: {
+  menuId: string; name: string; count: number; className: string | undefined;
+  /** Shown on the button for the first one, and for one more */
+  words?: readonly [string, string];
+  /** Only taking out is possible */
+  closed?: boolean;
 }) {
   const messages = useMessages();
-  const [on, show] = useOptimistic(picked);
+  const m = messages.search;
+  const plus = useRef<HTMLButtonElement>(null);
+  const [shown, step] = useOptimistic(count, (now, by: 1 | -1) => Math.min(Math.max(now + by, 0), MAX_SERVINGS));
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
-  function toggle() {
+  // Every tap is sent on its own and in order, so tapping fast ends at the right number
+  function change(by: 1 | -1) {
     startTransition(async () => {
-      show(!on);
+      step(by);
       let message: string | null;
       try {
-        message = await saveItem(menuId, !on);
+        message = await pickItem(menuId, by > 0);
       } catch (thrown) {
         unstable_rethrow(thrown);
         message = messages.chat.networkError;
@@ -33,10 +39,19 @@ export function PickButton({ menuId, name, picked, className, children }: {
 
   return (
     <>
-      <button type="button" className={className} aria-pressed={on} disabled={pending}
-        aria-label={children ? undefined : messages.search.pick(name)} onClick={toggle}>
-        <Icon name={on ? "check" : "add"} />{children?.[on ? 1 : 0]}
-      </button>
+      <div className={className}>
+        {shown > 0 && (
+          <>
+            <button type="button" aria-label={m.fewer(name)}
+              onClick={() => { if (shown === 1) plus.current?.focus(); change(-1); }}><Icon name="remove" /></button>
+            <span role="status">{shown}</span>
+          </>
+        )}
+        <button ref={plus} type="button" className={words && "button"} disabled={closed || shown >= MAX_SERVINGS}
+          aria-label={words ? undefined : shown > 0 ? m.more(name) : m.pick(name)} onClick={() => change(1)}>
+          <Icon name="add" />{words?.[shown > 0 ? 1 : 0]}
+        </button>
+      </div>
       {error && <p className="error" role="alert">{error}</p>}
     </>
   );

@@ -95,7 +95,7 @@ export function weeklyConditions(
   };
 }
 
-/** What is already in Orders. meals are the ones with a day, all in one week, and menuIds every dish with or without a day */
+/** What is already in Orders. meals are the ones with a day, all in one week, and menuIds every dish with or without a day, once per serving */
 export type InOrders = { menuIds: string[]; weekStart?: DateString; meals: Meal[] };
 export const NOTHING_PICKED: InOrders = { menuIds: [], meals: [] };
 
@@ -103,7 +103,7 @@ export const NOTHING_PICKED: InOrders = { menuIds: [], meals: [] };
 async function countMissing(prefs: Preferences, { menuIds }: InOrders): Promise<number> {
   if (menuIds.length === 0) return mealsIn(prefs);
   const [row] = await db()<{ count: number }[]>`
-    select count(*)::int as count from menus where id = any(${menuIds}::uuid[]) and role in ('set', 'main')`;
+    select count(*)::int as count from unnest(${menuIds}::uuid[]) id join menus m using (id) where m.role in ('set', 'main')`;
   return Math.max(0, mealsIn(prefs) - row!.count);
 }
 
@@ -123,7 +123,7 @@ async function prepare(prefs: Preferences, taps: Taps, picked: InOrders, locale:
 
 export async function getInOrders(userId: string, prefs: Preferences, locale: Locale, now = new Date()): Promise<InOrders> {
   const [menus, { weekStart, meals }] = await Promise.all([getPickedMenus(userId), getDraft(userId, prefs, locale, now)]);
-  return { menuIds: menus.map(({ menuId }) => menuId), weekStart: menus.length > 0 ? weekStart : undefined, meals };
+  return { menuIds: menus.flatMap(({ menuId, count }) => Array<string>(count).fill(menuId)), weekStart: menus.length > 0 ? weekStart : undefined, meals };
 }
 
 /** The dishes that fill what the week still lacks. Stores nothing. The same input always gives the same dishes */

@@ -12,7 +12,7 @@ import { jstDate } from "@/lib/dates";
 import type { Messages } from "@/lib/i18n/messages";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOutOfArea } from "@/lib/offers";
-import { getPickedMenus } from "@/lib/order-draft";
+import { countDishes, getPickedMenus } from "@/lib/order-draft";
 import { getRights } from "@/lib/orders";
 import { getPreferences, getTaps, listAllergens } from "@/lib/preferences";
 import { sameSlot } from "@/lib/planner";
@@ -106,7 +106,7 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
   const names = new Map(allergens.map(({ id, name }) => [id, name]));
   const from = plan.conditions.draft ? "/orders" : `/chat#${plan.groupId}`;
   // Picked, but not in this order because no day is chosen
-  const picked = plan.conditions.draft ? (await getPickedMenus(user.id)).length : 0;
+  const picked = plan.conditions.draft ? countDishes(await getPickedMenus(user.id)) : 0;
   const waiting = Math.max(0, picked - offerIds.length - plan.gone);
   const status = review.blocked || plan.meals.length === 0 ? "blocked"
     : review.changed ? "changed"

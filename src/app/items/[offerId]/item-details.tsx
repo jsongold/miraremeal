@@ -34,7 +34,7 @@ export async function ItemDetails({ offerId, inSheet = false, children }: {
   const m = messages.item;
   const now = new Date();
   const [extras, order] = await Promise.all([findExtras(item, prefs, now), userId ? getPickedMenus(userId) : []]);
-  const picked = order.some((dish) => dish.menuId === item.menuId);
+  const count = order.find((dish) => dish.menuId === item.menuId)?.count ?? 0;
   const problem = item.allergens.some((id) => prefs.excludedAllergens.includes(id)) ? m.excluded
     : item.orderDeadline <= now ? m.closed
     : item.remaining <= 0 ? m.soldOut
@@ -105,8 +105,8 @@ export async function ItemDetails({ offerId, inSheet = false, children }: {
       </main>
       <footer className={styles.footer}>
         {problem && <p role="status">{problem}</p>}
-        {(!problem || picked) && (
-          <PickButton menuId={item.menuId} name={item.name} picked={picked} className="button">{[m.pick, m.picked]}</PickButton>
+        {(!problem || count > 0) && (
+          <PickButton menuId={item.menuId} name={item.name} count={count} className={styles.pick} words={[m.pick, m.more]} closed={problem !== null} />
         )}
       </footer>
     </>

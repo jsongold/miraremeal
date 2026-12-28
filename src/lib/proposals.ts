@@ -5,6 +5,7 @@ import { db } from "./db";
 import type { Locale } from "./i18n/locales";
 import { DEFAULT_LOCALE } from "./i18n/locales";
 import { findWeekOffers, getOffers, listLevels } from "./offers";
+import { MAX_SERVINGS } from "./options";
 import {
   canEat, checkChange, findCandidates, isMeal, mealMinutes, mealPrice, sameSlot, shippingOf, usableOffers, wantedSlots,
   weekStock, type Violation,
@@ -274,19 +275,27 @@ export async function movePlan(guestId: string, memberId: string, proposalId: st
     if (!row) return;
     if (row.draft) {
       // There is one order per person. The guest's takes its place, and nothing picked on either side is lost
+      await tx`select from profiles where id = ${memberId} for update`;
       const old = await tx<{ id: string }[]>`
         update proposals set status = 'superseded'
         where user_id = ${memberId} and status = 'proposed' and conditions -> 'draft' is not null returning id`;
+      // Servings add up to the most that is allowed, together with those that keep their day
       await tx`
-        insert into saved_items (user_id, menu_id)
-        select ${memberId}, menu_id from (
-          select menu_id from saved_items where user_id = ${guestId}
-          union select o.menu_id from proposal_lines l join offers o on o.id = l.offer_id
+        insert into saved_items (user_id, menu_id, quantity)
+        select ${memberId}, menu_id, least(sum(quantity), ${MAX_SERVINGS})::int from (
+          select menu_id, quantity from saved_items where user_id in (${guestId}, ${memberId})
+          union all select o.menu_id, 1 from proposal_lines l join offers o on o.id = l.offer_id
             where l.proposal_id = any(${old.map(({ id }) => id)}::uuid[])
-        ) picked on conflict do nothing`;
-      await tx`
-        delete from saved_items where user_id = ${memberId} and menu_id in (
-          select o.menu_id from proposal_lines l join offers o on o.id = l.offer_id where l.proposal_id = ${proposalId})`;
+        ) picked group by menu_id
+        on conflict (user_id, menu_id) do update set quantity = excluded.quantity`;
+      const placed = await tx<{ menuId: string; count: number }[]>`
+        select o.menu_id, count(*)::int as count from proposal_lines l join offers o on o.id = l.offer_id
+        where l.proposal_id = ${proposalId} group by 1`;
+      for (const { menuId, count } of placed) {
+        const room = MAX_SERVINGS - count;
+        if (room > 0) await tx`update saved_items set quantity = least(quantity, ${room}) where user_id = ${memberId} and menu_id = ${menuId}`;
+        else await tx`delete from saved_items where user_id = ${memberId} and menu_id = ${menuId}`;
+      }
     }
     // There is one suggestion a week, so move it as a searched plan to avoid clashing with the member's own
     await tx`

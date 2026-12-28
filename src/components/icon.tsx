@@ -11,6 +11,7 @@ const PATHS = {
   close: <path d="M6 6l12 12M18 6 6 18" />,
   grip: <path d="m8 8 4-4 4 4M8 16l4 4 4-4M12 4v16" />,
   add: <path d="M12 5v14M5 12h14" />,
+  remove: <path d="M5 12h14" />,
   skip: <path d="M5 6l6 6-6 6M13 6l6 6-6 6" />,
   check: <path d="M5 12.500l4.500 4.500L19 7.500" />,
   prepped: <path d="M4 15 15 4c3 1 5 4 5 7l-8 1-3 3zM4 15l3 3M4 20h16" />,

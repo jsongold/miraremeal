@@ -33,9 +33,10 @@ function drop({ waiting, days }: Board, held: Held, to: MealSlot): Board {
   if ("dish" in held) {
     const there = days.find((day) => same(day.slot, to))?.dishes ?? [];
     const { dish } = held;
-    const dishes = dish.extra ? [...there, dish] : [dish, ...there.filter((d) => d.extra)];
+    const dishes = dish.extra ? [...there.filter((d) => d.menuId !== dish.menuId), dish] : [dish, ...there.filter((d) => d.extra)];
+    const taken = waiting.findIndex((d) => d.menuId === dish.menuId);
     return {
-      waiting: [...waiting.filter((d) => d !== dish), ...there.filter((d) => !dishes.includes(d))],
+      waiting: [...waiting.filter((_, i) => i !== taken), ...there.filter((d) => !dishes.includes(d))],
       days: days.map((day) => (same(day.slot, to) ? { ...day, dishes } : day)),
     };
   }
@@ -171,10 +172,10 @@ export function DayBoard({ waiting, days, all, weekStart, weeks }: Board & {
             <button type="button" className="chip" disabled={pending} onClick={() => run(placeRest)}>{m.placeAll}</button>
           </div>
           <ul>
-            {shown.waiting.map((dish) => (
-              <li key={dish.menuId}>
+            {shown.waiting.map((dish, i) => (
+              <li key={`${dish.menuId} ${shown.waiting.slice(0, i).filter((d) => d.menuId === dish.menuId).length}`}>
                 <button type="button" className={styles.tile} data-grip={dish.offerId ? true : undefined} data-closed={!dish.offerId || undefined}
-                  data-held={drag && "dish" in drag.held && drag.held.dish.menuId === dish.menuId || undefined}
+                  data-held={drag && "dish" in drag.held && drag.held.dish === dish || undefined}
                   aria-label={m.chooseDay(dish.name)} onClick={() => { if (!pending) setOpened({ dish }); }}
                   onPointerDown={(e) => { if (dish.offerId) grab(e, { dish }, dish.image); }}>
                   <MealImage src={dish.image} width={72} />
@@ -222,9 +223,9 @@ export function DayBoard({ waiting, days, all, weekStart, weeks }: Board & {
                 <li key={dish.menuId}>
                   <b>{dish.name}</b>
                   {"from" in opened && (
-                    <button type="button" className="chip" aria-label={m.noDayNamed(dish.name)} onClick={() => run(() => takeOff(dish.menuId, false))}>{m.noDay}</button>
+                    <button type="button" className="chip" aria-label={m.noDayNamed(dish.name)} onClick={() => run(() => takeOff(dish.menuId, opened.from, false))}>{m.noDay}</button>
                   )}
-                  <button type="button" className="chip" aria-label={m.takeOut(dish.name)} onClick={() => run(() => takeOff(dish.menuId, true))}>{m.remove}</button>
+                  <button type="button" className="chip" aria-label={m.takeOut(dish.name)} onClick={() => run(() => takeOff(dish.menuId, "from" in opened ? opened.from : null, true))}>{m.remove}</button>
                 </li>
               ))}
             </ul>

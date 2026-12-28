@@ -10,22 +10,10 @@
 .name::after { content: ""; position: absolute; inset: 0; }
 .plate { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 120px; height: 96px; border-radius: 12px; background: var(--surface); }
 .plate > :global(.error) { position: absolute; z-index: 1; inset: 0 0 auto; padding: 4px; border-radius: 12px; background: #fff; }
-.add {
-  position: absolute;
-  z-index: 1;
-  right: -8px;
-  bottom: -8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 3px solid #fff;
-  border-radius: 12px;
-  background: var(--ink);
-  color: #fff;
-}
+/* The + stays in its place when the number and the - appear beside it */
+.add { position: absolute; z-index: 1; right: -8px; bottom: -8px; display: flex; align-items: center; border: 3px solid #fff; border-radius: 12px; background: var(--ink); color: #fff; }
+.add button { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -3px; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; }
+.add span { min-width: 24px; font-weight: 700; text-align: center; }
 
 /* The conditions, above the tabs */
 .panel { position: relative; flex: none; padding: 6px 8px; border-top: 1px solid var(--line); background: #fff; }

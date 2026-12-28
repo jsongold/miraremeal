@@ -265,6 +265,9 @@ export const ja = {
     noMatch: "条件に合う商品がありません。",
     clear: "絞り込みを外す",
     pick: (name: string) => `${name}を選ぶ`,
+    more: (name: string) => `${name}をもう1つ選ぶ`,
+    fewer: (name: string) => `${name}を1つ減らす`,
+    full: (max: number) => `1つの料理は${max}個までです。`,
     picked: (n: number) => `選んだ${n}品`,
     decideDays: "届ける日を決める",
   },
@@ -300,7 +303,7 @@ export const ja = {
     closed: "この商品の注文は締め切られました。",
     soldOut: "この商品は売り切れました。",
     pick: "選ぶ",
-    picked: "選びました。押すと外します",
+    more: "もう1つ",
     close: "閉じる",
   },
 

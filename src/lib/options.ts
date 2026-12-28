@@ -10,3 +10,5 @@ export const EFFORTS: readonly Effort[] = ["none", "heat", "cook"];
 export const FOOD_TYPES: readonly FoodType[] = ["meat", "fish", "vegetable", "japanese", "western"];
 /** Receiving methods to search with */
 export const PANEL_METHODS = ["any", "pickup", "delivery"] as const;
+/** Most servings of one dish in an order, one for each lunch and dinner of a week. saved_items has the same limit */
+export const MAX_SERVINGS = 14;

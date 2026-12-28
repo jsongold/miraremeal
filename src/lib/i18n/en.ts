@@ -242,6 +242,9 @@ export const en: Messages = {
     noMatch: "No items match.",
     clear: "Remove the filters",
     pick: (name) => `Pick ${name}`,
+    more: (name) => `Pick one more ${name}`,
+    fewer: (name) => `Take out one ${name}`,
+    full: (max) => `You can pick up to ${max} of one dish.`,
     picked: (n) => `${n} picked`,
     decideDays: "Choose the days",
   },
@@ -277,7 +280,7 @@ export const en: Messages = {
     closed: "Orders for this item have closed.",
     soldOut: "This item is sold out.",
     pick: "Pick",
-    picked: "Picked. Press to take out",
+    more: "One more",
     close: "Close",
   },
 

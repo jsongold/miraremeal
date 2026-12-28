@@ -95,11 +95,11 @@ describe("saved items and rights", () => {
     await db?.().end();
   });
 
-  it("saves and unsaves an item, invisible to others", async () => {
+  it("picks an item and takes it out, invisible to others", async () => {
     const [menu] = await db()<{ menuId: string; allergens: string[] }[]>`
       select menu_id, allergens from offer_details where cardinality(allergens) > 0 and level = 4 limit 1`;
-    expect(await saved.saveItem(userId, menu!.menuId, true)).toBe(true);
-    expect(await saved.saveItem(userId, menu!.menuId, true)).toBe(true);
+    const { pick, unpick } = await import("@/lib/order-draft");
+    expect(await pick(userId, menu!.menuId)).toBeNull();
     const [item] = await saved.getSavedItems(userId, PREFS, "ja", EARLY);
     expect(item).toMatchObject({ menuId: menu!.menuId, offer: { menuId: menu!.menuId } });
     expect(await saved.getSavedItems(await newUser(), PREFS, "ja", EARLY)).toEqual([]);
@@ -108,9 +108,8 @@ describe("saved items and rights", () => {
     const [excluded] = await saved.getSavedItems(userId, { ...PREFS, excludedAllergens: menu!.allergens }, "ja", EARLY);
     expect(excluded!.offer).toBeNull();
 
-    expect(await saved.saveItem(userId, menu!.menuId, false)).toBe(true);
+    expect(await unpick(userId, menu!.menuId)).toBeNull();
     expect(await saved.getSavedItems(userId, PREFS, "ja", EARLY)).toEqual([]);
-    expect(await saved.saveItem(userId, crypto.randomUUID(), true)).toBe(false);
   });
 
   it("lists only saved plans", async () => {

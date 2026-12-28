@@ -10,7 +10,7 @@ import { amountsOf } from "@/lib/budget";
 import { addDays, jstDate } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOffers, listLevels } from "@/lib/offers";
-import { getPickedMenus } from "@/lib/order-draft";
+import { countDishes, getPickedMenus } from "@/lib/order-draft";
 import { listEfforts } from "@/lib/preferences";
 import { parseQuery, queryString, searchDates, searchOffers } from "@/lib/search";
 import { getPanelSettings, getSearchSettings } from "@/lib/settings";
@@ -39,7 +39,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
     listLevels(locale), listEfforts(locale), loadExcludedNames(), userId ? getPickedMenus(userId) : [],
   ]);
   const found = searchOffers(query, offers, dates);
-  const picked = new Set(order.map((dish) => dish.menuId));
+  const picked = new Map(order.map((dish) => [dish.menuId, dish.count]));
   const conditions = queryString(query);
 
   return (
@@ -68,7 +68,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
               </div>
               <div className={styles.plate}>
                 <MealImage src={offer.image} width={104} />
-                <PickButton menuId={offer.menuId} name={offer.name} picked={picked.has(offer.menuId)} className={styles.add} />
+                <PickButton menuId={offer.menuId} name={offer.name} count={picked.get(offer.menuId) ?? 0} className={styles.add} />
               </div>
             </li>
           ))}
@@ -80,7 +80,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         </Link>
         {order.length > 0 && (
           <div className={styles.picked}>
-            <p>{m.picked(order.length)}<b>{messages.yen(order.reduce((sum, dish) => sum + dish.price, 0))}</b></p>
+            <p>{m.picked(countDishes(order))}<b>{messages.yen(order.reduce((sum, dish) => sum + dish.price * dish.count, 0))}</b></p>
             <Link className="button" href="/orders">{m.decideDays}</Link>
           </div>
         )}
