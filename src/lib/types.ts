@@ -107,7 +107,11 @@ export type CardName = "dishes" | "more" | "types" | "fat" | "budget" | "allerge
 export type Taps = Taste & { allergensAnswered: boolean; done: CardName[] };
 
 /** Conditions for building a plan. Whatever the panel lacks comes from the preferences. Older rows have no taste */
-export type SearchConditions = PanelConditions & Pick<Preferences, "freshMethod"> & { taste?: Taste };
+export type SearchConditions = PanelConditions & Pick<Preferences, "freshMethod"> & {
+  taste?: Taste;
+  /** The order in Orders, which the person filled. It has no message, so it never counts as a suggestion */
+  draft?: true;
+};
 
 /** Settings for building plans (planning:<name> in settings) */
 export type PlanningRules = {

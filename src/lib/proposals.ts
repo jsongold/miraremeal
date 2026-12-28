@@ -213,7 +213,9 @@ async function revise(
 }
 
 const minutesOf = (meals: Meal[]) => meals.reduce((sum, meal) => sum + mealMinutes(meal), 0);
-const limitsOf = (plan: Plan, rules: PlanningRules) => ({ ...rules, budget: plan.conditions.budget });
+/** The person picked every dish of an order, so only a replacement's price is limited */
+const limitsOf = ({ conditions: { budget, draft } }: Plan, rules: PlanningRules) =>
+  ({ ...rules, budget, ...(draft && { maxProviders: Infinity, maxFrozen: Infinity }) });
 
 /** Replaces a meal with the dishes the user chose */
 export async function replaceMeal(
@@ -305,10 +307,26 @@ export async function repricePlan(userId: string, proposalId: string, now = new 
  */
 export async function movePlan(guestId: string, memberId: string, proposalId: string): Promise<void> {
   await db().begin(async (tx) => {
-    const [row] = await tx<{ groupId: string }[]>`
-      select p.group_id from proposals p join profiles g on g.id = p.user_id and g.email is null
+    const [row] = await tx<{ groupId: string; draft: boolean }[]>`
+      select p.group_id, p.conditions -> 'draft' is not null as draft from proposals p join profiles g on g.id = p.user_id and g.email is null
       where p.id = ${proposalId} and p.user_id = ${guestId} and p.status = 'proposed' for update of p`;
     if (!row) return;
+    if (row.draft) {
+      // There is one order per person. The guest's takes its place, and nothing picked on either side is lost
+      const old = await tx<{ id: string }[]>`
+        update proposals set status = 'superseded'
+        where user_id = ${memberId} and status = 'proposed' and conditions -> 'draft' is not null returning id`;
+      await tx`
+        insert into saved_items (user_id, menu_id)
+        select ${memberId}, menu_id from (
+          select menu_id from saved_items where user_id = ${guestId}
+          union select o.menu_id from proposal_lines l join offers o on o.id = l.offer_id
+            where l.proposal_id = any(${old.map(({ id }) => id)}::uuid[])
+        ) picked on conflict do nothing`;
+      await tx`
+        delete from saved_items where user_id = ${memberId} and menu_id in (
+          select o.menu_id from proposal_lines l join offers o on o.id = l.offer_id where l.proposal_id = ${proposalId})`;
+    }
     // There is one suggestion a week, so move it as a searched plan to avoid clashing with the member's own
     await tx`
       update proposals set user_id = ${memberId}, source = 'panel', conditions = case conditions ->> 'method'
@@ -367,6 +385,7 @@ export async function getPlacements(
   const groups = await db()<{ groupId: string }[]>`
     select group_id from proposals
     where user_id = ${userId} and status = 'proposed' and week_start >= ${mondayOf(jstDate(now))}::date
+      and conditions -> 'draft' is null
     order by created_at desc limit ${MAX_PLACEMENT_PLANS}`;
   const plans = await getPlans(userId, groups.map((g) => g.groupId), locale);
   const rules = await getPlanningRules();
