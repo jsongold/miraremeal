@@ -216,10 +216,10 @@ export const en: Messages = {
   cards: {
     nextWeek: "Suggestions for next week",
     editMeal: (day, meal, name) => `Change ${date(day)} ${mealNames[meal]}, ${name}`,
-    editHint: "Tap a meal to change what is in it.",
+    edit: "Change",
+    editHint: "Tap a meal to see its details.",
     fresh: "Freshly made",
     work: (minutes, cooking) => (cooking ? `Needs cooking, ${minutes} min` : `Reheat, ${minutes} min`),
-    extras: (names) => `+ ${names.join(", ")}`,
     noStaple: "No rice or bread included",
     cookingSteps: "How to cook meals that need cooking",
     cookThrough: "Cook the main dish through to the center.",
@@ -368,6 +368,7 @@ export const en: Messages = {
     closed: "Orders for this item have closed.",
     soldOut: "This item is sold out.",
     add: "Add to cart",
+    close: "Close",
     chooseOwn: "Choose the meal yourself",
     chooseMeal: "Which meal should it go in?",
     chooseNote: "You will see the change in price and effort before you decide.",
@@ -536,6 +537,7 @@ export const en: Messages = {
       hint.type === "budget" ? `Items are available from ${yen(hint.price)} each.`
       : hint.type === "kind" ? `Setting food to “${kinds.any}” finds ${count(hint.count, "item")}.`
       : "No matching item can be eaten on the days you chose.",
+    seeMore: (names) => `See more in Search (${names.join(", ")})`,
     guide: "We cannot read written requests yet. Choose conditions in the search panel to find meals.",
   },
 };
