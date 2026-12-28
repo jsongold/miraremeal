@@ -41,7 +41,7 @@ export async function ItemsCard({ results, saved, save }: {
         ))}
       </ul>
       {results.offers.length > 0 && (
-        <div className={styles.footer}><p className="muted">{m.cards.confirmLater}</p></div>
+        <div className={styles.footer}><p className="muted">{m.cards.itemsLater}</p></div>
       )}
     </section>
   );

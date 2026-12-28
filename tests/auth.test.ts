@@ -67,9 +67,24 @@ it("登録済みのアドレスなら、その会員に切り替わり、会員�
 it("書き換えた Cookie では入れない", async () => {
   const guest = await auth.startGuest();
   const other = await auth.startGuest();
-  jar.set("session", `${guest.id}.${jar.get("session")!.split(".")[1]}`);
+  jar.set("session", [guest.id, ...jar.get("session")!.split(".").slice(1)].join("."));
   expect(other.id).not.toBe(guest.id);
   expect(await auth.getUser()).toBeNull();
+});
+
+it("期限を過ぎた Cookie と、期限を書き換えた Cookie では入れない", async () => {
+  const guest = await auth.startGuest();
+  const [id, expires, signature] = jar.get("session")!.split(".");
+  jar.set("session", [id, Number(expires) + 60, signature].join("."));
+  expect(await auth.getUser()).toBeNull();
+  jar.set("session", [id, expires, signature].join("."));
+  expect((await auth.getUser())!.id).toBe(guest.id);
+  vi.useFakeTimers({ now: Number(expires) * 1000, toFake: ["Date"] });
+  try {
+    expect(await auth.getUser()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("会員登録を求める時点を、設定の Mode で切り替えられる。注文ではいつも求める", async () => {

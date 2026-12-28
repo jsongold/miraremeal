@@ -1,5 +1,7 @@
 import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
 import type { Step } from "@/app/chat/question";
+import type { Address, AddressField } from "../address-fields";
+import type { DishProblem } from "../checkout";
 import type { RightStatus } from "../order-views";
 import type { ReviseFailure } from "../proposals";
 import type { SearchQuery } from "../search";
@@ -74,7 +76,15 @@ export const ja = {
   kinds,
   goals,
 
-  app: { description: "近くのお店の食事を、1週間分まとめて予約できます。", language: "言語" },
+  app: {
+    notFound: "ページが見つかりません",
+    notFoundLead: "リンクが古いか、商品の提供が終わっています。",
+    toChat: "Chat を開く",
+    broken: "表示できませんでした",
+    brokenLead: "少し待ってから、もう一度試してください。",
+    retry: "もう一度試す",
+    description: "近くのお店の食事を、1週間分まとめて予約できます。", language: "言語",
+  },
   // メニューの日本語での名前は、まだ決まっていない
   nav: { label: "メイン", chat: "Chat", search: "Search", orders: "Orders", me: "My page" },
 
@@ -83,6 +93,9 @@ export const ja = {
     headline: "近くのお店のごはんを、\n1週間分まとめて。",
     email: "メールアドレス",
     submit: "ログイン用リンクを送る",
+    orderTitle: "会員登録",
+    orderLead: "注文には登録が必要です。選んだ献立は、このまま残ります。",
+    submitOrder: "登録して確認へ進む",
     returning: "登録済みの方も、同じボタンからログインできます。",
     devNote: "開発用の仮ログインです。メールは届きません。",
     sent: (email: string) =>
@@ -258,7 +271,7 @@ export const ja = {
     orderUntil: (at: string) => `${at}まで予約できます。`,
     orderClosed: "予約の受付は終わりました。",
     confirm: "確認へ進む",
-    confirmLater: "購入の確認は、まだ使えません。",
+    itemsLater: "1品だけの注文は、まだできません。商品を開いて、献立に入れてください。",
     reserve: (name: string, price: string) => `${name}を${price}で確認へ進む`,
     pickupAt: (day: DateString, meal: MealTime) => `${date(day)}の${mealTimes[meal]}にお店で受け取り`,
     deliveredAt: (at: string) => `${at}から配送`,
@@ -429,6 +442,62 @@ export const ja = {
     none: "予定なし",
     until: (at: string) => `まだ注文していません。${at}まで注文できます。`,
     closed: "まだ注文していません。注文は締め切られました。",
+  },
+
+  checkout: {
+    title: "購入の確認",
+    back: "献立に戻る",
+    count: (count: number) => `${count}食`,
+    seller: (name: string) => `販売者 ${name}`,
+    receive: (method: Method, span: string) => (method === "delivery" ? `${span}に配送` : `${span}にお店で受け取り`),
+    allergens: (names: string) => (names ? `アレルゲン ${names}` : "アレルゲンの登録なし"),
+    problems: {
+      excluded: "注文できません。除いているアレルゲンを含みます。",
+      closed: "注文できません。締め切りを過ぎました。",
+      soldOut: "注文できません。在庫が足りません。",
+      area: "注文できません。今の受取エリアでは受け取れません。",
+    } as Record<DishProblem, string>,
+    blocked: "注文できない品があります。その食事を替えるか、外してください。",
+    fix: "献立に戻って変える",
+    gone: (count: number) => `お店が提供をやめたため、${count}食が献立から外れます。`,
+    changed: (before: string, after: string) => `献立を組んだあとに、内容が変わりました。合計は${before}から${after}になります。`,
+    reprice: "今の内容で確認し直す",
+    duplicate: (day: DateString, meal: MealTime) => `${date(day)}の${mealTimes[meal]}には、もう注文した食事があります。`,
+    subtotal: "商品の合計",
+    total: "支払う額",
+    orderBy: (at: string) => `${at}までに注文してください。価格と在庫は、まだ確保されていません。`,
+    payWhen: "代金は、「同意して支払う」を押したときにカードで支払います。",
+    noCancel: "支払ったあとのキャンセルと返金はできません。",
+    resale: (days: number) =>
+      `店で受け取る前か、発送の準備が始まる前なら、リセールに出せます。売れると、手数料を引いた額が${days}日使える残高になります。お店で受け取らなかった食事は、自動でリセールに出し、売れなければ失効します。`,
+    pay: (total: string) => `同意して支払う ${total}`,
+    payLater: "支払いは、まだ使えません。注文は確定していません。",
+    stale: "この献立は、新しくなったか、見送り済みです。Chat で今の献立を確かめてください。",
+    noPreferences: "除くアレルゲンを確かめるため、先に Chat で好みを答えてください。",
+    failed: "確認し直せませんでした。もう一度試してください。",
+  },
+  address: {
+    title: "届け先",
+    enter: "届け先を入れる",
+    change: "変える",
+    missing: "配送の品があります。届け先を入れてください。",
+    fields: {
+      name: "名前", postalCode: "郵便番号", address: "都道府県、市区町村、番地", building: "建物名と部屋番号（なければ空欄）",
+      phone: "電話番号",
+    } as Record<AddressField, string>,
+    errors: {
+      name: "名前を50文字までで入れてください。",
+      postalCode: "郵便番号を7桁の数字で入れてください。",
+      address: "住所を200文字までで入れてください。",
+      building: "建物名を100文字までで入れてください。",
+      phone: "電話番号を、0から始まる10桁か11桁の数字で入れてください。",
+    } as Record<AddressField, string>,
+    use: "食事を届けるためだけに使います。",
+    save: "保存する",
+    saveAndReview: "保存して確認に戻る",
+    failed: "保存できませんでした。もう一度試してください。",
+    lines: ({ name, postalCode, address, building, phone }: Address) =>
+      [name, `〒${postalCode.slice(0, 3)}-${postalCode.slice(3)} ${address}`, building, phone].filter(Boolean),
   },
 
   /** チャットに出る、システムの文 */

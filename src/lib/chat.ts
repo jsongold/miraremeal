@@ -98,7 +98,10 @@ export async function getChat(userId: string, locale: Locale): Promise<ChatEntry
 
 // 候補を探す ---------------------------------------------------------------
 
-/** 次の4週のうち、食べたい日がすべて埋まる最初の週。なければ、いちばん多く埋まる週 */
+/**
+ * The first of the next 4 weeks that fills every wanted meal, or else the week that fills the most.
+ * Plans are counted by building them, because budget, stock and variety limits apply across the whole week.
+ */
 async function findWeek(
   prefs: Preferences,
   conditions: SearchConditions,
@@ -116,7 +119,7 @@ async function findWeek(
     const slots = wantedSlots(conditions, weekStart);
     const filled = conditions.mode === "items"
       ? slots.filter((slot) => stock.some((offer) => canEat(offer, slot))).length
-      : findCandidates(conditions, stock, slots, rules).bySlot.filter((meals) => meals.length > 0).length;
+      : slots.length - buildPlan(conditions, stock, weekStart, rules).missing;
     if (filled > best.filled) best = { weekStart, offers: stock, filled };
     if (best.filled === slots.length) break;
   }

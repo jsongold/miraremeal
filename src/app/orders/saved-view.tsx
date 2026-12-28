@@ -27,7 +27,7 @@ function SavedPlan({ plan, closed, m }: { plan: Plan; closed: number; m: Message
       <div className={styles.actions}>
         <UnsaveButton id={plan.proposalId} name={title} action={save} />
         <Link className="chip" href={`/chat#${plan.groupId}`}>{m.orders.seePlan}</Link>
-        <button type="button" className="chip" disabled>{m.cards.confirm}</button>
+        <Link className="chip" href={`/checkout/${plan.proposalId}`}>{m.cards.confirm}</Link>
       </div>
     </div>
   );
@@ -46,7 +46,6 @@ export function SavedView({ plans, items, excludedAllergens, now, m }: {
         {plans.map((plan) => (
           <SavedPlan key={plan.groupId} plan={plan} closed={closedMeals(plan, excludedAllergens, now)} m={m} />
         ))}
-        {plans.length > 0 && <p className="muted">{m.cards.confirmLater}</p>}
       </section>
       <section className={styles.group}>
         <h2>{m.orders.items}</h2>

@@ -1,0 +1,221 @@
+import { existsSync } from "node:fs";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Address, parseAddress } from "@/lib/address-fields";
+import type * as Addresses from "@/lib/addresses";
+import type * as Auth from "@/lib/auth";
+import type * as Chat from "@/lib/chat";
+import { reviewPlan } from "@/lib/checkout";
+import { addDays, jstDate, mondayOf } from "@/lib/dates";
+import type { db as Db } from "@/lib/db";
+import type { Right } from "@/lib/order-views";
+import type * as Offers from "@/lib/offers";
+import type * as Prefs from "@/lib/preferences";
+import type * as Proposals from "@/lib/proposals";
+import type { PanelConditions, Plan, Preferences } from "@/lib/types";
+import { resetDatabase } from "../scripts/reset";
+
+const jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined),
+    set: (name: string, value: string) => jar.set(name, value),
+    delete: (name: string) => jar.delete(name),
+  }),
+}));
+
+const ADDRESS: Address = {
+  name: "見本 太郎", postalCode: "1000001", address: "東京都見本区1-2-3", building: "", phone: "0312345678",
+};
+
+describe("届け先の入力", () => {
+  it("全角やハイフンの番号をそろえる", () => {
+    expect(parseAddress({ ...ADDRESS, name: " 見本 太郎\n", postalCode: "１００－０００１", phone: "03-1234-5678" }))
+      .toEqual({ address: ADDRESS });
+  });
+
+  it("直してほしい欄を返す。建物名は空でもよい", () => {
+    expect(parseAddress({ name: "", postalCode: "123", address: "あ".repeat(201), building: null, phone: "abc" }))
+      .toEqual({ wrong: ["name", "postalCode", "address", "phone"] });
+  });
+});
+
+describe("購入の確認", () => {
+  const MONDAY = addDays(mondayOf(jstDate(new Date())), 7);
+  const EARLY = new Date(`${addDays(MONDAY, -5)}T09:00:00+09:00`);
+  const PREFS: Preferences = {
+    areaId: "sample", lunchDays: [0, 1, 2], dinnerDays: [], weeklyBudget: 6000, maxEffort: "heat", priorities: [],
+    excludedAllergens: [], nutritionGoal: "balance", freshMethod: "delivery", suggestionsEnabled: true,
+  };
+  const CONDITIONS: PanelConditions = {
+    mode: "plan", lunchDays: [0, 1, 2], dinnerDays: [], budget: 6000, kind: "any", goal: "balance", maxEffort: "heat",
+    priorities: [], method: "delivery",
+  };
+  let db: typeof Db;
+  let auth: typeof Auth;
+  let chat: typeof Chat;
+  let offers: typeof Offers;
+  let prefs: typeof Prefs;
+  let proposals: typeof Proposals;
+  let addresses: typeof Addresses;
+  let userId: string;
+  let plan: Plan;
+  const plansOf = async (id: string) =>
+    (await chat.getChat(id, "ja")).flatMap((e) => (e.kind === "proposal" ? [e.plan] : []));
+  const check = (over: Partial<Parameters<typeof reviewPlan>[1]> = {}, of = plan) =>
+    reviewPlan(of, { excludedAllergens: [], outOfArea: new Set(), rights: [], now: EARLY, ...over });
+
+  beforeAll(async () => {
+    if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+    const url = process.env.TEST_DATABASE_URL;
+    if (!url) throw new Error("TEST_DATABASE_URL が設定されていません");
+    await resetDatabase(url);
+    Object.assign(process.env, { DATABASE_URL: url, AUTH_SECRET: "test", AUTH_MODE: "dev" });
+    delete process.env.VERCEL;
+    ({ db } = await import("@/lib/db"));
+    auth = await import("@/lib/auth");
+    chat = await import("@/lib/chat");
+    offers = await import("@/lib/offers");
+    prefs = await import("@/lib/preferences");
+    proposals = await import("@/lib/proposals");
+    addresses = await import("@/lib/addresses");
+  });
+  beforeEach(async () => {
+    jar.clear();
+    ({ id: userId } = await auth.startGuest());
+    await prefs.savePreferences(userId, PREFS);
+    await chat.searchByPanel(userId, PREFS, CONDITIONS, EARLY);
+    plan = (await plansOf(userId))[0]!;
+  });
+  afterAll(async () => {
+    await db?.().end();
+  });
+
+  it("販売者と受け取りごとに分け、送料の合計が一致する", () => {
+    const review = check();
+    expect(review).toMatchObject({ changed: false, blocked: false, needsAddress: true, total: plan.total, duplicates: [] });
+    expect(review.groups.reduce((sum, g) => sum + g.shipping, 0)).toBe(review.shipping);
+    expect(review.groups.flatMap((g) => g.lines)).toHaveLength(plan.meals.flatMap((m) => m.dishes).length);
+  });
+
+  it("アレルゲン、締め切り、在庫、受取エリアに合わない品は、注文できないと示す", async () => {
+    const dish = plan.meals.flatMap((m) => m.dishes).find((d) => d.allergens.length > 0)!;
+    const problems = (review: ReturnType<typeof check>) =>
+      review.groups.flatMap((g) => g.lines).filter((l) => l.dish.id === dish.id).map((l) => l.problem);
+    expect(problems(check({ excludedAllergens: dish.allergens }))).toContain("excluded");
+    expect(problems(check({ now: dish.orderDeadline }))).toContain("closed");
+    const empty = { ...plan, meals: plan.meals.map((m) => ({ ...m, dishes: m.dishes.map((d) => ({ ...d, remaining: 0 })) })) };
+    expect(problems(check({}, empty))).toContain("soldOut");
+    expect(await offers.findOutOfArea([dish.id], "sample")).toEqual(new Set());
+    const outOfArea = await offers.findOutOfArea([dish.id], "elsewhere");
+    expect(problems(check({ outOfArea }))).toContain("area");
+    expect(check({ outOfArea }).blocked).toBe(true);
+  });
+
+  it("同じ食事の注文がすでにあれば知らせる。終わった注文は数えない", () => {
+    const slot = { date: plan.meals[0]!.date, mealTime: plan.meals[0]!.mealTime };
+    const right = { ...slot, id: "x", offerId: "x", status: "valid", item: {} } as Right;
+    expect(check({ rights: [right] }).duplicates).toEqual([slot]);
+    expect(check({ rights: [{ ...right, status: "sold" }] }).duplicates).toEqual([]);
+  });
+
+  it("価格が変わると、新しい版で確認し直す。古い版は使えなくなる", async () => {
+    const { menuId } = plan.meals[0]!.dishes[0]!;
+    await db()`update menus set price = price + 50 where id = ${menuId}`;
+    try {
+      const now = (await proposals.getCurrentPlan(userId, plan.proposalId, "ja"))!;
+      expect(check({}, now)).toMatchObject({ changed: true, total: plan.total + 50, proposedTotal: plan.total });
+      const other = await auth.startGuest();
+      expect(await proposals.repricePlan(other.id, plan.proposalId, EARLY)).toBeNull();
+      const next = await proposals.repricePlan(userId, plan.proposalId, EARLY);
+      const fresh = (await proposals.getCurrentPlan(userId, next!, "ja"))!;
+      expect(check({}, fresh)).toMatchObject({ changed: false, total: plan.total + 50 });
+      expect(await proposals.repricePlan(userId, plan.proposalId, EARLY)).toBeNull();
+      expect(await proposals.getCurrentPlan(userId, plan.proposalId, "ja")).toBeNull();
+    } finally {
+      await db()`update menus set price = price - 50 where id = ${menuId}`;
+    }
+  });
+
+  it("flags dish price changes that cancel out within one meal", async () => {
+    // One meal made of a main with sides, so that no other meal shares the dishes
+    await db()`update offers set status = 'stopped' where menu_id in (select id from menus where role = 'set')`;
+    try {
+      await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, lunchDays: [0] }, EARLY);
+    } finally {
+      await db()`update offers set status = 'open'`;
+    }
+    plan = (await plansOf(userId)).at(-1)!;
+    const [up, down] = plan.meals[0]!.dishes;
+    const shift = async (by: number) => {
+      await db()`update menus set price = price + ${by} where id = ${up!.menuId}`;
+      await db()`update menus set price = price - ${by} where id = ${down!.menuId}`;
+    };
+    await shift(50);
+    try {
+      const now = (await proposals.getCurrentPlan(userId, plan.proposalId, "ja"))!;
+      expect(check({}, now).changed).toBe(true);
+      const next = await proposals.repricePlan(userId, plan.proposalId, EARLY);
+      expect(check({}, (await proposals.getCurrentPlan(userId, next!, "ja"))!).changed).toBe(false);
+    } finally {
+      await shift(-50);
+    }
+  });
+
+  it("初めてのアドレスで登録しても、選んだ献立が残る", async () => {
+    await auth.requestLogin(`${crypto.randomUUID()}@example.com`, plan.proposalId);
+    expect((await auth.getUser())!.id).toBe(userId);
+    expect(await proposals.getCurrentPlan(userId, plan.proposalId, "ja")).not.toBeNull();
+  });
+
+  it("登録済みの会員には、選んだ献立だけを移す。会員の好みとおすすめは変えない", async () => {
+    const guestSession = jar.get("session")!;
+    jar.clear();
+    const email = `${crypto.randomUUID()}@example.com`;
+    await auth.requestLogin(email);
+    const member = (await auth.getUser())!;
+    const own = { ...PREFS, excludedAllergens: ["egg"] };
+    await prefs.savePreferences(member.id, own);
+    await chat.ensureWeeklySuggestion(member.id, own, EARLY);
+
+    jar.set("session", guestSession);
+    await chat.ensureWeeklySuggestion(userId, PREFS, EARLY);
+    const suggestion = (await plansOf(userId)).find((p) => p.source === "suggestion")!;
+    await auth.requestLogin(email, suggestion.proposalId);
+    expect((await auth.getUser())!.id).toBe(member.id);
+
+    const plans = await plansOf(member.id);
+    expect(plans).toHaveLength(2);
+    expect(plans.at(-1)).toMatchObject({ proposalId: suggestion.proposalId, source: "panel" });
+    expect((await prefs.getPreferences(member.id))!.excludedAllergens).toEqual(["egg"]);
+    expect((await plansOf(userId)).map((p) => p.proposalId)).toEqual([plan.proposalId]);
+  });
+
+  it("好みのない会員には、登録前の好みを移す。ほかの人の献立は移せない", async () => {
+    const guestSession = jar.get("session")!;
+    await prefs.savePreferences(userId, { ...PREFS, excludedAllergens: ["shrimp"] });
+    jar.clear();
+    const email = `${crypto.randomUUID()}@example.com`;
+    await auth.requestLogin(email);
+    const member = (await auth.getUser())!;
+
+    jar.clear();
+    await auth.startGuest();
+    await auth.requestLogin(email, plan.proposalId);
+    expect(await proposals.getCurrentPlan(member.id, plan.proposalId, "ja")).toBeNull();
+    expect(await prefs.getPreferences(member.id)).toBeNull();
+
+    jar.set("session", guestSession);
+    await auth.requestLogin(email, plan.proposalId);
+    expect(await proposals.getCurrentPlan(member.id, plan.proposalId, "ja")).not.toBeNull();
+    expect((await prefs.getPreferences(member.id))!.excludedAllergens).toEqual(["shrimp"]);
+  });
+
+  it("届け先は、会員だけが保存でき、本人だけが読める", async () => {
+    expect(await addresses.saveAddress(userId, ADDRESS)).toBe(false);
+    await auth.requestLogin(`${crypto.randomUUID()}@example.com`);
+    expect(await addresses.saveAddress(userId, ADDRESS)).toBe(true);
+    expect(await addresses.saveAddress(userId, { ...ADDRESS, building: "見本ビル" })).toBe(true);
+    expect(await addresses.getAddress(userId)).toEqual({ ...ADDRESS, building: "見本ビル" });
+    expect(await addresses.getAddress((await auth.startGuest()).id)).toBeNull();
+  });
+});

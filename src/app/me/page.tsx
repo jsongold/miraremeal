@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { TabBar } from "@/components/tab-bar";
+import { getAddress } from "@/lib/addresses";
 import { getUser } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n/server";
 import { getPreferences } from "@/lib/preferences";
@@ -16,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function MyPage() {
   const [user, messages, support] = await Promise.all([getUser(), getMessages(), getSupport()]);
-  const prefs = user && (await getPreferences(user.id));
+  const [prefs, address] = user ? await Promise.all([getPreferences(user.id), getAddress(user.id)]) : [null, null];
   const m = messages.me;
   return (
     <>
@@ -46,6 +47,15 @@ export default async function MyPage() {
           )}
           <Link className={styles.row} href="/chat?change"><span>{prefs ? m.change : m.answer}</span><Icon name="next" /></Link>
         </section>
+        {user?.email && (
+          <section className="card" aria-labelledby="address">
+            <h2 id="address" className={styles.title}>{messages.address.title}</h2>
+            <Link className={styles.row} href="/me/address">
+              <span className={styles.email}>{address ? messages.address.lines(address)[1] : messages.address.enter}</span>
+              <Icon name="next" />
+            </Link>
+          </section>
+        )}
         <section className="card" aria-labelledby="language">
           <div className={styles.row}>
             <h2 id="language">{messages.app.language}</h2>

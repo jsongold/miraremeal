@@ -21,7 +21,7 @@ const MAX_PLACEMENT_PLANS = 3;
 
 // 読む -------------------------------------------------------------------
 
-type ProposalRow = Omit<Plan, "meals" | "total" | "missing" | "gone" | "notice">;
+type ProposalRow = Omit<Plan, "meals" | "total" | "missing" | "gone" | "repriced" | "notice">;
 type LineRow = MealSlot & Pick<PlanMeal, "price" | "score" | "reason"> & { proposalId: string; offerId: string };
 type EventRow = { proposalId: string; action: PlanNotice["action"]; result: object };
 
@@ -49,7 +49,8 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
   const linesByProposal = Map.groupBy(lines, (l) => l.proposalId);
 
   return proposals.map((proposal) => {
-    const byMeal = Map.groupBy(linesByProposal.get(proposal.proposalId) ?? [], (l) => `${l.date} ${l.mealTime}`);
+    const ownLines = linesByProposal.get(proposal.proposalId) ?? [];
+    const byMeal = Map.groupBy(ownLines, (l) => `${l.date} ${l.mealTime}`);
     // お店が提供をやめた品は offer_details に出ない。1品でも欠けた食事は見せず、足りない食数に数える
     const meals = [...byMeal.values()].flatMap((rows): PlanMeal[] => {
       const dishes = rows.flatMap((l) => offerById.get(l.offerId) ?? []);
@@ -64,6 +65,7 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
       total: meals.reduce((sum, meal) => sum + meal.price, 0) + proposal.shipping,
       missing: wantedSlots(proposal.conditions, proposal.weekStart).length - meals.length,
       gone: byMeal.size - meals.length,
+      repriced: ownLines.some((l) => (offerById.get(l.offerId)?.price ?? l.price) !== l.price),
       notice: event ? ({ action: event.action, ...event.result } as PlanNotice) : null,
     };
   });
@@ -79,7 +81,7 @@ export async function getSavedPlans(userId: string, locale: Locale): Promise<Pla
 }
 
 /** 本人の、まだ有効な最新の版。なければ null */
-async function getCurrentPlan(userId: string, proposalId: string, locale: Locale): Promise<Plan | null> {
+export async function getCurrentPlan(userId: string, proposalId: string, locale: Locale): Promise<Plan | null> {
   const [row] = await db()<{ groupId: string }[]>`
     select group_id from proposals where id = ${proposalId} and user_id = ${userId}`;
   if (!row) return null;
@@ -208,6 +210,48 @@ export async function replaceMeal(
     const meal = rate({ ...slot, dishes });
     const week = checkWeek(plan.meals.map((m) => (sameSlot(m, slot) ? meal : m)), limitsOf(plan, rules));
     return typeof week === "string" ? week : { slot, meal };
+  });
+}
+
+/** 今の価格と送料で新しい版を作り、その番号を返す。お店が提供をやめた食事は外す。古い版なら null */
+export async function repricePlan(userId: string, proposalId: string, now = new Date()): Promise<string | null> {
+  const plan = await getCurrentPlan(userId, proposalId, DEFAULT_LOCALE);
+  if (!plan || plan.meals.length === 0) return null;
+  return db().begin(async (tx) => {
+    const [locked] = await tx<{ version: number; savedAt: Date | null }[]>`
+      select version, saved_at from proposals
+      where id = ${proposalId} and user_id = ${userId} and status = 'proposed' for update`;
+    if (!locked) return null;
+    await tx`update proposals set status = 'superseded' where id = ${proposalId}`;
+    return insertProposal(tx, userId, now, {
+      ...plan, shipping: shippingOf(plan.meals), version: locked.version + 1, savedAt: locked.savedAt,
+    });
+  });
+}
+
+/**
+ * 登録前に選んだ献立を、ログインした会員に移す。選んだ1つだけで、ほかの会話は移さない。
+ * guestId は、確かめた Cookie から読んだものだけを渡す。
+ */
+export async function movePlan(guestId: string, memberId: string, proposalId: string): Promise<void> {
+  await db().begin(async (tx) => {
+    const [row] = await tx<{ groupId: string }[]>`
+      select p.group_id from proposals p join profiles g on g.id = p.user_id and g.email is null
+      where p.id = ${proposalId} and p.user_id = ${guestId} and p.status = 'proposed' for update of p`;
+    if (!row) return;
+    // おすすめは週に1つだけなので、会員のおすすめと重ならないよう、自分で探した献立として移す
+    await tx`
+      update proposals set user_id = ${memberId}, source = 'panel', conditions = case conditions ->> 'method'
+        when 'registered' then conditions || '{"method": "any"}' else conditions end
+      where group_id = ${row.groupId}`;
+    await tx`
+      insert into chat_messages (user_id, kind, payload)
+      select ${memberId}, kind, payload from chat_messages
+      where user_id = ${guestId} and kind = 'proposal' and payload ->> 'groupId' = ${row.groupId}`;
+    // 会員がまだ好みを答えていなければ、登録前の好みを使う。除くアレルゲンを落とさないため
+    await tx`
+      insert into preferences select (jsonb_populate_record(p, jsonb_build_object('user_id', ${memberId}::uuid))).*
+      from preferences p where user_id = ${guestId} on conflict (user_id) do nothing`;
   });
 }
 

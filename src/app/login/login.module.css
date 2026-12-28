@@ -40,3 +40,10 @@
   font-size: 16px;
 }
 .input[aria-invalid="true"] { border-color: var(--danger); }
+.devNote { margin-top: auto; }
+
+.order { flex: 1 0 auto; display: flex; flex-direction: column; gap: 16px; padding: 8px 16px 24px; }
+.plan { display: grid; gap: 12px; padding: 16px; }
+.pictures { display: flex; flex-wrap: wrap; gap: 4px; }
+.summary { display: flex; justify-content: space-between; gap: 16px; }
+.summary b { flex: none; }

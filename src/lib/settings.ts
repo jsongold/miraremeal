@@ -51,6 +51,9 @@ export type PanelSettings = {
   budgets: Record<PanelConditions["mode"], BudgetRange>;
 };
 
+/** 購入の確認で示す条件 */
+export const getCheckoutSettings = cache(() => readSetting<{ creditDays: number }>("checkout"));
+
 export const getSearchSettings = cache(() => readSetting<SearchSettings>("search"));
 
 export const getPanelSettings = cache(() => readSetting<PanelSettings>("panel"));
