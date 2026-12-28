@@ -28,12 +28,13 @@ const ids = (over: Partial<typeof NO_CONDITIONS>, offers: Offer[]) =>
 
 describe("Search", () => {
   it("reads and writes conditions in the URL and ignores invalid values", () => {
-    const query = parseQuery({ text: " さば ", level: "2", kind: "japanese,meat", price: "300", sort: "price" }, SETTINGS);
+    const query = parseQuery({ text: " さば ", level: "2", kind: "japanese,meat", price: "300", sort: "price" }, SETTINGS, [400, 900]);
     expect(query).toEqual({ ...NO_CONDITIONS, text: "さば", level: [2], kind: ["meat", "japanese"], price: 300, sort: "price" });
-    expect(parseQuery(Object.fromEntries(new URLSearchParams(queryString(query))), SETTINGS)).toEqual(query);
-    expect(parseQuery({ level: "9", kind: "any", date: "2027-01-05", price: "301", sort: "x" }, SETTINGS))
+    expect(parseQuery(Object.fromEntries(new URLSearchParams(queryString(query))), SETTINGS, [400, 900])).toEqual(query);
+    expect(parseQuery({ level: "9", kind: "any", date: "2027-01-05", price: "350", sort: "x" }, SETTINGS, [400, 900]))
       .toEqual(NO_CONDITIONS);
     expect(queryString(NO_CONDITIONS)).toBe("");
+    expect(parseQuery({ price: "900" }, SETTINGS, [400, 900]).price).toBe(900);
   });
 
   it("searches dish and shop names, ignoring width and case", () => {

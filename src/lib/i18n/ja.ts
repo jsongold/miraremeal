@@ -335,7 +335,6 @@ export const ja = {
     pick: "選ぶ",
     picked: "選びました。押すと外します",
     close: "閉じる",
-    chooseOwn: "入れる食事を自分で選ぶ",
     chooseMeal: "どの食事に入れますか？",
     chooseNote: "選ぶと、価格と手間の差を見てから決められます。",
     now: (names: string[]) => `今は、${names.join("、")}`,

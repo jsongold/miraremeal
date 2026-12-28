@@ -45,8 +45,11 @@ export const searchDates = (today: DateString, { days }: SearchSettings) =>
 
 type Params = Record<string, string | string[] | undefined>;
 
-/** Reads the conditions in the URL. Values that cannot be chosen mean no filter */
-export function parseQuery(params: Params, settings: SearchSettings): SearchQuery {
+/**
+ * Reads the conditions in the URL. Values that cannot be chosen mean no filter.
+ * prices are the limits to choose from. Older links have one from the settings
+ */
+export function parseQuery(params: Params, settings: SearchSettings, prices: number[]): SearchQuery {
   const one = <T extends string | number>(key: keyof SearchQuery, allowed: readonly T[]): T | null =>
     allowed.find((value) => String(value) === params[key]) ?? null;
   // One value or several with commas
@@ -61,7 +64,7 @@ export function parseQuery(params: Params, settings: SearchSettings): SearchQuer
     effort: one("effort", EFFORTS),
     storage: one("storage", STORAGES),
     method: one("method", PANEL_METHODS) ?? "any",
-    price: one("price", settings.prices),
+    price: one("price", [...prices, ...settings.prices]),
     minutes: one("minutes", settings.minutes),
     kcal: one("kcal", settings.kcals),
     protein: one("protein", settings.proteins),

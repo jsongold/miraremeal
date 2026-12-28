@@ -6,13 +6,14 @@ import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
 import { PickButton } from "@/components/pick-button";
 import { TabBar } from "@/components/tab-bar";
+import { amountsOf } from "@/lib/budget";
 import { addDays, jstDate } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOffers, listLevels } from "@/lib/offers";
 import { getPickedMenus } from "@/lib/order-draft";
 import { listEfforts } from "@/lib/preferences";
 import { parseQuery, queryString, searchDates, searchOffers } from "@/lib/search";
-import { getSearchSettings } from "@/lib/settings";
+import { getPanelSettings, getSearchSettings } from "@/lib/settings";
 import { getViewer } from "@/lib/viewer";
 import { SearchPanel } from "./search-panel";
 import styles from "./search.module.css";
@@ -23,13 +24,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** Find dishes and pick them. When they arrive is decided in Orders */
 export default async function SearchPage({ searchParams }: PageProps<"/search">) {
-  const [{ userId, prefs }, locale, messages, settings] = await Promise.all([
-    getViewer(), getLocale(), getMessages(), getSearchSettings(),
+  const [{ userId, prefs }, locale, messages, settings, { budgets }] = await Promise.all([
+    getViewer(), getLocale(), getMessages(), getSearchSettings(), getPanelSettings(),
   ]);
   const m = messages.search;
   const now = new Date();
   const dates = searchDates(jstDate(now), settings);
-  const query = parseQuery(await searchParams, settings);
+  const prices = amountsOf(budgets.plan);
+  const query = parseQuery(await searchParams, settings, prices);
   const [offers, levels, efforts, excluded, order] = await Promise.all([
     // Items delivered earlier can still be eaten, so look at receiving days from a week before
     findOffers(prefs, { maxEffort: query.effort ?? "cook", method: query.method, freshMethod: prefs.freshMethod },
@@ -55,18 +57,24 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         <ul className={styles.items} aria-label={m.results}>
           {found.map((offer) => (
             <li key={offer.menuId}>
-              <div className={styles.plate}><MealImage src={offer.image} width={220} /></div>
               <div className={styles.text}>
                 <Link className={styles.name} href={`/items/${offer.id}`} scroll={false}>{offer.name}</Link>
-                <span className="muted">{messages.item.work(offer)}</span>
+                <span>{messages.item.work(offer)}</span>
+                <span className="muted">{offer.providerName}</span>
+                <span className="muted">
+                  {Math.round(offer.kcal)}kcal {messages.item.nutrients.protein}{Math.round(offer.protein)}g
+                </span>
                 <b>{messages.yen(offer.price)}</b>
               </div>
-              <PickButton menuId={offer.menuId} name={offer.name} picked={picked.has(offer.menuId)} className={styles.add} />
+              <div className={styles.plate}>
+                <MealImage src={offer.image} width={104} />
+                <PickButton menuId={offer.menuId} name={offer.name} picked={picked.has(offer.menuId)} className={styles.add} />
+              </div>
             </li>
           ))}
         </ul>
       </main>
-      <SearchPanel query={query} settings={settings} levels={levels} efforts={efforts} count={found.length}>
+      <SearchPanel query={query} settings={settings} prices={prices} levels={levels} efforts={efforts} count={found.length}>
         <Link className={styles.allergens} href={allergensPath()} scroll={false}>
           <span>{m.excluded(excluded)}</span><Icon name="next" size={16} />
         </Link>

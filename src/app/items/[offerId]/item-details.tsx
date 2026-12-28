@@ -101,7 +101,6 @@ export async function ItemDetails({ offerId, inSheet = false, children }: {
             </div>
           </section>
         )}
-        {!problem && <Link className={styles.own} href={`/items/${item.id}/add`}>{m.chooseOwn}</Link>}
         <div className={styles.note}><b>{m.cancelTitle}</b><p className="muted">{m.cancelNote}</p></div>
       </main>
       <footer className={styles.footer}>

@@ -29,9 +29,11 @@ function Select<T extends string | number>({ label, value, options, onPick }: {
 }
 
 /** Food types in one row, and the other conditions behind +. Every choice changes the URL right away and reloads the list */
-export function SearchPanel({ query: stored, settings, levels, efforts, count, children }: {
+export function SearchPanel({ query: stored, settings, prices, levels, efforts, count, children }: {
   query: SearchQuery;
   settings: SearchSettings;
+  /** Limits for the price of one meal */
+  prices: number[];
   levels: LevelOption[];
   efforts: EffortOption[];
   count: number;
@@ -114,15 +116,11 @@ export function SearchPanel({ query: stored, settings, levels, efforts, count, c
               ))}
             </div>
           </div>
-          <div data-shown={field === "price" || undefined} role="group" aria-label={m.fields.price}>
+          <label data-shown={field === "price" || undefined}>
             <span>{m.fields.price}</span>
-            <div className={styles.choices}>
-              {[null, ...settings.prices].map((price) => (
-                <button key={price} type="button" className="chip" aria-pressed={price === query.price}
-                  onClick={() => change({ price })}>{price === null ? m.any : messages.yen(price)}</button>
-              ))}
-            </div>
-          </div>
+            <Select label={m.fields.price} value={query.price} onPick={(price) => change({ price })}
+              options={limits(query.price === null || prices.includes(query.price) ? prices : [query.price, ...prices], (v) => m.upTo(messages.yen(v)))} />
+          </label>
           <div data-shown={field === "text" || undefined}>
             <label className={styles.box}>
               <Icon name="search" />

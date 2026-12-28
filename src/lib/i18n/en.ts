@@ -314,7 +314,6 @@ export const en: Messages = {
     pick: "Pick",
     picked: "Picked. Press to take out",
     close: "Close",
-    chooseOwn: "Choose the meal yourself",
     chooseMeal: "Which meal should it go in?",
     chooseNote: "You will see the change in price and effort before you decide.",
     now: (names) => `Now: ${names.join(", ")}`,
