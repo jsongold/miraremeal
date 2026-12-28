@@ -101,7 +101,7 @@ export const en: Messages = {
 
   preferences: {
     names: {
-      allergens: "Excluded allergens", days: "Days", budget: "Weekly budget", effort: "Effort limit",
+      allergens: "Excluded allergens", days: "Days", budget: "Budget per meal", effort: "Effort limit",
       priorities: "Matters most", goal: "Nutrition goal", freshMethod: "Freshly made meals", area: "Pickup area",
       weekly: "Weekly suggestions",
     },
@@ -118,7 +118,8 @@ export const en: Messages = {
     done: "Done",
     noAllergens: "Nothing to exclude",
     noPriorities: "Nothing in particular",
-    perMeal: (amount) => `About ${yen(amount)} per meal`,
+    upTo: (amount) => `Up to ${yen(amount)}`,
+    atMost: (meals, total) => `At most ${yen(total)} for ${count(meals, "meal")}, plus delivery.`,
     followNote: "Changes also rebuild your current plan. Saved plans stay as they are.",
     followFailed: "Saved, but your current plan could not be rebuilt.",
     noDays: "Choose at least one lunch or dinner day.",
@@ -174,7 +175,7 @@ export const en: Messages = {
     days: "Days",
     modes: { plan: "Week plan", items: "Single" },
     daysFor: (meal) => (meal === "lunch" ? "Lunch days" : "Dinner days"),
-    budgets: { plan: "Per week", items: "Per item" },
+    budgets: { plan: "Per meal", items: "Per item" },
     priorities: "Priority",
     priorityNames,
     effort: "Effort limit",
@@ -224,7 +225,7 @@ export const en: Messages = {
       stale: "This plan was updated or skipped. Reload the page.",
       unavailable: "A meal can no longer be ordered or does not match your preferences. Change or remove it.",
       last: "The last meal cannot be removed.",
-      budget: "With delivery fees, this goes over your weekly budget.",
+      budget: "This goes over your budget per meal.",
       providers: "This uses more shops than allowed in one week.",
       repeat: "The same dish is already in this week.",
       frozen: "This goes over the weekly limit for frozen meals.",
@@ -255,7 +256,7 @@ export const en: Messages = {
     conditions: (c, efforts) =>
       [
         conditionDays(c),
-        `up to ${yen(c.budget)} ${c.mode === "plan" ? "in total" : "per item"}`,
+        `up to ${yen(c.budget)} ${c.mode === "plan" ? "per meal" : "per item"}`,
         ...conditionDetails(c, efforts),
         `food: ${kindWord(c.kind)}`,
         `nutrition: ${goals[c.goal].toLowerCase()}`,
@@ -470,13 +471,13 @@ export const en: Messages = {
       `Find ${c.mode === "plan" ? "a meal plan" : "single items"}: ` +
       [
         conditionDays(c),
-        `up to ${yen(c.budget)} ${c.mode === "plan" ? "a week" : "per item"}`,
+        `up to ${yen(c.budget)} ${c.mode === "plan" ? "per meal" : "per item"}`,
         ...conditionDetails(c, efforts),
         ...(c.kind === "any" ? [] : [kindWord(c.kind)]),
         goalPhrases[c.goal],
       ].join(", "),
     plan: (weekStart, meals: MealTime[], n, budget) =>
-      `Here ${n === 1 ? "is" : "are"} ${count(n, "meal")} (${meals.join(" and ")}) for the week of ${monthDay(weekStart)}, within your ${yen(budget)} budget including delivery.`,
+      `Here ${n === 1 ? "is" : "are"} ${count(n, "meal")} (${meals.join(" and ")}) for the week of ${monthDay(weekStart)}, each up to ${yen(budget)}.`,
     weeks: { busy: "Busy week", save: "Save money", light: "Eat lighter" },
     cart: (name) => `Add ${name} to cart`,
     placed: (name, day, meal) => `Added ${name} to ${date(day)} ${mealNames[meal]}.`,
@@ -496,11 +497,11 @@ export const en: Messages = {
       `${count(n, "item")} ${n === 1 ? "fits" : "fit"} your conditions in the week of ${monthDay(weekStart)}.`,
     noResult: "No meals fit your conditions.",
     excluded: (names) => `Excluded allergens: ${names.join(", ")}.`,
-    shortage: ({ missing, overBudget, extraBudget, budget, noOffer, noVariety, maxProviders }) => [
+    shortage: ({ missing, overBudget, raise, noOffer, noVariety, maxProviders }) => [
       `${count(missing, "meal")} could not be filled.`,
       ...(overBudget === 0 ? []
-        : extraBudget === null ? [`For ${overBudget}, nothing fits the budget.`]
-        : [`Raising the budget by ${yen(extraBudget)} to ${yen(budget + extraBudget)} adds ${count(overBudget, "meal")}.`]),
+        : raise ? [`Raising the budget to ${yen(raise.budget)} per meal adds ${count(raise.count, "meal")}.`]
+        : [`For ${overBudget}, nothing fits the budget per meal.`]),
       ...(noOffer > 0 ? [`For ${noOffer}, no meal is available on that day.`] : []),
       ...(noVariety > 0
         ? [`For ${noVariety}, there are not enough different dishes (each dish once a week, up to ${maxProviders} shops a week).`]

@@ -18,12 +18,12 @@ const DEADLINE = new Date(`${addDays(MONDAY, -3)}T18:00:00+09:00`);
 const NOW = new Date(DEADLINE.getTime() - 60_000);
 
 const PREFS: Preferences = {
-  areaId: "sample", lunchDays: [0, 1, 2, 3, 4], dinnerDays: [], weeklyBudget: 4500,
+  areaId: "sample", lunchDays: [0, 1, 2, 3, 4], dinnerDays: [], mealBudget: 900,
   maxEffort: "heat", priorities: [],
   excludedAllergens: ["shrimp"], nutritionGoal: "protein", freshMethod: "pickup", suggestionsEnabled: true,
 };
 const CONDITIONS: PanelConditions = {
-  mode: "plan", lunchDays: [0, 1, 2, 3, 4], dinnerDays: [], budget: 4500, kind: "fish", goal: "salt",
+  mode: "plan", lunchDays: [0, 1, 2, 3, 4], dinnerDays: [], budget: 900, kind: "fish", goal: "salt",
   maxEffort: "none", priorities: [], method: "any",
 };
 
@@ -72,8 +72,8 @@ describe("weekly suggestion", () => {
     expect(plan).toMatchObject({ source: "suggestion", status: "proposed", weekStart: MONDAY, missing: 0 });
     expect(plan!.meals.map((m) => m.date)).toEqual([0, 1, 2, 3, 4].map((d) => addDays(MONDAY, d)));
     expect(plan!.meals.every((m) => m.dishes.every((d) => !d.allergens.includes("shrimp")))).toBe(true);
-    expect(plan!.total).toBeLessThanOrEqual(4500);
-    expect(textOf(entries[0]!)).toContain("昼ごはんを5食選びました。送料を入れて、予算の4,500円以内です。えびを除いています。");
+    expect(plan!.meals.every((m) => m.price <= 900)).toBe(true);
+    expect(textOf(entries[0]!)).toContain("昼ごはんを5食選びました。どれも1食900円以内です。えびを除いています。");
     expect(textOf(entries[0]!)).not.toMatch(/[!！]/);
   });
 
@@ -138,7 +138,7 @@ describe("search panel", () => {
       ["system", "proposal"], ["user", "request"], ["system", "proposal"],
     ]);
     expect(after.map((e) => e.kind === "proposal" && e.latest)).toEqual([false, false, true]);
-    expect(textOf(after[1]!)).toBe("月〜金の昼、1週間4,500円まで、手間は「そのまま食べる」まで、魚、塩分少なめで献立をさがす");
+    expect(textOf(after[1]!)).toBe("月〜金の昼、1食900円まで、手間は「そのまま食べる」まで、魚、塩分少なめで献立をさがす");
     expect(textOf(after[2]!)).toMatch(/^提案を\d食変えました。/);
     const plan = plansOf(after)[1]!;
     expect(plan).toMatchObject({ groupId: before!.groupId, source: "panel", conditions: CONDITIONS });
@@ -167,27 +167,23 @@ describe("search panel", () => {
     expect(result.results.offers[0]!.pickupDate).toBe(MONDAY);
   });
 
-  it("suggests a budget increase that really adds meals", async () => {
-    await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, budget: 3500 }, NOW);
+  it("suggests the lowest price per meal that really adds meals", async () => {
+    await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, budget: 800 }, NOW);
     const [, result] = await chat.getChat(userId, "ja");
     const [plan] = plansOf([result!]);
     expect(plan!.missing).toBeGreaterThan(0);
     expect(textOf(result!)).toContain(`${plan!.missing}食分が足りません。`);
-    const [, extra, budget, more] = textOf(result!).match(/あと([\d,]+)円増やして([\d,]+)円にすると、(\d)食増やせます/)!;
+    const [, budget, more] = textOf(result!).match(/1食の予算を([\d,]+)円にすると、(\d)食増やせます/)!;
     const enough = Number(budget!.replace(",", ""));
-    expect(enough - Number(extra!.replace(",", ""))).toBe(3500);
-
     for (const [amount, missing] of [[enough, plan!.missing - Number(more)], [enough - 100, plan!.missing]]) {
       const other = await newUser();
       await chat.searchByPanel(other, PREFS, { ...CONDITIONS, budget: amount! }, NOW);
-      const [again] = plansOf(await chat.getChat(other, "ja"));
-      if (amount === enough) expect(again!.missing).toBe(missing);
-      else expect(again!.missing).toBeGreaterThan(plan!.missing - Number(more));
+      expect(plansOf(await chat.getChat(other, "ja"))[0]!.missing).toBe(missing);
     }
   });
 
   it("does not blame the budget when there are too few dishes", async () => {
-    const everyMeal = { ...CONDITIONS, lunchDays: PREFS.lunchDays, dinnerDays: PREFS.lunchDays, budget: 20000 };
+    const everyMeal = { ...CONDITIONS, lunchDays: PREFS.lunchDays, dinnerDays: PREFS.lunchDays, budget: 2000 };
     await db()`
       insert into offers (menu_id, pickup_start, capacity)
       select id, ${new Date(`${MONDAY}T17:00:00+09:00`)}::timestamptz + make_interval(days => day), 20
@@ -247,7 +243,7 @@ describe("the eight panel conditions", () => {
   });
 
   it("applies the receiving method and effort limit to plans, even after adjusting", async () => {
-    const entry = await search({ mode: "plan", budget: 6000, method: "pickup", maxEffort: "cook" });
+    const entry = await search({ mode: "plan", budget: 1200, method: "pickup", maxEffort: "cook" });
     const [plan] = plansOf([entry]);
     expect(await proposals.tunePlan(userId, PLAIN, plan!.proposalId, "price", EARLY)).toBeNull();
     const [tuned] = plansOf([(await chat.getChat(userId, "ja")).at(-1)!]);
@@ -271,7 +267,7 @@ describe("the eight panel conditions", () => {
     ["effort limit", { maxEffort: "none", method: "any" }, { type: "effort", effort: "heat" }],
     ["receiving method", { maxEffort: "cook", method: "pickup" }, { type: "method" }],
   ] as const)("says how many meals loosening the %s adds, and it really does", async (_, tight, expected) => {
-    const strict = { mode: "plan", budget: 10000, lunchDays: [0, 1, 2, 3, 4], dinnerDays: [0, 1, 2, 3, 4], ...tight,
+    const strict = { mode: "plan", budget: 1000, lunchDays: [0, 1, 2, 3, 4], dinnerDays: [0, 1, 2, 3, 4], ...tight,
     } satisfies Partial<PanelConditions>;
     const entry = await search(strict);
     if (entry.kind !== "proposal") throw new Error("There is no plan");
@@ -325,15 +321,16 @@ describe("getChat", () => {
 
   it("shows past conversations in the chosen language, including dish and allergen names", async () => {
     await chat.ensureWeeklySuggestion(userId, PREFS, NOW);
-    await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, budget: 3500 }, NOW);
+    await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, budget: 800 }, NOW);
     await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, mode: "items", budget: 890 }, NOW);
     await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, mode: "items", budget: 500 }, NOW);
     await chat.sendText(userId, "I want fish");
     const entries = await chat.getChat(userId, "en");
     const texts = entries.map((entry) => entryText(entry, en, { none: "Ready to eat", heat: "Just reheat", cook: "Cook at home" }));
     expect(texts[0]).toContain("Here are 5 meals (lunch) for the week of");
-    expect(texts[0]).toContain("budget including delivery. Excluded allergens: Shrimp.");
-    expect(texts[1]).toBe("Find a meal plan: Mon–Fri lunch, up to ¥3,500 a week, effort up to “Ready to eat”, fish, low in salt");
+    // An updated suggestion is one plan, so its text shows the budget it has now
+    expect(texts[0]).toMatch(/each up to ¥800\. Excluded allergens: Shrimp\./);
+    expect(texts[1]).toBe("Find a meal plan: Mon–Fri lunch, up to ¥800 per meal, effort up to “Ready to eat”, fish, low in salt");
     const names = plansOf(entries).flatMap((plan) => plan.meals.flatMap((m) => m.dishes.map((d) => d.name)));
     expect([...texts, ...names].join()).not.toMatch(/[ぁ-んァ-ヶ一-龠]/);
   });
@@ -350,7 +347,7 @@ describe("getChat", () => {
 });
 
 describe("plans with several dishes and adjustments", () => {
-  const HOME: Preferences = { ...PREFS, excludedAllergens: [], maxEffort: "cook", weeklyBudget: 6000 };
+  const HOME: Preferences = { ...PREFS, excludedAllergens: [], maxEffort: "cook", mealBudget: 1200 };
   const suggest = async (prefs: Preferences = HOME) => {
     await chat.ensureWeeklySuggestion(userId, prefs, EARLY);
     return (await current())!;
@@ -360,14 +357,14 @@ describe("plans with several dishes and adjustments", () => {
   const minutes = (plan: Plan) =>
     plan.meals.flatMap((m) => m.dishes).reduce((sum, d) => sum + d.homeMinutes, 0);
 
-  it("counts each delivery fee once and keeps the total within budget", async () => {
+  it("counts each delivery fee once and keeps each meal within budget", async () => {
     const plan = await suggest();
     const fees = new Map(plan.meals.flatMap((m) => m.dishes).filter((d) => d.method === "delivery")
       .map((d) => [d.providerId, d.shippingFee]));
     expect(fees.size).toBeGreaterThan(0);
     expect(plan.shipping).toBe([...fees.values()].reduce((a, b) => a + b, 0));
     expect(plan.total).toBe(plan.meals.reduce((sum, m) => sum + m.price, 0) + plan.shipping);
-    expect(plan.total).toBeLessThanOrEqual(6000);
+    expect(plan.meals.every((m) => m.price <= 1200)).toBe(true);
     expect(plan.missing).toBe(0);
   });
 
@@ -388,7 +385,7 @@ describe("plans with several dishes and adjustments", () => {
       expect(next.notice).toMatchObject({ action: by, found: true, priceDiff: next.total - plan.total, minutesDiff: minutes(next) - minutes(plan) });
       if (by === "price") expect(next.total).toBeLessThan(plan.total);
       if (by === "ease") expect(minutes(next)).toBeLessThan(minutes(plan));
-      expect(next.total).toBeLessThanOrEqual(6000);
+      expect(next.meals.every((m) => m.price <= 1200)).toBe(true);
       expect(next.meals).toHaveLength(plan.meals.length);
       plan = next;
     }
@@ -441,7 +438,7 @@ describe("plans with several dishes and adjustments", () => {
     expect(next.meals[0]!.dishes[0]!.cookingSteps).toHaveLength(3);
     expect(next.meals.slice(1)).toEqual(plan.meals.slice(1));
 
-    await db()`update proposals set conditions = conditions || '{"budget": 2000}' where id = ${next.proposalId}`;
+    await db()`update proposals set conditions = conditions || '{"mealBudget": 900}' where id = ${next.proposalId}`;
     expect(await replace([black], HOME, next)).toBe("budget");
   });
 
@@ -472,8 +469,8 @@ describe("without questions", () => {
     const count = async () => (await db()`select (select count(*) from proposals)::int as p, (select count(*) from chat_messages)::int as c`)[0];
     const before = await count();
     const plan = await chat.previewWeek(PREFS, "en", NOW);
-    expect(plan).toMatchObject({ weekStart: MONDAY, missing: 0, conditions: { budget: 4500 } });
-    expect(plan!.total).toBeLessThanOrEqual(4500);
+    expect(plan).toMatchObject({ weekStart: MONDAY, missing: 0, conditions: { budget: 900 } });
+    expect(plan!.meals.every((m) => m.price <= 900)).toBe(true);
     expect(plan!.meals.flatMap((m) => m.dishes).some((d) => d.allergens.includes("shrimp"))).toBe(false);
     expect(await count()).toEqual(before);
 
@@ -485,7 +482,7 @@ describe("without questions", () => {
   });
 
   it("follows changed preferences, but keeps a saved suggestion unless it has an excluded allergen", async () => {
-    const prefs = { ...PREFS, weeklyBudget: 8000 };
+    const prefs = { ...PREFS, mealBudget: 1600 };
     const lastPlan = async () => plansOf(await chat.getChat(userId, "ja")).at(-1)!;
     const follow = (change: Partial<Preferences>) => chat.followPreferences(userId, { ...prefs, ...change }, change, EARLY);
     await chat.searchByPanel(userId, prefs, { ...chat.weeklyConditions(prefs), kind: "fish" }, EARLY);
@@ -494,14 +491,14 @@ describe("without questions", () => {
     await follow({ excludedAllergens: prefs.excludedAllergens });
     expect((await lastPlan()).proposalId).toBe(first.proposalId);
 
-    await follow({ lunchDays: [0, 2], weeklyBudget: 3000 });
+    await follow({ lunchDays: [0, 2], mealBudget: 1000 });
     const next = await lastPlan();
-    expect(next).toMatchObject({ groupId: first.groupId, conditions: { lunchDays: [0, 2], budget: 3000, kind: "fish" } });
+    expect(next).toMatchObject({ groupId: first.groupId, conditions: { lunchDays: [0, 2], budget: 1000, kind: "fish" } });
     expect(next.meals).toHaveLength(2);
-    expect(next.total).toBeLessThanOrEqual(3000);
+    expect(next.meals.every((m) => m.price <= 1000)).toBe(true);
 
     await proposals.savePlan(userId, next.proposalId, true);
-    await follow({ weeklyBudget: 6000 });
+    await follow({ mealBudget: 1200 });
     expect((await lastPlan()).proposalId).toBe(next.proposalId);
     const allergen = next.meals.flatMap((m) => m.dishes).flatMap((d) => d.allergens)[0]!;
     await follow({ excludedAllergens: [allergen] });
@@ -511,8 +508,38 @@ describe("without questions", () => {
   });
 });
 
+describe("budgets from before the price per meal", () => {
+  it("reads an old plan with a limit per meal that its own meals fit", async () => {
+    await chat.ensureWeeklySuggestion(userId, { ...PREFS, mealBudget: 1600 }, EARLY);
+    const [plan] = plansOf(await chat.getChat(userId, "ja"));
+    const priciest = Math.max(...plan!.meals.map((m) => m.price));
+    const old = async (weekly: number) => {
+      await db()`update proposals set conditions = (conditions - 'mealBudget') || jsonb_build_object('budget', ${weekly}::int) where id = ${plan!.proposalId}`;
+      return plansOf(await chat.getChat(userId, "ja"))[0]!.conditions.budget;
+    };
+    expect(await old(7600)).toBe(1600);
+    expect(await old(2000)).toBe(priciest);
+    expect(await proposals.removeMeal(userId, plan!.proposalId, plan!.meals[0]!, EARLY)).toBeNull();
+    // The next version is stored in the new form
+    const [next] = plansOf(await chat.getChat(userId, "ja"));
+    const [row] = await db()`select conditions ->> 'mealBudget' as meal, conditions ->> 'budget' as week from proposals where id = ${next!.proposalId}`;
+    expect(row).toEqual({ meal: String(priciest), week: String(priciest * 5) });
+  });
+
+  it("keeps the weekly budget of the preferences filled, and follows one that older code changed", async () => {
+    const { getPreferences, savePreferences } = await import("@/lib/preferences");
+    await savePreferences(userId, PREFS);
+    expect((await db()`select weekly_budget, meal_budget from preferences where user_id = ${userId}`)[0]).toEqual({ weeklyBudget: 4500, mealBudget: 900 });
+    expect(await getPreferences(userId)).toEqual(PREFS);
+    await db()`update preferences set weekly_budget = 6000 where user_id = ${userId}`;
+    expect((await getPreferences(userId))!.mealBudget).toBe(1200);
+    await db()`update preferences set weekly_budget = 3500, meal_budget = null where user_id = ${userId}`;
+    expect((await getPreferences(userId))!.mealBudget).toBe(700);
+  });
+});
+
 describe("hints", () => {
-  const HOME: Preferences = { ...PREFS, excludedAllergens: [], maxEffort: "cook", weeklyBudget: 8000 };
+  const HOME: Preferences = { ...PREFS, excludedAllergens: [], maxEffort: "cook", mealBudget: 1600 };
   const last = async () => (await chat.getChat(userId, "ja")).at(-1)!;
   const start = async (prefs = HOME) => {
     await chat.ensureWeeklySuggestion(userId, prefs, EARLY);
@@ -541,7 +568,7 @@ describe("hints", () => {
     await chat.searchWeek(userId, HOME, "light", EARLY);
     const entries = await chat.getChat(userId, "ja");
     expect(textOf(entries.at(-2)!)).toBe("軽めに食べたい");
-    expect(plansOf(entries)[0]!.conditions).toMatchObject({ mode: "plan", budget: 8000, goal: "kcal", maxEffort: "none" });
+    expect(plansOf(entries)[0]!.conditions).toMatchObject({ mode: "plan", budget: 1600, goal: "kcal", maxEffort: "none" });
   });
 
   it("logs an adjustment as one line and answers with the change", async () => {
@@ -563,13 +590,12 @@ describe("hints", () => {
     const [placed] = plansOf([reply]);
     expect(placed!.groupId).toBe(plan.groupId);
     expect(menusOf(placed!)).toContain(item.menuId);
-    expect(placed!.total).toBeLessThanOrEqual(8000);
 
     await chat.searchWeek(userId, HOME, "save", EARLY);
     expect(menusOf(plansOf([await last()])[0]!)).toContain(item.menuId);
 
     // Says what it left out once an allergen of the item is excluded
-    await chat.searchByPanel(userId, { ...HOME, excludedAllergens: item.allergens.slice(0, 1) }, { ...CONDITIONS, budget: 8000, kind: "any", maxEffort: "cook" }, EARLY);
+    await chat.searchByPanel(userId, { ...HOME, excludedAllergens: item.allergens.slice(0, 1) }, { ...CONDITIONS, budget: 1600, kind: "any", maxEffort: "cook" }, EARLY);
     const entry = await last();
     expect(menusOf(plansOf([entry])[0]!)).not.toContain(item.menuId);
     expect(entry).toMatchObject({ leftOut: [item.name] });
@@ -586,9 +612,9 @@ describe("hints", () => {
     const allergic = await itemFor(plan, (o) => o.allergens.length > 0);
     expect(await problem(allergic.id, { ...HOME, excludedAllergens: allergic.allergens })).toBe("excluded");
     expect(await problem(plan.meals[0]!.dishes[0]!.id)).toBe("already");
-    await db()`update proposals set conditions = conditions || '{"budget": 100}' where id = ${plan.proposalId}`;
+    await db()`update proposals set conditions = conditions || '{"mealBudget": 100}' where id = ${plan.proposalId}`;
     expect(await problem(item.id)).toBe("budget");
-    await db()`update proposals set conditions = conditions || '{"budget": 8000, "maxEffort": "none"}' where id = ${plan.proposalId}`;
+    await db()`update proposals set conditions = conditions || '{"mealBudget": 1600, "maxEffort": "none"}' where id = ${plan.proposalId}`;
     expect(await problem((await itemFor(plan, (o) => o.needsCooking)).id)).toBe("conditions");
     expect(plansOf(await chat.getChat(userId, "ja"))[0]!.proposalId).toBe(plan.proposalId);
     expect(await chat.addToCart(userId, HOME, crypto.randomUUID(), EARLY)).toBe(false);
@@ -610,8 +636,8 @@ describe("hints", () => {
 
 describe("adding an item to a plan", () => {
   it("shows only the days that fit, and the item can be added there", async () => {
-    const prefs = { ...PREFS, weeklyBudget: 8000 };
-    await chat.searchByPanel(userId, prefs, { ...CONDITIONS, budget: 8000, maxEffort: "heat", kind: "any" }, EARLY);
+    const prefs = { ...PREFS, mealBudget: 1600 };
+    await chat.searchByPanel(userId, prefs, { ...CONDITIONS, budget: 1600, maxEffort: "heat", kind: "any" }, EARLY);
     const [plan] = plansOf(await chat.getChat(userId, "ja"));
     const offers = await import("@/lib/offers");
     const all = await offers.findWeekOffers(prefs, { maxEffort: "cook", method: "any", freshMethod: "pickup" }, MONDAY, EARLY, "ja");
@@ -634,7 +660,7 @@ describe("adding an item to a plan", () => {
     // The reason shown matches what happens when it is really added
     for (const menuId of new Set(all.filter((o) => o.role === "set").map((o) => o.menuId))) {
       const user = await newUser();
-      await chat.searchByPanel(user, prefs, { ...CONDITIONS, budget: 8000, maxEffort: "heat", kind: "any" }, EARLY);
+      await chat.searchByPanel(user, prefs, { ...CONDITIONS, budget: 1600, maxEffort: "heat", kind: "any" }, EARLY);
       const [found] = await proposals.getPlacements(user, prefs, menuId, "ja", EARLY);
       if (!found) continue;
       const { meal, offerId, problem } = found.meals[0]!;

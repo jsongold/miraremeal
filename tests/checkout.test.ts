@@ -43,11 +43,11 @@ describe("order review", () => {
   const MONDAY = addDays(mondayOf(jstDate(new Date())), 7);
   const EARLY = new Date(`${addDays(MONDAY, -5)}T09:00:00+09:00`);
   const PREFS: Preferences = {
-    areaId: "sample", lunchDays: [0, 1, 2], dinnerDays: [], weeklyBudget: 6000, maxEffort: "heat", priorities: [],
+    areaId: "sample", lunchDays: [0, 1, 2], dinnerDays: [], mealBudget: 1200, maxEffort: "heat", priorities: [],
     excludedAllergens: [], nutritionGoal: "balance", freshMethod: "delivery", suggestionsEnabled: true,
   };
   const CONDITIONS: PanelConditions = {
-    mode: "plan", lunchDays: [0, 1, 2], dinnerDays: [], budget: 6000, kind: "any", goal: "balance", maxEffort: "heat",
+    mode: "plan", lunchDays: [0, 1, 2], dinnerDays: [], budget: 1200, kind: "any", goal: "balance", maxEffort: "heat",
     priorities: [], method: "delivery",
   };
   let db: typeof Db;

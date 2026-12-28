@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { TransactionSql } from "postgres";
+import { fromStored, type Stored, toStored } from "./budget";
 import { addDays, jstDate, mondayOf } from "./dates";
 import { db } from "./db";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales";
@@ -10,7 +11,7 @@ import {
   buildPlan, type BuiltPlan, canEat, diffPlans, findCandidates, findItems, placeItem, shippingOf, wantedSlots, weekStock,
 } from "./planner";
 import { addVersion, getPlans, insertProposal, type ReviseFailure, tunePlan } from "./proposals";
-import { getPlanningRules } from "./settings";
+import { getPanelSettings, getPlanningRules } from "./settings";
 import type {
   CartProblem, ChatEntry, DateString, ItemsHint, Loosening, MealSlot, MealTime, Offer, PanelConditions, Picked, Plan,
   PlanDiff, PlanMeal, PlanningRules, Preferences, Priority, QuickWeek, SearchConditions, Shortage,
@@ -25,7 +26,7 @@ const BUDGET_STEP = 100;
 // A request is any hint the user tapped: panel conditions, an adjustment, or an item put in the cart
 type NewMessage =
   | { kind: "text"; body: string }
-  | { kind: "request"; payload: { conditions: PanelConditions; week?: QuickWeek } | { tune: Priority } | { menuId: string } }
+  | { kind: "request"; payload: { conditions: Stored<PanelConditions>; week?: QuickWeek } | { tune: Priority } | { menuId: string } }
   | { kind: "guide" }
   | {
       kind: "proposal";
@@ -55,7 +56,8 @@ export async function getChat(userId: string, locale: Locale): Promise<ChatEntry
 
   const groupIds = messages.flatMap((m) => (m.kind === "proposal" ? [m.payload.groupId] : []));
   const offerIds = messages.flatMap((m) => (m.kind === "items" ? m.payload.offerIds : []));
-  const [plans, offers] = await Promise.all([
+  const [{ budgets }, plans, offers] = await Promise.all([
+    getPanelSettings(),
     getPlans(userId, groupIds, locale), getOffers([...new Set(offerIds)], locale),
   ]);
 
@@ -87,7 +89,7 @@ export async function getChat(userId: string, locale: Locale): Promise<ChatEntry
       case "request":
         if ("tune" in m.payload) return [{ ...base, role: "user", kind: "tune", by: m.payload.tune }];
         if ("menuId" in m.payload) return [{ ...base, role: "user", kind: "cart", name: nameOf(m.payload.menuId) }];
-        return [{ ...base, role: "user", kind: m.kind, conditions: m.payload.conditions, week: m.payload.week ?? null }];
+        return [{ ...base, role: "user", kind: m.kind, conditions: fromStored(m.payload.conditions, budgets.plan), week: m.payload.week ?? null }];
       case "guide":
         return [{ ...base, role: "system", kind: m.kind }];
       case "proposal": {
@@ -129,7 +131,7 @@ export async function getChat(userId: string, locale: Locale): Promise<ChatEntry
 
 /**
  * The first of the next 4 weeks that fills every wanted meal, or else the week that fills the most.
- * Plans are counted by building them, because budget, stock and variety limits apply across the whole week.
+ * Plans are counted by building them, because stock and variety limits apply across the whole week.
  */
 async function findWeek(
   prefs: Preferences,
@@ -175,27 +177,27 @@ function findShortage(
   if (missing === 0) return null;
   const slots = wantedSlots(conditions, weekStart);
   const missingAt = (budget: number) => buildPlan({ ...conditions, budget }, offers, weekStart, rules).missing;
-  const { bySlot } = findCandidates(conditions, offers, slots, rules);
-
-  // With enough budget for the priciest meal and delivery every time, more money changes nothing
-  const priciest = Math.max(0, ...bySlot.flat().map((m) => m.price + m.dishes.reduce((sum, d) => sum + d.shippingFee, 0)));
-  const maxSteps = Math.max(0, Math.ceil((priciest * slots.length - conditions.budget) / BUDGET_STEP));
-  const unfillable = Math.min(missing, missingAt(conditions.budget + maxSteps * BUDGET_STEP));
+  const { bySlot } = findCandidates({ ...conditions, budget: Infinity }, offers, slots, rules);
+  const unfillable = Math.min(missing, missingAt(Infinity));
   const overBudget = missing - unfillable;
   const noOffer = bySlot.filter((meals) => meals.length === 0).length;
   const noVariety = unfillable - noOffer;
 
-  let extraBudget: number | null = null;
+  let raise: Shortage["raise"] = null;
   if (overBudget > 0 && source === "panel") {
-    let [low, high] = [0, maxSteps];
+    // The lowest price that fills more, found by halving. The priciest meal always does
+    const priciest = Math.max(...bySlot.flat().map((meal) => meal.price));
+    let [low, high] = [0, Math.ceil((priciest - conditions.budget) / BUDGET_STEP)];
     while (high - low > 1) {
       const middle = Math.floor((low + high) / 2);
-      if (missingAt(conditions.budget + middle * BUDGET_STEP) <= unfillable) high = middle;
+      if (missingAt(conditions.budget + middle * BUDGET_STEP) < missing) high = middle;
       else low = middle;
     }
-    extraBudget = high * BUDGET_STEP;
+    const budget = conditions.budget + high * BUDGET_STEP;
+    raise = { budget, count: missing - missingAt(budget) };
   }
-  return { missing, budget: conditions.budget, overBudget, extraBudget, noOffer, noVariety, maxProviders: rules.maxProviders };
+  // Older code reads extraBudget, and shows no advice when it is null
+  return { missing, overBudget, raise, extraBudget: null, noOffer, noVariety, maxProviders: rules.maxProviders };
 }
 
 /** Loosens the effort limit and the receiving method one at a time and counts the gain. Never loosens allergens or budget */
@@ -317,7 +319,7 @@ export function weeklyConditions(prefs: Preferences): PanelConditions {
     mode: "plan",
     lunchDays: prefs.lunchDays,
     dinnerDays: prefs.dinnerDays,
-    budget: prefs.weeklyBudget,
+    budget: prefs.mealBudget,
     kind: "any",
     goal: prefs.nutritionGoal,
     maxEffort: prefs.maxEffort,
@@ -372,15 +374,15 @@ async function getCartMenus(userId: string, plan: Plan): Promise<string[]> {
   return rows.map((row) => row.menuId).sort();
 }
 
-/** The conditions of the last search, or the preferences if there is none. An item search has no weekly budget, so use the saved one */
+/** The conditions of the last search, or the preferences if there is none. An item search has a price per item, so use the saved budget */
 async function getLastConditions(userId: string, prefs: Preferences): Promise<PanelConditions> {
-  const [row] = await db()<{ conditions: PanelConditions }[]>`
+  const [row] = await db()<{ conditions: Stored<PanelConditions> }[]>`
     select payload -> 'conditions' as conditions from chat_messages
     where user_id = ${userId} and kind = 'request' and payload -> 'conditions' is not null
     order by id desc limit 1`;
   if (!row) return weeklyConditions(prefs);
-  const { conditions } = row;
-  return conditions.mode === "plan" ? conditions : { ...conditions, mode: "plan", budget: prefs.weeklyBudget };
+  const conditions = fromStored(row.conditions, (await getPanelSettings()).budgets.plan);
+  return conditions.mode === "plan" ? conditions : { ...conditions, mode: "plan", budget: prefs.mealBudget };
 }
 
 /** A week from the preferences for someone who has no suggestion yet. Stores nothing. null if nothing can be ordered */
@@ -408,7 +410,7 @@ export async function followPreferences(
   const wanted: Partial<PanelConditions> = {
     ...(change.lunchDays && { lunchDays: prefs.lunchDays }),
     ...(change.dinnerDays && { dinnerDays: prefs.dinnerDays }),
-    ...(change.weeklyBudget && { budget: prefs.weeklyBudget }),
+    ...(change.mealBudget && { budget: prefs.mealBudget }),
     ...(change.maxEffort && { maxEffort: prefs.maxEffort }),
     ...(change.priorities && { priorities: prefs.priorities }),
     ...(change.nutritionGoal && { goal: prefs.nutritionGoal }),
@@ -543,7 +545,7 @@ export async function searchByPanel(
   const hint = shortage ?? (items.length > 0 ? null : await findHint(prefs, conditions, offers, weekStart, now, rules));
 
   return db().begin(async (tx) => {
-    await addMessage(tx, userId, now, { kind: "request", payload: { conditions: panel, ...(week && { week }) } });
+    await addMessage(tx, userId, now, { kind: "request", payload: { conditions: toStored(panel), ...(week && { week }) } });
     if (plan && plan.meals.length > 0) {
       return storeSuggestion(tx, userId, now, current, { weekStart, conditions, plan, excluded, shortage, leftOut: plan.leftOut });
     }

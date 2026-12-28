@@ -4,6 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/icon";
 import { Sheet, useCloseSheet } from "@/components/sheet";
+import { mealsIn } from "@/lib/budget";
 import { useMessages } from "@/lib/i18n/client";
 import { GOALS, METHODS, PRIORITIES } from "@/lib/options";
 import type { Preferences, Weekday } from "@/lib/types";
@@ -72,7 +73,7 @@ export function PreferenceForm({ prefs, choices, picking, onPick, onClosePicker,
         return messages.list(choices.allergens.filter(({ id }) => shown.excludedAllergens.includes(id)).map((a) => a.name))
           || m.noAllergens;
       case "days": return messages.days(shown);
-      case "budget": return messages.yen(shown.weeklyBudget);
+      case "budget": return m.upTo(shown.mealBudget);
       case "effort": return choices.efforts.find(({ id }) => id === shown.maxEffort)?.name ?? "";
       case "priorities": return messages.list(shown.priorities.map((p) => m.priorityNames[p])) || m.noPriorities;
       case "goal": return messages.goals[shown.nutritionGoal];
@@ -163,8 +164,8 @@ function Picker({ name, prefs, choices, onSave }: {
         );
       case "days": return <Week draft={draft} onChange={change} />;
       case "budget":
-        return <Amounts amounts={choices.budgets} chosen={draft.weeklyBudget} meals={draft.lunchDays.length + draft.dinnerDays.length}
-          onChange={(weeklyBudget) => change({ weeklyBudget })} />;
+        return <Amounts amounts={choices.budgets} chosen={draft.mealBudget} meals={mealsIn(draft)}
+          onChange={(mealBudget) => change({ mealBudget })} />;
       case "priorities":
         return (
           <div className={styles.chips}>
@@ -203,7 +204,7 @@ function Picker({ name, prefs, choices, onSave }: {
 /** Lunch and dinner for each day of the week, laid out like a calendar. At least one stays chosen */
 function Week({ draft, onChange }: { draft: Preferences; onChange: (change: Change) => void }) {
   const messages = useMessages();
-  const only = draft.lunchDays.length + draft.dinnerDays.length === 1;
+  const only = mealsIn(draft) === 1;
   return (
     <div className={styles.week}>
       <div aria-hidden="true">{DAYS.map((day) => <span key={day}>{messages.weekdays[day]}</span>)}</div>
@@ -257,7 +258,7 @@ function Amounts({ amounts, chosen, meals, onChange }: {
           ))}
         </div>
       </div>
-      <p className={styles.each} role="status">{m.perMeal(Math.round(amounts[index]! / meals / 10) * 10)}</p>
+      <p className={styles.each} role="status">{m.atMost(meals, amounts[index]! * meals)}</p>
     </>
   );
 }

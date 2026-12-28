@@ -185,7 +185,7 @@ const mealKey = (meal: Meal) => meal.dishes.map((d) => `${d.menuId}:${d.id}`).jo
 const byScore = (a: RatedMeal, b: RatedMeal) =>
   b.score - a.score || a.price - b.price || mealMinutes(a) - mealMinutes(b) || byText(mealKey(a), mealKey(b));
 
-/** The possible meals for each slot, highest score first */
+/** The possible meals within the budget for each slot, highest score first */
 export function findCandidates(
   conditions: SearchConditions, stock: Offer[], slots: MealSlot[], rules: PlanningRules,
 ): { bySlot: RatedMeal[][]; rate: (meal: Meal) => RatedMeal } {
@@ -196,7 +196,7 @@ export function findCandidates(
       .slice(0, rules.shortlist).map((meal) => meal.dishes[0]!);
   };
   const meals = slots.map((slot): Meal[] => {
-    const edible = stock.filter((offer) => canEat(offer, slot));
+    const edible = stock.filter((offer) => offer.price <= conditions.budget && canEat(offer, slot));
     const pick = (test: (offer: Offer) => boolean) => shortlist(slot, edible.filter(test));
     const complete = [
       ...pick((o) => o.role === "set" && o.level === 4), ...pick((o) => o.role === "set" && o.level < 4),
@@ -209,7 +209,8 @@ export function findCandidates(
         staples.length > 0 ? staples.map((staple) => [main, side, staple]) : [[main, side]],
       ),
     );
-    return [...complete, ...combined].map((dishes) => ({ ...slot, dishes }));
+    return [...complete, ...combined].map((dishes) => ({ ...slot, dishes }))
+      .filter((meal) => mealPrice(meal) <= conditions.budget);
   });
   const rate = createRater(meals.flat(), conditions, rules);
   return { bySlot: meals.map((list) => list.map(rate).sort(byScore)), rate };
@@ -231,10 +232,11 @@ export const weekTotal = (week: Pick<Week<Meal>, "price" | "shipping">) => week.
 
 type Limits = Pick<PlanningRules, "maxProviders" | "maxFrozen"> & { budget: number };
 
-/** Adds a meal. Returns the reason if it breaks a limit: one of each main a week, shops, frozen meals, stock, or budget with delivery */
+/** Adds a meal. Returns the reason if it breaks a limit: one of each main a week, shops, frozen meals, stock, or the price of one meal */
 function addMeal<M extends Meal>(week: Week<M>, meal: M, limits: Limits): Week<M> | Violation {
   const main = meal.dishes[0]!.menuId;
   if (week.mains.includes(main)) return "repeat";
+  if (mealPrice(meal) > limits.budget) return "budget";
   let { price, shipping, providers, deliveries, used } = week;
   for (const dish of meal.dishes) {
     price += dish.price;
@@ -251,7 +253,6 @@ function addMeal<M extends Meal>(week: Week<M>, meal: M, limits: Limits): Week<M
   if (providers.length > limits.maxProviders) return "providers";
   const frozen = week.frozen + Number(meal.dishes.some((d) => d.storageId === "frozen"));
   if (frozen > limits.maxFrozen) return "frozen";
-  if (price + shipping > limits.budget) return "budget";
   return { meals: [...week.meals, meal], price, shipping, frozen, mains: [...week.mains, main], providers, deliveries, used };
 }
 
@@ -277,9 +278,8 @@ export function shippingOf(meals: Meal[]): number {
 
 // Build a week -------------------------------------------------------------
 
-// How many partial weeks to keep. More finds better plans but takes longer
-const KEEP_BEST = 16;
-const KEEP_CHEAPEST = 8;
+/** How many partial weeks to keep. More finds better plans but takes longer */
+const KEEP_BEST = 24;
 /** Try every combination of shops only up to this many shops */
 const MAX_PROVIDERS_TRIED = 8;
 
@@ -288,57 +288,33 @@ function combinations<T>(items: T[], size: number): T[][] {
   return items.flatMap((item, i) => combinations(items.slice(i + 1), size - 1).map((rest) => [item, ...rest]));
 }
 
-/** A generous estimate of how many more meals fit, from the remaining candidates and budget */
-function mostPossible(rest: RatedMeal[][], left: number): number {
-  const cheapest = rest.flatMap((list) => (list.length ? [Math.min(...list.map((m) => m.price))] : []))
-    .sort((a, b) => a - b);
-  let count = 0;
-  for (const price of cheapest) {
-    left -= price;
-    if (left < 0) break;
-    count++;
-  }
-  return count;
-}
-
-type Draft = Week<RatedMeal> & { score: number; possible: number };
+type Draft = Week<RatedMeal> & { score: number };
 
 const minutesOf = (week: Week<RatedMeal>) => sum(week.meals.map(mealMinutes));
 /** Compares by number of meals, total score, price, work, then fewer shops */
 const byWeek = (a: Draft, b: Draft) =>
-  b.possible - a.possible ||
+  b.meals.length - a.meals.length ||
   b.score - a.score ||
   weekTotal(a) - weekTotal(b) ||
   minutesOf(a) - minutesOf(b) ||
   a.providers.length - b.providers.length ||
   byText(a.meals.map(mealKey).join("/"), b.meals.map(mealKey).join("/"));
-const byCost = (a: Draft, b: Draft) =>
-  b.possible - a.possible || weekTotal(a) - weekTotal(b) || byWeek(a, b);
 
 /** Adds one meal at a time from the earliest day, keeping only the best partial weeks */
 function searchWeek(bySlot: RatedMeal[][], limits: Limits): Draft {
-  let drafts: Draft[] = [{ ...emptyWeek<RatedMeal>(), score: 0, possible: 0 }];
-  bySlot.forEach((meals, i) => {
-    const rest = bySlot.slice(i + 1);
-    const possibleByLeft = new Map<number, number>();
-    const possible = (left: number) => {
-      const known = possibleByLeft.get(left) ?? mostPossible(rest, left);
-      possibleByLeft.set(left, known);
-      return known;
-    };
+  let drafts: Draft[] = [{ ...emptyWeek<RatedMeal>(), score: 0 }];
+  for (const meals of bySlot) {
     const next = drafts.flatMap((draft) => {
       const grown = meals.flatMap((meal): Draft[] => {
         const week = addMeal(draft, meal, limits);
         if (typeof week === "string") return [];
         const score = Math.round((draft.score + meal.score) * 10) / 10;
-        return [{ ...week, score, possible: 0 }];
+        return [{ ...week, score }];
       });
       return [...grown, draft];
     });
-    for (const draft of next) draft.possible = draft.meals.length + possible(limits.budget - weekTotal(draft));
-    const best = next.sort(byWeek).slice(0, KEEP_BEST);
-    drafts = [...new Set([...best, ...next.sort(byCost).slice(0, KEEP_CHEAPEST)])];
-  });
+    drafts = next.sort(byWeek).slice(0, KEEP_BEST);
+  }
   return drafts.sort(byWeek)[0]!;
 }
 
@@ -357,13 +333,11 @@ export function buildPlan(
   conditions: SearchConditions, offers: Offer[], weekStart: string, rules: PlanningRules,
 ): BuiltPlan {
   const slots = wantedSlots(conditions, weekStart);
-  const maxPrice = (conditions.budget / slots.length) * rules.maxPriceRatio;
   const { bySlot } = findCandidates(conditions, weekStock(offers, weekStart), slots, rules);
-  const affordable = bySlot.map((meals) => meals.filter((m) => m.price <= maxPrice));
 
   // The number of shops is limited, so fix the shops first, build a week for each set, and pick the best
   const offered = Map.groupBy(
-    affordable.flat().flatMap((meal) => meal.dishes.map((d) => ({ id: d.providerId, score: meal.score }))),
+    bySlot.flat().flatMap((meal) => meal.dishes.map((d) => ({ id: d.providerId, score: meal.score }))),
     (d) => d.id,
   );
   const providers = [...offered]
@@ -373,7 +347,7 @@ export function buildPlan(
   const limits = { ...rules, budget: conditions.budget };
   const best = combinations(providers, Math.min(rules.maxProviders, providers.length))
     .map((group) => searchWeek(
-      affordable.map((meals) => perMain(meals.filter((m) => m.dishes.every((d) => group.includes(d.providerId))))),
+      bySlot.map((meals) => perMain(meals.filter((m) => m.dishes.every((d) => group.includes(d.providerId))))),
       limits,
     ))
     .sort(byWeek)[0]!;

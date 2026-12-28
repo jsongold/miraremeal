@@ -62,7 +62,7 @@ describe("Search", () => {
 
 describe("checking preferences", () => {
   const PREFS: Preferences = {
-    areaId: "sample", lunchDays: [0, 1], dinnerDays: [], weeklyBudget: 6000, maxEffort: "heat", priorities: [],
+    areaId: "sample", lunchDays: [0, 1], dinnerDays: [], mealBudget: 6000, maxEffort: "heat", priorities: [],
     excludedAllergens: ["egg"], nutritionGoal: "balance", freshMethod: "pickup", suggestionsEnabled: false,
   };
   const allowed = { budgets: [6000], areaIds: ["sample"], allergenIds: ["egg", "milk"], efforts: ["none", "heat"] as const };
@@ -73,7 +73,7 @@ describe("checking preferences", () => {
     expect(parse({ lunchDays: [1, 0, 1] })).toEqual(PREFS);
     expect(parse({ lunchDays: [] })).toBe("noDays");
     for (const wrong of [
-      { excludedAllergens: ["unknown"] }, { excludedAllergens: null }, { weeklyBudget: 1 }, { weeklyBudget: "6000" },
+      { excludedAllergens: ["unknown"] }, { excludedAllergens: null }, { mealBudget: 1 }, { mealBudget: "6000" },
       { suggestionsEnabled: "on" }, { maxEffort: "cook" }, { areaId: undefined },
     ]) expect(parse(wrong)).toBe("invalid");
   });

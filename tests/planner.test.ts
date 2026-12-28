@@ -6,7 +6,7 @@ import type { Meal, Offer, PlanningRules, SearchConditions } from "@/lib/types";
 const MONDAY = "2027-01-04";
 const RULES: PlanningRules = {
   weights: { kind: 30, nutrition: 20, history: 10, novelty: 10, tradeoff: 30 },
-  normalWeight: 2, priorityWeight: 3, shortlist: 10, maxPriceRatio: 1.5, maxProviders: 3, maxFrozen: 5,
+  normalWeight: 2, priorityWeight: 3, shortlist: 10, maxProviders: 3, maxFrozen: 5,
   minReasonPoints: 3,
 };
 
@@ -97,10 +97,10 @@ describe("buildPlan", () => {
     expect(build({}, [side(1, 1), staple(2, 1)]).meals).toEqual([]);
   });
 
-  it("leaves out a meal that breaks the budget with delivery", () => {
-    const offers = [stocked(1, 1, 6), side(2, 1)];
-    expect(build({ budget: 900 }, offers).meals).toHaveLength(1);
-    expect(build({ budget: 899 }, offers).meals).toHaveLength(0);
+  it("limits the price of one meal with all its dishes, but not delivery or the week", () => {
+    const offers = [stocked(1, 1, 6), side(2, 1), stocked(3, 1, 6)];
+    expect(build({ budget: 600, lunchDays: [0, 1] }, offers)).toMatchObject({ missing: 0, shipping: 300 });
+    expect(build({ budget: 599, lunchDays: [0, 1] }, offers).meals).toHaveLength(0);
   });
 
   it("uses a dish once and 3 shops at most a week, choosing the shops that fill the most", () => {
@@ -130,23 +130,14 @@ describe("buildPlan", () => {
     expect(menus(build({ lunchDays: [0, 3] }, offers).meals)).toEqual(["2", "1"]);
   });
 
-  it("does not spend the whole budget on high scores and keeps enough for the other days", () => {
-    const offers = [
-      offer(1, 1, 0, { price: 1000, protein: 40 }), offer(2, 2, 0, { price: 700, protein: 10 }),
-      offer(3, 3, 1, { price: 700, protein: 10 }),
-    ];
-    expect(menus(build({ lunchDays: [0, 1], budget: 1500, goal: "protein" }, offers).meals)).toEqual(["2", "3"]);
+  it("finds an affordable meal behind many that score higher but cost too much", () => {
+    const pricey = Array.from({ length: 12 }, (_, n) => offer(n, 1, 0, { price: 1500, protein: 40 }));
+    expect(menus(build({ budget: 800, goal: "protein" }, [...pricey, offer(20, 2, 0, { protein: 5 })]).meals)).toEqual(["20"]);
   });
 
   it("does not use a dish early when a later day has no other choice", () => {
     const offers = [offer(1, 1, 0, { protein: 40 }), offer(2, 2, 0), offer(1, 1, 1, { protein: 40 })];
     expect(menus(build({ lunchDays: [0, 1], goal: "protein" }, offers).meals)).toEqual(["2", "1"]);
-  });
-
-  it("keeps meals at exactly 1.5 times the average and drops those above", () => {
-    const wanted = { lunchDays: [0, 1], budget: 1600 } satisfies Partial<SearchConditions>;
-    expect(build(wanted, [offer(1, 1, 0, { price: 1200 })]).meals).toHaveLength(1);
-    expect(build(wanted, [offer(1, 1, 0, { price: 1201 })]).meals).toHaveLength(0);
   });
 
   it("chooses different meals for different priorities", () => {
@@ -205,8 +196,8 @@ describe("tuneWeek", () => {
     const easy = meal(offer(2, 1, 0));
     expect(tuneWeek(now, [[easy], []], "ease", conditions(), rules)).toBeNull();
     const pricey = meal(offer(3, 1, 0, { price: 3000 }));
-    expect(tuneWeek(now, [[pricey], []], "ease", conditions({ budget: 3000 }), rules)).toBeNull();
-    expect(tuneWeek(now, [[pricey], []], "ease", conditions({ budget: 3800 }), rules)).toMatchObject({ index: 0 });
+    expect(tuneWeek(now, [[pricey], []], "ease", conditions({ budget: 2999 }), rules)).toBeNull();
+    expect(tuneWeek(now, [[pricey], []], "ease", conditions({ budget: 3000 }), rules)).toMatchObject({ index: 0 });
   });
 });
 
@@ -220,8 +211,8 @@ describe("rules for a meal and a week", () => {
   it("returns the rule that is broken", () => {
     const week = [0, 1, 2, 3].map((n) => ({ date: addDays(MONDAY, n), mealTime: "lunch" as const, dishes: [offer(n, n, n)] }));
     expect(checkWeek(week, { ...RULES, budget: 9000 })).toBe("providers");
-    expect(checkWeek(week.slice(1), { ...RULES, budget: 2000 })).toBe("budget");
-    expect(checkWeek(week.slice(1), { ...RULES, budget: 2400 })).toMatchObject({ price: 2400, shipping: 0 });
+    expect(checkWeek(week.slice(1), { ...RULES, budget: 799 })).toBe("budget");
+    expect(checkWeek(week.slice(1), { ...RULES, budget: 800 })).toMatchObject({ price: 2400, shipping: 0 });
   });
 });
 

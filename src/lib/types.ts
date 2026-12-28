@@ -24,7 +24,8 @@ export type Preferences = {
   areaId: string;
   lunchDays: Weekday[];
   dinnerDays: Weekday[];
-  weeklyBudget: number;
+  /** The highest price of one meal, without delivery (yen) */
+  mealBudget: number;
   /** Upper limit for work at home */
   maxEffort: Effort;
   /** Anything not listed is normal */
@@ -87,7 +88,7 @@ export type PanelConditions = {
   mode: "plan" | "items";
   lunchDays: Weekday[];
   dinnerDays: Weekday[];
-  /** For a plan, the weekly total with delivery. For items, the limit per item (yen) */
+  /** The highest price of one meal or one item, without delivery (yen) */
   budget: number;
   kind: MealKind | Cuisine | "any";
   goal: NutritionGoal;
@@ -114,8 +115,6 @@ export type PlanningRules = {
   priorityWeight: number;
   /** How many dishes per role to use in combinations */
   shortlist: number;
-  /** Consider meals up to this many times the average (weekly budget / meals) */
-  maxPriceRatio: number;
   /** Most shops in a week */
   maxProviders: number;
   /** Most meals with frozen dishes in a week */
@@ -177,10 +176,10 @@ export type ItemResults = {
 /** Why meals are missing. overBudget, noOffer and noVariety add up to missing */
 export type Shortage = {
   missing: number;
-  budget: number;
   overBudget: number;
-  /** Adding this much to the budget fills overBudget. null for suggestions, which never push a bigger budget */
-  extraBudget: number | null;
+  /** The lowest price of a meal that fills more, and how many. Suggestions never push a bigger budget. Not in older rows */
+  raise?: { budget: number; count: number } | null;
+  extraBudget?: number | null;
   noOffer: number;
   noVariety: number;
   /** Other conditions that would add meals if loosened. Not used for suggestions */

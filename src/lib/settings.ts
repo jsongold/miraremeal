@@ -48,6 +48,7 @@ export type PanelSettings = {
   fields: PanelField[];
   moreFields: PanelField[];
   kinds: PanelConditions["kind"][];
+  /** The price of one meal of a plan, or of one item */
   budgets: Record<PanelConditions["mode"], BudgetRange>;
 };
 
@@ -56,4 +57,8 @@ export const getCheckoutSettings = cache(() => readSetting<{ creditDays: number 
 
 export const getSearchSettings = cache(() => readSetting<SearchSettings>("search"));
 
-export const getPanelSettings = cache(() => readSetting<PanelSettings>("panel"));
+export const getPanelSettings = cache(async (): Promise<PanelSettings> => {
+  // budgets.plan in the row is a weekly amount, which only older code reads
+  const stored = await readSetting<PanelSettings & { budgets: { meal: BudgetRange } }>("panel");
+  return { ...stored, budgets: { plan: stored.budgets.meal, items: stored.budgets.items } };
+});

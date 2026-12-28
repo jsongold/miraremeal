@@ -1,0 +1,28 @@
+import type { BudgetRange } from "./settings";
+import type { MealTime, PanelConditions, Weekday } from "./types";
+
+// The budget is the highest price of one meal. Rows written before that, or by older code, hold a weekly budget.
+
+type Days = Record<`${MealTime}Days`, Weekday[]>;
+/** How conditions are stored. budget is the weekly amount older code expects, and mealBudget the price of one meal */
+export type Stored<T extends PanelConditions> = T & { mealBudget?: number };
+
+export const mealsIn = ({ lunchDays, dinnerDays }: Days) => lunchDays.length + dinnerDays.length;
+
+/** The price of one meal for a weekly budget, rounded up to an amount the picker has */
+export function mealBudgetOf(weekly: number, days: Days, { min, max, step }: BudgetRange): number {
+  const each = weekly / Math.max(1, mealsIn(days));
+  return Math.min(max, Math.max(min, Math.ceil(each / step) * step));
+}
+
+/** An item search already has a price per item, so only plans differ */
+export const toStored = <T extends PanelConditions>(conditions: T): Stored<T> =>
+  conditions.mode === "items" ? conditions
+    : { ...conditions, budget: conditions.budget * mealsIn(conditions), mealBudget: conditions.budget };
+
+export function fromStored<T extends PanelConditions>(stored: Stored<T>, range: BudgetRange): T {
+  const { mealBudget, ...rest } = stored;
+  const conditions = rest as unknown as T;
+  if (conditions.mode === "items") return conditions;
+  return { ...conditions, budget: mealBudget ?? mealBudgetOf(conditions.budget, conditions, range) };
+}

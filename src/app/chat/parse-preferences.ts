@@ -22,18 +22,18 @@ export function parsePreferences(
   const excludedAllergens = pickAll(input.excludedAllergens, allowed.allergenIds);
   const priorities = pickAll(input.priorities, PRIORITIES);
   const areaId = one(input.areaId, allowed.areaIds);
-  const weeklyBudget = one(input.weeklyBudget, allowed.budgets);
+  const mealBudget = one(input.mealBudget, allowed.budgets);
   const maxEffort = one(input.maxEffort, allowed.efforts);
   const nutritionGoal = one(input.nutritionGoal, GOALS);
   const freshMethod = one(input.freshMethod, METHODS);
   const { suggestionsEnabled } = input;
   if (
     !lunchDays || !dinnerDays || !excludedAllergens || !priorities || areaId === undefined ||
-    weeklyBudget === undefined || !maxEffort || !nutritionGoal || !freshMethod || typeof suggestionsEnabled !== "boolean"
+    mealBudget === undefined || !maxEffort || !nutritionGoal || !freshMethod || typeof suggestionsEnabled !== "boolean"
   ) return "invalid";
   if (lunchDays.length + dinnerDays.length === 0) return "noDays";
   return {
-    areaId, lunchDays, dinnerDays, weeklyBudget, maxEffort, priorities, excludedAllergens, nutritionGoal, freshMethod,
+    areaId, lunchDays, dinnerDays, mealBudget, maxEffort, priorities, excludedAllergens, nutritionGoal, freshMethod,
     suggestionsEnabled,
   };
 }

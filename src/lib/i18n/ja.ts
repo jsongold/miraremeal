@@ -112,7 +112,7 @@ export const ja = {
 
   preferences: {
     names: {
-      allergens: "除くアレルゲン", days: "食べる日", budget: "1週間の予算", effort: "手間の上限", priorities: "重視するもの",
+      allergens: "除くアレルゲン", days: "食べる日", budget: "1食の予算", effort: "手間の上限", priorities: "重視するもの",
       goal: "栄養の目標", freshMethod: "できたての受け取り", area: "受け取るエリア", weekly: "毎週のおすすめ",
     } as Record<PreferenceName, string>,
     priorityNames: { price: "価格", quality: "品質", ease: "手間の少なさ" } as Record<Priority, string>,
@@ -128,7 +128,8 @@ export const ja = {
     done: "完了",
     noAllergens: "除くものはない",
     noPriorities: "特にない",
-    perMeal: (amount: number) => `1食 約${yen(amount)}`,
+    upTo: (amount: number) => `${yen(amount)}まで`,
+    atMost: (meals: number, total: number) => `${meals}食で最大${yen(total)}。送料は別です。`,
     followNote: "変えると、今の献立も組み直します。保存した献立は変わりません。",
     followFailed: "保存しましたが、今の献立は組み直せませんでした。",
     noDays: "食べる日を、昼か夜から1日以上選んでください。",
@@ -184,7 +185,7 @@ export const ja = {
     days: "食べる日",
     modes: { plan: "献立", items: "商品" } as Record<PanelConditions["mode"], string>,
     daysFor: (meal: MealTime) => `${mealTimes[meal]}に食べる日`,
-    budgets: { plan: "週の予算", items: "1品の予算" } as Record<PanelConditions["mode"], string>,
+    budgets: { plan: "1食の予算", items: "1品の予算" } as Record<PanelConditions["mode"], string>,
     priorities: "重視",
     priorityNames,
     effort: "手間の上限",
@@ -235,7 +236,7 @@ export const ja = {
       stale: "この提案は新しくなったか、見送り済みです。ページを読み込み直してください。",
       unavailable: "注文できなくなった食事か、今の好みに合わない食事があります。その食事を替えるか、外してください。",
       last: "最後の1食は外せません。",
-      budget: "送料を入れると、週の予算を超えます。",
+      budget: "1食の予算を超えます。",
       providers: "1週間に使えるお店の数を超えます。",
       repeat: "同じ料理が、同じ週にもう入っています。",
       frozen: "冷凍の食事が、1週間の上限を超えます。",
@@ -267,7 +268,7 @@ export const ja = {
     conditions: (c: PanelConditions, efforts: EffortNames) =>
       [
         conditionDays(c),
-        `${c.mode === "plan" ? "合計" : "1品"}${yen(c.budget)}まで`,
+        `${c.mode === "plan" ? "1食" : "1品"}${yen(c.budget)}まで`,
         ...conditionDetails(c, efforts),
         `料理は${kinds[c.kind]}`,
         `栄養は${goals[c.goal]}`,
@@ -488,13 +489,13 @@ export const ja = {
     request: (c: PanelConditions, efforts: EffortNames) =>
       [
         conditionDays(c),
-        `${c.mode === "plan" ? "1週間" : "1品"}${yen(c.budget)}まで`,
+        `${c.mode === "plan" ? "1食" : "1品"}${yen(c.budget)}まで`,
         ...conditionDetails(c, efforts),
         ...(c.kind === "any" ? [] : [kinds[c.kind]]),
         goalPhrases[c.goal],
       ].join("、") + `で${c.mode === "plan" ? "献立" : "商品"}をさがす`,
     plan: (weekStart: DateString, meals: MealTime[], count: number, budget: number) =>
-      `${date(weekStart)}からの週の${meals.map((m) => `${mealTimes[m]}ごはん`).join("と")}を${count}食選びました。送料を入れて、予算の${yen(budget)}以内です。`,
+      `${date(weekStart)}からの週の${meals.map((m) => `${mealTimes[m]}ごはん`).join("と")}を${count}食選びました。どれも1食${yen(budget)}以内です。`,
     /** One-tap kinds of week, also shown as what the user said */
     weeks: { busy: "忙しい週", save: "節約したい", light: "軽めに食べたい" } as Record<QuickWeek, string>,
     cart: (name: string) => `${name}をカートに入れる`,
@@ -515,11 +516,11 @@ export const ja = {
       `${date(weekStart)}からの週に、条件に合う商品が${count}件ありました。`,
     noResult: "条件に合う食事が見つかりませんでした。",
     excluded: (names: string[]) => `${names.join("、")}を除いています。`,
-    shortage: ({ missing, overBudget, extraBudget, budget, noOffer, noVariety, maxProviders }: Shortage) => [
+    shortage: ({ missing, overBudget, raise, noOffer, noVariety, maxProviders }: Shortage) => [
       `${missing}食分が足りません。`,
       ...(overBudget === 0 ? []
-        : extraBudget === null ? [`${overBudget}食分は、予算に収まる食事がありません。`]
-        : [`予算をあと${yen(extraBudget)}増やして${yen(budget + extraBudget)}にすると、${overBudget}食増やせます。`]),
+        : raise ? [`1食の予算を${yen(raise.budget)}にすると、${raise.count}食増やせます。`]
+        : [`${overBudget}食分は、1食の予算に収まる食事がありません。`]),
       ...(noOffer > 0 ? [`${noOffer}食分は、その日に食べられる食事がありません。`] : []),
       ...(noVariety > 0
         ? [`${noVariety}食分は、料理の種類が足りません（同じ料理は週1回、お店は週${maxProviders}つまでにしています）。`]

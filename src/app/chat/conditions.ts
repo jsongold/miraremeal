@@ -21,14 +21,13 @@ export const amountsOf = ({ min, max, step }: BudgetRange): number[] =>
 const fit = (budget: number, { min, max, step }: BudgetRange) =>
   Math.min(max, min + Math.max(0, Math.floor((budget - min) / step)) * step);
 
-/** The initial conditions, from the preferences. The budget per item is the weekly budget divided by the number of meals */
+/** The initial conditions, from the preferences */
 export function registeredDraft(prefs: Preferences, { budgets }: PanelSettings): Draft {
-  const perMeal = prefs.weeklyBudget / (prefs.lunchDays.length + prefs.dinnerDays.length);
   return {
     mode: "plan",
     lunchDays: prefs.lunchDays,
     dinnerDays: prefs.dinnerDays,
-    budgets: { plan: fit(prefs.weeklyBudget, budgets.plan), items: fit(perMeal, budgets.items) },
+    budgets: { plan: fit(prefs.mealBudget, budgets.plan), items: fit(prefs.mealBudget, budgets.items) },
     kind: "any",
     goal: prefs.nutritionGoal,
     maxEffort: prefs.maxEffort,

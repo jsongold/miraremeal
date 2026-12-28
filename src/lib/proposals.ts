@@ -1,5 +1,6 @@
 import "server-only";
 import type { TransactionSql } from "postgres";
+import { fromStored, type Stored, toStored } from "./budget";
 import { jstDate, mondayOf } from "./dates";
 import { db } from "./db";
 import type { Locale } from "./i18n/locales";
@@ -9,9 +10,9 @@ import {
   canEat, checkWeek, findCandidates, isMeal, mealMinutes, mealPrice, sameSlot, shippingOf, tuneWeek, wantedSlots,
   weekStock, withDish, type Violation,
 } from "./planner";
-import { getPlanningRules } from "./settings";
+import { getPanelSettings, getPlanningRules } from "./settings";
 import type {
-  LevelOption, Meal, MealSlot, Offer, Plan, PlanChange, PlanMeal, PlanNotice, PlanningRules, Preferences, Priority,
+  LevelOption, Meal, MealSlot, Offer, Plan, PlanChange, PlanMeal, PlanNotice, PlanningRules, Preferences, Priority, SearchConditions,
 } from "./types";
 
 // Meal plan proposals. Every change makes a new version, and old versions can no longer change.
@@ -21,7 +22,9 @@ const MAX_PLACEMENT_PLANS = 3;
 
 // Read ---------------------------------------------------------------------
 
-type ProposalRow = Omit<Plan, "meals" | "total" | "missing" | "gone" | "repriced" | "notice">;
+type ProposalRow = Omit<Plan, "conditions" | "meals" | "total" | "missing" | "gone" | "repriced" | "notice"> & {
+  conditions: Stored<SearchConditions>;
+};
 type LineRow = MealSlot & Pick<PlanMeal, "price" | "score" | "reason"> & { proposalId: string; offerId: string };
 type EventRow = { proposalId: string; action: PlanNotice["action"]; result: object };
 
@@ -34,7 +37,8 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
     from proposals where user_id = ${userId} and group_id = any(${groupIds}::uuid[])
     order by group_id, version desc`;
   const ids = proposals.map((p) => p.proposalId);
-  const [lines, events] = await Promise.all([
+  const [{ budgets }, lines, events] = await Promise.all([
+    getPanelSettings(),
     sql<LineRow[]>`
       select proposal_id, offer_id, eat_date::text as date, meal_time, price, score::float8 as score, reason
       from proposal_lines where proposal_id = any(${ids}::uuid[])
@@ -58,12 +62,18 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
       const { date, mealTime, score, reason } = rows[0]!;
       return [{ date, mealTime, dishes, score, reason, price: rows.reduce((sum, l) => sum + l.price, 0) }];
     });
+    const conditions = fromStored<SearchConditions>(proposal.conditions, budgets.plan);
+    // A plan made under a weekly budget may have a meal above the average. Raise the limit so that it can still be edited
+    if (proposal.conditions.mealBudget === undefined) {
+      conditions.budget = Math.max(conditions.budget, ...meals.map((meal) => meal.price));
+    }
     const event = events.find((e) => e.proposalId === proposal.proposalId);
     return {
       ...proposal,
+      conditions,
       meals,
       total: meals.reduce((sum, meal) => sum + meal.price, 0) + proposal.shipping,
-      missing: wantedSlots(proposal.conditions, proposal.weekStart).length - meals.length,
+      missing: wantedSlots(conditions, proposal.weekStart).length - meals.length,
       gone: byMeal.size - meals.length,
       repriced: ownLines.some((l) => (offerById.get(l.offerId)?.price ?? l.price) !== l.price),
       notice: event ? ({ action: event.action, ...event.result } as PlanNotice) : null,
@@ -103,7 +113,7 @@ export async function insertProposal(
   const { groupId, version, source, weekStart, conditions, meals, shipping, savedAt } = proposal;
   const [created] = await tx<{ id: string }[]>`
     insert into proposals (group_id, version, user_id, source, week_start, conditions, shipping, saved_at, created_at)
-    values (${groupId}, ${version}, ${userId}, ${source}, ${weekStart}::date, ${tx.json(conditions)},
+    values (${groupId}, ${version}, ${userId}, ${source}, ${weekStart}::date, ${tx.json(toStored(conditions))},
       ${shipping}, ${savedAt}, ${now})
     on conflict do nothing
     returning id`;
@@ -203,14 +213,10 @@ export async function tunePlan(
     const available = new Set(stock.map((o) => o.id));
     if (!meals.every((m) => m.dishes.every((d) => available.has(d.id)))) return "unavailable";
     const { bySlot } = findCandidates(conditions, stock, meals, rules);
-    const mealsAtHand = bySlot.map((list) => list.filter((m) => m.price <= maxMealPrice(plan, rules)));
-    const found = tuneWeek(meals, mealsAtHand, by, conditions, rules);
+    const found = tuneWeek(meals, bySlot, by, conditions, rules);
     return found && { slot: found.meal, meal: found.meal };
   }, log);
 }
-
-const maxMealPrice = ({ conditions, weekStart }: Plan, rules: PlanningRules) =>
-  (conditions.budget / wantedSlots(conditions, weekStart).length) * rules.maxPriceRatio;
 
 /** Replaces a meal with the dishes the user chose */
 export async function replaceMeal(
@@ -365,7 +371,6 @@ export async function getMealEditor(
   ]);
   const offers = weekStock(found, plan.weekStart).filter((o) => canEat(o, slot));
   const candidates = findCandidates(plan.conditions, offers, [slot], rules).bySlot[0]!
-    .filter((m) => m.price <= maxMealPrice(plan, rules))
     .map(({ date, mealTime, dishes }) => ({ date, mealTime, dishes }));
   const { maxProviders, maxFrozen } = rules;
   return { plan, meal, offers, candidates, levels, rules: { maxProviders, maxFrozen } };
