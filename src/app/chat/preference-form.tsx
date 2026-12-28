@@ -1,7 +1,8 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { allergensPath } from "@/app/me/allergens/path";
 import { Icon } from "@/components/icon";
 import { Sheet, useCloseSheet } from "@/components/sheet";
 import { mealsIn } from "@/lib/budget";
@@ -12,7 +13,7 @@ import { changePreferences } from "./actions";
 import type { PreferenceChoices } from "./load-choices";
 import styles from "./preference-form.module.css";
 
-/** The preferences, in the order shown. /chat?change=<name> opens the picker of that one */
+/** The preferences, in the order shown. /chat?change=<name> opens the picker of that one, except the allergens, see /me/allergens */
 export const PREFERENCE_NAMES = [
   "allergens", "days", "budget", "effort", "priorities", "goal", "freshMethod", "area", "weekly",
 ] as const;
@@ -39,6 +40,7 @@ export function PreferenceForm({ prefs, answered, choices, picking, onPick, onCl
 }) {
   const messages = useMessages();
   const m = messages.preferences;
+  const router = useRouter();
   // Goes back to the stored values by itself when saving fails
   const [shown, show] = useOptimistic(prefs, (now, change: Change) => ({ ...now, ...change }));
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +96,7 @@ export function PreferenceForm({ prefs, answered, choices, picking, onPick, onCl
       <div className={`card ${styles.list}`}>
         {PREFERENCE_NAMES.filter((name) => name !== "area" || choices.areas.length > 1).map((name) => (
           <button key={name} ref={(row) => { rows.current.set(name, row); }} type="button" aria-haspopup="dialog"
-            onClick={() => onPick(name)}>
+            onClick={() => (name === "allergens" ? router.push(allergensPath(), { scroll: false }) : onPick(name))}>
             <span>{m.names[name]}</span><b>{valueOf(name)}</b>
           </button>
         ))}
@@ -144,26 +146,10 @@ function Picker({ name, prefs, choices, onSave }: {
   const chip = (key: string, label: string, pressed: boolean, part: Change) => (
     <button key={key} type="button" className="chip" aria-pressed={pressed} onClick={() => change(part)}>{label}</button>
   );
-  const allergenChips = (required: boolean) => (
-    <div className={styles.chips}>
-      {choices.allergens.filter((allergen) => allergen.required === required).map(({ id, name: allergen }) =>
-        chip(id, allergen, draft.excludedAllergens.includes(id), { excludedAllergens: toggle(draft.excludedAllergens, id) }))}
-    </div>
-  );
 
   function control() {
     switch (name) {
-      case "allergens":
-        return (
-          <>
-            {allergenChips(true)}
-            <details className={styles.more}
-              open={choices.allergens.some(({ id, required }) => !required && prefs.excludedAllergens.includes(id))}>
-              <summary>{m.moreAllergens(choices.allergens.filter(({ required }) => !required).length)}</summary>
-              {allergenChips(false)}
-            </details>
-          </>
-        );
+      case "allergens": return null;
       case "days": return <Week draft={draft} onChange={change} />;
       case "budget":
         return <Amounts amounts={choices.budgets} chosen={draft.mealBudget} meals={mealsIn(draft)}

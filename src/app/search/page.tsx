@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { putInCart } from "@/app/chat/actions";
+import { loadExcludedNames } from "@/app/me/allergens/load";
+import { allergensPath } from "@/app/me/allergens/path";
 import { CartButton } from "@/components/cards/action-button";
 import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
@@ -8,7 +10,7 @@ import { TabBar } from "@/components/tab-bar";
 import { addDays, jstDate } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOffers, listLevels } from "@/lib/offers";
-import { listAllergens, listEfforts } from "@/lib/preferences";
+import { listEfforts } from "@/lib/preferences";
 import { parseQuery, searchDates, searchOffers } from "@/lib/search";
 import { getSearchSettings } from "@/lib/settings";
 import { getViewer } from "@/lib/viewer";
@@ -28,24 +30,20 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const now = new Date();
   const dates = searchDates(jstDate(now), settings);
   const query = parseQuery(await searchParams, settings, jstDate(now));
-  const [offers, levels, efforts, allergens] = await Promise.all([
+  const [offers, levels, efforts, excluded] = await Promise.all([
     // Items delivered earlier can still be eaten, so look at receiving days from a week before
     findOffers(prefs, { maxEffort: query.effort ?? "cook", method: query.method, freshMethod: prefs.freshMethod },
       addDays(dates[0]!, -7), addDays(dates.at(-1)!, 1), now, locale),
-    listLevels(locale), listEfforts(locale), listAllergens(locale),
+    listLevels(locale), listEfforts(locale), loadExcludedNames(),
   ]);
   const found = searchOffers(query, offers, dates);
-  const excluded = allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name);
 
   return (
     <>
       <main className={styles.page}>
         <h1>{m.title}</h1>
         <SearchForm query={query} settings={settings} dates={dates} levels={levels} efforts={efforts} count={found.length} />
-        <p className="muted">
-          {excluded.length ? m.excluded(excluded) : m.noneExcluded}{" "}
-          <Link className={styles.link} href="/chat?change=allergens">{m.changeExcluded}</Link>
-        </p>
+        <Link className={styles.allergens} href={allergensPath()} scroll={false}>{m.excluded(excluded)}</Link>
         {found.length === 0 && <p>{m.empty}</p>}
         <ul className={styles.items}>
           {found.map((offer) => (

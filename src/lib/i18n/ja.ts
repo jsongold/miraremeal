@@ -134,6 +134,12 @@ export const ja = {
     weeklyOn: "受け取る",
     weeklyOff: "受け取らない",
     change: "Plan で好みを変える",
+    allergens: "アレルゲン",
+    leaveOut: "食べられないもの",
+    none: "なし",
+    notSet: "未設定",
+    done: "完了",
+    answerFirst: "確認の前に選んでください。なければ「なし」を押してください。",
     support: "問い合わせ",
   },
 
@@ -174,7 +180,6 @@ export const ja = {
     notFitting: (names: string[]) => `${names.join("、")}は、条件に合わないため入っていません。`,
     effortRaised: "選んだ種類に合わせて、手間の上限より手間のかかる品も入れています。",
     raise: (amount: number) => `1食${yen(amount)}までにする`,
-    askFirst: "先に、食べられないものを選んでください。なければ「なし」を押してください。",
     types: "食事の種類",
     fat: "味の好み",
     budget: "1食の予算",
@@ -290,9 +295,8 @@ export const ja = {
     sorts: {
       ease: "手間が少ない順", price: "安い順", protein: "たんぱく質が多い順", kcal: "エネルギーが少ない順", salt: "食塩が少ない順",
     } as Record<SearchQuery["sort"], string>,
-    excluded: (names: string[]) => `${names.join("、")}を含む商品は出していません。`,
-    noneExcluded: "除くアレルゲンは選ばれていません。",
-    changeExcluded: "Plan で変える",
+    /** null if never answered */
+    excluded: (names: string[] | null) => names ? `除外: ${names.join("、") || "なし"}` : "アレルゲン: 未設定",
     empty: "条件に合う商品がありません。条件を減らすと、見つかることがあります。",
     add: (name: string) => `${name}をカートに入れる`,
   },

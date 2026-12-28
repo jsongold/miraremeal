@@ -27,7 +27,6 @@
 .done { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.more summary { min-height: 44px; padding: 12px 0; line-height: 20px; cursor: pointer; }
 
 .options { display: flex; flex-direction: column; }
 .options button { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 4px; border: 0; border-top: 1px solid var(--line); background: none; font-size: 16px; text-align: left; }

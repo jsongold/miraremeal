@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
+import { allergensPath } from "@/app/me/allergens/path";
 import { amountsOf } from "@/lib/budget";
 import { getUser, startGuest } from "@/lib/auth";
 import { addToCart, buildSuggestion, followPreferences, getItem, weeklyConditions } from "@/lib/chat";
@@ -51,14 +52,17 @@ async function readPreferences(input: Partial<Preferences>) {
   return parsePreferences(input ?? {}, { budgets: amountsOf(budgets.plan), areaIds: ids(areas), allergenIds: ids(allergens), efforts: ids(efforts) });
 }
 
-/** Changes some preferences, and the suggestion that is not saved with them */
-export async function changePreferences(change: Partial<Preferences>): Promise<string | null> {
+/**
+ * Changes some preferences, and the suggestion that is not saved with them.
+ * none answers that there is no allergen to leave out, which an empty list alone does not.
+ */
+export async function changePreferences(change: Partial<Preferences>, none = false): Promise<string | null> {
   const { userId, prefs: saved } = await requireUser({ create: true });
   const m = (await getMessages()).preferences;
   const prefs = await readPreferences({ ...saved, ...change });
   if (typeof prefs === "string") return m[prefs];
   const taps = await getTaps(userId);
-  if (change.excludedAllergens) taps.allergensAnswered = prefs.excludedAllergens.length > 0;
+  if (change.excludedAllergens) taps.allergensAnswered = prefs.excludedAllergens.length > 0 || none === true;
   return (await run(savePreferences(userId, prefs).then(() => saveTaps(userId, taps)), m.failed))
     ?? run(followPreferences(userId, prefs, taps, change), m.followFailed);
 }
@@ -107,9 +111,8 @@ function applyTap(taps: Taps, input: TapChange): { taps: Taps; prefs: Partial<Pr
 
 /**
  * Stores a tap and builds the suggestion again. done is the card that is finished with it, or skipped when there is no change.
- * review opens the order review afterwards: of that plan, or of the new suggestion when empty.
  */
-export async function tap(input: TapChange | null, done: CardName | null, review: string | null): Promise<string | null> {
+export async function tap(input: TapChange | null, done: CardName | null): Promise<string | null> {
   const { userId, prefs: saved } = await requireUser({ create: true });
   const m = (await getMessages()).chat;
   const before = await getTaps(userId);
@@ -118,32 +121,33 @@ export async function tap(input: TapChange | null, done: CardName | null, review
   const prefs = await readPreferences({ ...saved, ...next.prefs });
   if (typeof prefs === "string") return m.changeFailed;
   const taps = { ...next.taps, done: CARDS.filter((card) => card === done || before.done.includes(card)) };
-  let proposalId: string | null = null;
   try {
     if (Object.keys(next.prefs).length > 0) await savePreferences(userId, prefs);
     await saveTaps(userId, taps);
-    if (input) proposalId = await buildSuggestion(userId, prefs, weeklyConditions(prefs, taps));
+    if (input) await buildSuggestion(userId, prefs, weeklyConditions(prefs, taps));
   } catch (error) {
     console.error(error);
     return m.changeFailed;
   }
-  if (review !== null && proposalId) redirect(`/checkout/${isId(review) ? review : proposalId}`);
   refresh();
   return null;
 }
 
-/** Stores the week shown before anything was stored, and opens its review */
+/** Stores the week shown before anything was stored, and opens its review, after the allergens if they were never answered */
 export async function reviewPreview(): Promise<string | null> {
   const { userId, prefs } = await requireUser({ create: true });
   const failed = (await getMessages()).chat.changeFailed;
+  const taps = await getTaps(userId);
   let proposalId: string | null;
   try {
-    proposalId = await buildSuggestion(userId, prefs, weeklyConditions(prefs, await getTaps(userId)));
+    proposalId = await buildSuggestion(userId, prefs, weeklyConditions(prefs, taps));
   } catch (error) {
     console.error(error);
     return failed;
   }
-  return proposalId ? redirect(`/checkout/${proposalId}`) : failed;
+  if (!proposalId) return failed;
+  const review = `/checkout/${proposalId}`;
+  redirect(taps.allergensAnswered ? review : allergensPath(review));
 }
 
 /** Puts an item in the current suggestion and shows it in Plan. inChat keeps the sheet out of the history */

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { allergensPath } from "@/app/me/allergens/path";
 import { deadlineText, PlanCard } from "@/components/cards/plan-card";
 import { ensureWeeklySuggestion, getCardDishes, getCurrentSuggestion, getMenuNames, previewWeek } from "@/lib/chat";
 import { getLocale, getMessages } from "@/lib/i18n/server";
@@ -23,6 +25,11 @@ export async function generateMetadata(): Promise<Metadata> {
 const toDish = ({ id, menuId, name, image, price }: Offer): Dish => ({ offerId: id, menuId, name, image, price });
 
 export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
+  // Older addresses of the allergen picker. The order review still sends people to ?ask=<plan>
+  const { ask, change } = await searchParams;
+  if (ask !== undefined) redirect(allergensPath(isId(ask) ? `/checkout/${ask}` : undefined));
+  if (change === "allergens") redirect(allergensPath());
+
   const [{ userId, prefs, answered }, locale, m, params] = await Promise.all([getViewer(), getLocale(), getMessages(), searchParams]);
   const now = new Date();
   const taps = userId && answered ? await getTaps(userId) : NO_TAPS;
