@@ -6,7 +6,7 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const kinds = {
-  any: "Any", meat: "Meat", fish: "Fish", vegetable: "Veggie", japanese: "Japanese", western: "Western",
+  meat: "Meat", fish: "Fish", vegetable: "Veggie", japanese: "Japanese", western: "Western",
 };
 const storages = { ambient: "room temperature", chilled: "refrigerated", frozen: "frozen" };
 const goals = { balance: "Balanced", protein: "Protein", salt: "Low salt", kcal: "Low cal" };
@@ -107,7 +107,6 @@ export const en: Messages = {
     upTo: (amount) => `Up to ${yen(amount)}`,
     atMost: (meals, total) => `At most ${yen(total)} for ${count(meals, "meal")}, plus delivery.`,
     followNote: "Changes also rebuild your current plan. Saved plans stay as they are.",
-    followFailed: "Saved, but your current plan could not be rebuilt.",
     noDays: "Choose at least one lunch or dinner day.",
     invalid: "Some choices could not be saved. Reload the page and choose again.",
     failed: "Could not save. Please try again.",
@@ -134,45 +133,29 @@ export const en: Messages = {
   },
 
   plan: {
-    suggestion: "Suggested order",
-    learned: "What we know",
+    suggestion: "Picked for you",
     settings: "Settings",
     count: (n) => count(n, "meal"),
+    rest: (n) => `${n} more`,
     details: (name) => `Details: ${name}`,
-    like: (name) => `Like: ${name}`,
-    avoid: (name) => `Not this: ${name}`,
-    likes: (name) => `Likes ${name}`,
-    avoids: (name) => `No ${name}`,
-    unmark: (label) => `${label}. Press to undo`,
-    correct: (label) => `${label}. Press to change`,
-    light: "Light",
-    rich: "Rich",
+    swap: "Swap for other dishes",
+    noOther: "There is no other set within these conditions.",
+    order: (n) => `Put ${count(n, "meal")} in Orders`,
+    setChanged: "The dishes have changed. Please check them again.",
+    complete: "Orders has all the meals for the week.",
+    toOrders: "See Orders",
+    off: "Suggestions are off. Press to change",
+    choose: "What to pick from",
+    types: "Type of product",
+    kinds: "Type of food",
     upTo: (amount) => `Up to ${yen(amount)} a meal`,
-    one: "Meal",
-    limit: "max",
-    leaveOut: "Cannot eat",
-    nothing: "None",
-    others: "More",
-    withoutNames: (names) => `Without ${names.join(", ")}`,
-    withoutNone: "Nothing left out",
+    shipping: (fee) => (fee === 0 ? "No delivery fee." : `Delivery is ${yen(fee)} extra.`),
+    deadline: (at) => `Order the dishes in Orders by ${at}.`,
     leftOut: (names) =>
-      names === null ? "You have not chosen what you cannot eat yet."
-      : names.length > 0 ? `Dishes with ${names.join(", ")} are left out, based on what shops registered.` : "No dishes are left out for allergens.",
-    notFitting: (names) => `Not included because it does not fit: ${names.join(", ")}.`,
+      names === null ? "Allergens: not set" : names.length > 0 ? `Left out: ${names.join(", ")}` : "Allergens: nothing left out",
     effortRaised: "The types you chose need more work than your effort limit, so those are included too.",
     raise: (amount) => `Allow up to ${yen(amount)} a meal`,
-    askFirst: "First choose what you cannot eat. If there is nothing, press “None”.",
-    types: "Type of food",
-    fat: "Taste",
-    budget: "Budget per meal",
-    dishes: "Dishes you like",
-    skip: "Next",
-    decide: "Review and order",
-    changed: (n, total) => `Changed ${count(n, "meal")}. The total is ${yen(total)}.`,
-    resized: (n, total) => `Now ${count(n, "meal")}. The total is ${yen(total)}.`,
-    unchanged: "The current meals fit.",
     toCurrent: "See the current suggestion",
-    save: "Save",
   },
 
   cards: {

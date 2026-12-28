@@ -1,11 +1,14 @@
 import type { BudgetRange } from "./settings";
-import type { MealTime, PanelConditions, Weekday } from "./types";
+import type { FoodType, MealTime, PanelConditions, Weekday } from "./types";
 
 // The budget is the highest price of one meal. Rows written before that, or by older code, hold a weekly budget.
 
 type Days = Record<`${MealTime}Days`, Weekday[]>;
-/** How conditions are stored. budget is the weekly amount older code expects, and mealBudget the price of one meal */
-export type Stored<T extends PanelConditions> = T & { mealBudget?: number };
+/**
+ * How conditions are stored. budget is the weekly amount older code expects, and mealBudget the price of one meal.
+ * kind is the single type of food in older rows, which older code still reads.
+ */
+export type Stored<T extends PanelConditions> = Omit<T, "kinds"> & { mealBudget?: number; kinds?: FoodType[]; kind?: FoodType | "any" };
 
 export const mealsIn = ({ lunchDays, dinnerDays }: Days) => lunchDays.length + dinnerDays.length;
 
@@ -16,13 +19,15 @@ export function mealBudgetOf(weekly: number, days: Days, { min, max, step }: Bud
 }
 
 /** An item search already has a price per item, so only plans differ */
-export const toStored = <T extends PanelConditions>(conditions: T): Stored<T> =>
-  conditions.mode === "items" ? conditions
-    : { ...conditions, budget: conditions.budget * mealsIn(conditions), mealBudget: conditions.budget };
+export const toStored = <T extends PanelConditions>(conditions: T): Stored<T> => {
+  const stored = { ...conditions, kind: conditions.kinds.length === 1 ? conditions.kinds[0]! : "any" as const };
+  return conditions.mode === "items" ? stored
+    : { ...stored, budget: conditions.budget * mealsIn(conditions), mealBudget: conditions.budget };
+};
 
 export function fromStored<T extends PanelConditions>(stored: Stored<T>, range: BudgetRange): T {
-  const { mealBudget, ...rest } = stored;
-  const conditions = rest as unknown as T;
+  const { mealBudget, kind = "any", kinds = kind === "any" ? [] : [kind], ...rest } = stored;
+  const conditions = { ...rest, kinds } as unknown as T;
   if (conditions.mode === "items") return conditions;
   return { ...conditions, budget: mealBudget ?? mealBudgetOf(conditions.budget, conditions, range) };
 }
