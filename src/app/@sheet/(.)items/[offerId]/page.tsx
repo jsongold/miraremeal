@@ -8,7 +8,7 @@ export default async function ItemSheet({ params }: { params: Promise<{ offerId:
   const { name } = await loadItem(offerId);
   return (
     <Sheet label={name}>
-      <ItemDetails offerId={offerId} inChat><CloseSheetButton /></ItemDetails>
+      <ItemDetails offerId={offerId} inSheet><CloseSheetButton /></ItemDetails>
     </Sheet>
   );
 }

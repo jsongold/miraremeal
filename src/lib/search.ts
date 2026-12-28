@@ -1,7 +1,7 @@
 import { addDays } from "./dates";
 import { EFFORTS, PANEL_METHODS } from "./options";
 import { canEat } from "./planner";
-import type { DateString, Level, MealTime, Offer } from "./types";
+import type { Cuisine, DateString, Level, MealKind, MealTime, Offer } from "./types";
 
 // Search conditions and sorting. The URL holds the conditions, so going back keeps them.
 
@@ -10,16 +10,18 @@ export type SearchSettings = {
 };
 
 export const SORTS = ["ease", "price", "protein", "kcal", "salt"] as const;
-export const MEAL_TIMES: readonly MealTime[] = ["lunch", "dinner"];
+export const FOODS: readonly (MealKind | Cuisine)[] = ["meat", "fish", "vegetable", "japanese", "western"];
+const LEVELS: readonly Level[] = [1, 2, 3, 4];
+const MEAL_TIMES: readonly MealTime[] = ["lunch", "dinner"];
 export const STORAGES: readonly Offer["storageId"][] = ["ambient", "chilled", "frozen"];
 const TEXT_MAX = 50;
 
-/** null means no filter */
+/** null and an empty list mean no filter. An item matches a list if it matches any value in it */
 export type SearchQuery = {
   text: string;
-  level: Level | null;
-  date: DateString | null;
-  meal: MealTime | null;
+  /** Main ingredients and cuisines together, so meat and japanese lists both */
+  kind: (MealKind | Cuisine)[];
+  level: Level[];
   effort: (typeof EFFORTS)[number] | null;
   storage: Offer["storageId"] | null;
   method: (typeof PANEL_METHODS)[number];
@@ -33,7 +35,7 @@ export type SearchQuery = {
 };
 
 export const NO_CONDITIONS: SearchQuery = {
-  text: "", level: null, date: null, meal: null, effort: null, storage: null, method: "any",
+  text: "", kind: [], level: [], effort: null, storage: null, method: "any",
   price: null, minutes: null, kcal: null, protein: null, salt: null, sort: "ease",
 };
 
@@ -44,14 +46,18 @@ export const searchDates = (today: DateString, { days }: SearchSettings) =>
 type Params = Record<string, string | string[] | undefined>;
 
 /** Reads the conditions in the URL. Values that cannot be chosen mean no filter */
-export function parseQuery(params: Params, settings: SearchSettings, today: DateString): SearchQuery {
+export function parseQuery(params: Params, settings: SearchSettings): SearchQuery {
   const one = <T extends string | number>(key: keyof SearchQuery, allowed: readonly T[]): T | null =>
     allowed.find((value) => String(value) === params[key]) ?? null;
+  // One value or several with commas
+  const many = <T extends string | number>(key: keyof SearchQuery, allowed: readonly T[]): T[] => {
+    const sent = String(params[key] ?? "").split(",");
+    return allowed.filter((value) => sent.includes(String(value)));
+  };
   return {
     text: typeof params.text === "string" ? params.text.trim().slice(0, TEXT_MAX) : "",
-    level: one<Level>("level", [1, 2, 3, 4]),
-    date: one("date", searchDates(today, settings)),
-    meal: one("meal", MEAL_TIMES),
+    kind: many("kind", FOODS),
+    level: many("level", LEVELS),
     effort: one("effort", EFFORTS),
     storage: one("storage", STORAGES),
     method: one("method", PANEL_METHODS) ?? "any",
@@ -68,7 +74,7 @@ export function parseQuery(params: Params, settings: SearchSettings, today: Date
 export function queryString(query: SearchQuery): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
-    if (value !== null && value !== NO_CONDITIONS[key as keyof SearchQuery]) params.set(key, String(value));
+    if (value !== null && String(value) !== String(NO_CONDITIONS[key as keyof SearchQuery])) params.set(key, String(value));
   }
   return params.size ? `?${params}` : "";
 }
@@ -81,15 +87,15 @@ const MEASURES: Record<SearchQuery["sort"], (offer: Offer) => number> = {
 
 /** Lists the matches, keeping only the earliest offer of each dish on the menu */
 export function searchOffers(query: SearchQuery, offers: Offer[], dates: DateString[]): Offer[] {
-  const slots = (query.date ? [query.date] : dates).flatMap((date) =>
-    (query.meal ? [query.meal] : MEAL_TIMES).map((mealTime) => ({ date, mealTime })));
+  const slots = dates.flatMap((date) => MEAL_TIMES.map((mealTime) => ({ date, mealTime })));
   const words = plain(query.text).split(/\s+/).filter(Boolean);
   const within = (value: number, limit: number | null) => limit === null || value <= limit;
   const found = new Map<string, Offer>();
   for (const offer of offers) {
     const name = plain(`${offer.name} ${offer.providerName}`);
     if (
-      (query.level !== null && offer.level !== query.level) ||
+      (query.level.length > 0 && !query.level.includes(offer.level)) ||
+      (query.kind.length > 0 && !query.kind.some((kind) => kind === offer.kind || kind === offer.cuisine)) ||
       (query.storage !== null && offer.storageId !== query.storage) ||
       !within(offer.price, query.price) || !within(offer.homeMinutes, query.minutes) ||
       !within(offer.kcal, query.kcal) || !within(offer.salt, query.salt) ||
