@@ -420,16 +420,4 @@ export const en: Messages = {
     lines: ({ name, postalCode, address, building, phone }) =>
       [name, `〒${postalCode.slice(0, 3)}-${postalCode.slice(3)} ${address}`, building, phone].filter(Boolean),
   },
-
-  talk: {
-    notPlaced: (name) => `Could not add ${name} to the suggestion.`,
-    cartProblems: {
-      excluded: "It contains an allergen you exclude.",
-      unavailable: "Orders have closed or it is sold out.",
-      conditions: "It does not match your effort limit or how you receive food.",
-      week: "It cannot be eaten on the days you chose that week.",
-      main: "No day has a main dish to go with it.",
-      already: "It is already in the suggestion.",
-    },
-  },
 };

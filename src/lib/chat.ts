@@ -1,19 +1,16 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
-import type { TransactionSql } from "postgres";
 import { mealsIn } from "./budget";
 import { addDays, jstDate, mondayOf } from "./dates";
 import { db } from "./db";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales";
-import { findOffers, findWeekOffers, getOffers } from "./offers";
+import { findOffers, findWeekOffers } from "./offers";
 import {
-  buildPlan, type BuiltPlan, findCandidates, NO_TASTE, placeItem, sameSlot, shippingOf, usableOffers, wantedSlots, weekStock,
+  buildPlan, type BuiltPlan, findCandidates, NO_TASTE, sameSlot, usableOffers, wantedSlots, weekStock,
 } from "./planner";
-import { addVersion, getPlans, insertProposal } from "./proposals";
 import { getDraft, getPickedMenus } from "./order-draft";
 import { getPlanningRules } from "./settings";
 import type {
-  CartProblem, DateString, Meal, MealSlot, MealTime, Offer, Picked, Plan, PlanMeal, PlanningRules, Preferences,
+  DateString, Meal, MealSlot, Offer, PlanMeal, PlanningRules, Preferences,
   SearchConditions, Shortage, Taps,
 } from "./types";
 
@@ -60,11 +57,6 @@ function findWeek(
 
 // Build the result ---------------------------------------------------------
 
-function pickedFrom(meals: Pick<PlanMeal, "mealTime">[]): Picked {
-  const times = (["lunch", "dinner"] satisfies MealTime[]).filter((time) => meals.some((m) => m.mealTime === time));
-  return { count: meals.length, meals: times };
-}
-
 /** How many meals are missing, and the lowest price of one meal that adds some */
 function findShortage(conditions: SearchConditions, { offers, weekStart, slots, plan: { missing } }: Week, rules: PlanningRules): Shortage | null {
   if (missing === 0) return null;
@@ -82,49 +74,6 @@ function findShortage(conditions: SearchConditions, { offers, weekStart, slots, 
   }
   const budget = conditions.budget + high * BUDGET_STEP;
   return { missing, raise: { budget, count: missing - missingAt(budget) } };
-}
-
-// Write --------------------------------------------------------------------
-
-type Suggested = Pick<Plan, "source" | "weekStart" | "conditions"> & {
-  plan: { meals: PlanMeal[]; shipping: number };
-  excluded: string[];
-  shortage: Shortage | null;
-};
-
-/** Older code shows this row as a chat entry, so it keeps every value that code reads */
-async function addMessage(
-  tx: TransactionSql, userId: string, now: Date, groupId: string, { plan, excluded, shortage }: Omit<Suggested, "source">,
-): Promise<void> {
-  await tx`
-    insert into chat_messages (user_id, kind, payload, created_at)
-    values (${userId}, 'proposal', ${tx.json({ groupId, picked: pickedFrom(plan.meals), excluded, shortage })}, ${now})`;
-}
-
-/** Stores a proposal and its message, and returns its ID. Returns null and does nothing if the week already has a suggestion */
-async function addProposal(tx: TransactionSql, userId: string, now: Date, proposal: Suggested): Promise<string | null> {
-  const { source, weekStart, conditions, plan } = proposal;
-  const groupId = randomUUID();
-  const created = await insertProposal(tx, userId, now, {
-    groupId, version: 1, source, weekStart, conditions, meals: plan.meals, shipping: plan.shipping, savedAt: null,
-  });
-  if (created) await addMessage(tx, userId, now, groupId, proposal);
-  return created;
-}
-
-/** Updates the current suggestion with a new version, or adds one if there is none */
-async function storeSuggestion(
-  tx: TransactionSql, userId: string, now: Date, current: Plan | null, next: Omit<Suggested, "source">,
-): Promise<string> {
-  if (!current) return (await addProposal(tx, userId, now, { source: "panel", ...next }))!;
-  const { weekStart, conditions, plan: { meals, shipping } } = next;
-  const { groupId, proposalId } = current;
-  const created = await addVersion(tx, userId, now, proposalId, {
-    groupId, source: "panel", weekStart, conditions, meals, shipping,
-  });
-  if (!created) throw new Error("The suggestion changed while it was being updated");
-  await addMessage(tx, userId, now, groupId, next);
-  return created;
 }
 
 /** The conditions for building a week from the saved preferences, the taps, and the dishes already picked */
@@ -202,66 +151,4 @@ export async function swapWeek(
     if (build(swapped).plan.meals.length >= shown.length) return swapped;
   }
   return null;
-}
-
-// Put one item in the stored suggestion ------------------------------------
-
-/** The one suggestion that taps update: the last one that can still be changed, and why meals are missing */
-export async function getCurrentSuggestion(
-  userId: string, locale: Locale, now = new Date(),
-): Promise<{ plan: Plan; shortage: Shortage | null } | null> {
-  const [row] = await db()<{ groupId: string; shortage: Shortage | null }[]>`
-    select p.group_id, c.payload -> 'shortage' as shortage from chat_messages c
-    join proposals p on p.user_id = c.user_id and p.group_id = (c.payload ->> 'groupId')::uuid
-    where c.user_id = ${userId} and c.kind = 'proposal' and p.status = 'proposed'
-      and p.week_start >= ${mondayOf(jstDate(now))}::date
-    order by c.id desc limit 1`;
-  const [plan] = row ? await getPlans(userId, [row.groupId], locale) : [];
-  return row && plan ? { plan, shortage: row.shortage } : null;
-}
-
-/**
- * Puts an item in the current suggestion where it fits. Without a suggestion, builds a week around it.
- * Returns why it does not fit, or null when done.
- */
-export async function addToCart(
-  userId: string, prefs: Preferences, item: Offer, now = new Date(),
-): Promise<CartProblem | null> {
-  const { menuId } = item;
-  const rules = await getPlanningRules();
-  const current = (await getCurrentSuggestion(userId, DEFAULT_LOCALE, now))?.plan ?? null;
-  const conditions: SearchConditions = current?.conditions ?? weeklyConditions(prefs);
-  if (item.allergens.some((id) => prefs.excludedAllergens.includes(id))) return "excluded";
-  if (current?.meals.some((meal) => meal.dishes.some((d) => d.menuId === menuId))) return "already";
-
-  const { weekStart, offers, plan } = current
-    ? {
-        weekStart: current.weekStart, plan: current,
-        offers: weekStock(await findWeekOffers(prefs, conditions, current.weekStart, now, DEFAULT_LOCALE), current.weekStart),
-      }
-    : findWeek(conditions, await loadOffers(prefs, conditions, now, DEFAULT_LOCALE), now, rules);
-  let { meals }: { meals: PlanMeal[] } = plan;
-  if (!meals.some((meal) => meal.dishes.some((d) => d.menuId === menuId))) {
-    const own = offers.filter((o) => o.menuId === menuId);
-    if (own.length === 0) {
-      if (item.orderDeadline <= now || item.remaining <= 0) return "unavailable";
-      const any = { maxEffort: "cook", method: "any", freshMethod: conditions.freshMethod } as const;
-      const loose = weekStock(await findWeekOffers(prefs, any, weekStart, now, DEFAULT_LOCALE), weekStart);
-      return loose.some((o) => o.menuId === menuId) ? "conditions" : "week";
-    }
-    const slots = wantedSlots(conditions, weekStart);
-    const candidates = findCandidates(conditions, usableOffers(conditions, offers), slots, rules);
-    const placed = placeItem(meals, slots, own, [], candidates, { ...rules, budget: conditions.budget });
-    if (typeof placed === "string") return placed;
-    ({ meals } = placed);
-  }
-  await db().begin((tx) => storeSuggestion(tx, userId, now, current, {
-    weekStart, conditions, plan: { meals, shipping: shippingOf(meals) }, excluded: prefs.excludedAllergens, shortage: null,
-  }));
-  return null;
-}
-
-/** The offer to put in the plan, or null if the shop no longer has it */
-export async function getItem(offerId: string): Promise<Offer | null> {
-  return (await getOffers([offerId], DEFAULT_LOCALE))[0] ?? null;
 }

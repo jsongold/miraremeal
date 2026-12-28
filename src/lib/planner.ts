@@ -433,37 +433,3 @@ export function tuneWeek<M extends Meal>(
   });
   return best;
 }
-
-/**
- * Puts an item into the week, in the empty or existing meal where the total score ends up highest.
- * offers are the item's offers. Dishes on the menus in keep must stay in the week. Returns why if it fits nowhere.
- */
-export function placeItem(
-  meals: RatedMeal[], slots: MealSlot[], offers: Offer[], keep: string[],
-  { bySlot, rate }: ReturnType<typeof findCandidates>, limits: Limits,
-): { meals: RatedMeal[]; slot: MealSlot } | "week" | "main" | Violation {
-  let best: { meals: RatedMeal[]; slot: MealSlot; gain: number } | null = null;
-  let problem: "week" | "main" | Violation = "week";
-  slots.forEach((slot, i) => {
-    const old = meals.find((meal) => sameSlot(meal, slot));
-    for (const offer of offers) {
-      if (!canEat(offer, slot)) continue;
-      const dishes = withDish(old?.dishes ?? [], offer, bySlot[i]!);
-      const fits = isMeal(dishes) && dishes.includes(offer);
-      const { date, mealTime } = slot;
-      const meal = fits ? rate({ date, mealTime, dishes }) : null;
-      const next = slots.flatMap((s) => (s === slot ? meal ?? [] : meals.find((m) => sameSlot(m, s)) ?? []));
-      const lost = keep.some((id) => !next.some((m) => m.dishes.some((d) => d.menuId === id)));
-      const week = meal && !lost ? checkWeek(next, limits) : null;
-      if (!meal || !week || typeof week === "string") {
-        // Prefer a weekly limit over "needs a main", and that over "no day"
-        if (typeof week === "string") problem = week;
-        else if (problem === "week" && !fits) problem = "main";
-        continue;
-      }
-      const gain = meal.score - (old?.score ?? 0);
-      if (!best || gain > best.gain) best = { meals: next, slot: { date, mealTime }, gain };
-    }
-  });
-  return best ?? problem;
-}

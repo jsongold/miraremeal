@@ -308,26 +308,6 @@ describe("taps", () => {
     expect([await levels([]), await levels([3]), await levels([1])]).toEqual([[4], [2, 3, 4], [1, 2, 3, 4]]);
   });
 
-  it("puts an item in the suggestion, or says why not and leaves it alone", async () => {
-    const prefs: Preferences = { ...PREFS, excludedAllergens: [], mealBudget: 1600 };
-    const { findWeekOffers } = await import("@/lib/offers");
-    const week = await findWeekOffers(prefs, { maxEffort: "cook", method: "any", freshMethod: "pickup" }, MONDAY, EARLY, "ja");
-    await storePlan(userId, prefs, chat.weeklyConditions(prefs), EARLY);
-    const [plan] = await storedPlans(userId);
-    const has = (p: typeof plan, item: Offer) => p!.meals.some((m) => m.dishes.some((d) => d.menuId === item.menuId));
-    const item = week.find((o) => o.level === 4 && o.mealTime === "lunch" && !has(plan, o))!;
-    const add = (of: Offer, over: Partial<Preferences> = {}) => chat.addToCart(userId, { ...prefs, ...over }, of, EARLY);
-    expect(await add(item, { excludedAllergens: item.allergens })).toBe("excluded");
-    expect(await add(plan!.meals[0]!.dishes[0]!)).toBe("already");
-    expect(await add(week.find((o) => o.needsCooking)!)).toBe("conditions");
-    expect((await storedPlans(userId))[0]!.proposalId).toBe(plan!.proposalId);
-    expect(await add(item)).toBeNull();
-    expect(has((await storedPlans(userId))[0], item)).toBe(true);
-    userId = await newUser();
-    expect(await add(item)).toBeNull();
-    expect(has((await storedPlans(userId))[0], item)).toBe(true);
-  });
-
   it("keeps the taps when the preferences are saved, and ignores what older code stored", async () => {
     const { getTaps, savePreferences, saveTaps } = await import("@/lib/preferences");
     expect(await getTaps(userId)).toEqual(NO_TAPS);

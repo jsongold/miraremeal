@@ -178,11 +178,3 @@ export type Plan = {
 
 /** How many meals are missing. raise is the lowest price of a meal that adds some, and how many. Older rows hold more */
 export type Shortage = { missing: number; raise: { budget: number; count: number } | null };
-
-/** Why an item did not go into the suggestion */
-export type CartProblem =
-  | "excluded" | "unavailable" | "conditions" | "week" | "main" | "already"
-  | "budget" | "providers" | "repeat" | "frozen" | "stock";
-
-/** The meals chosen when proposed. The text stays the same even if a shop stops offering them */
-export type Picked = { count: number; meals: MealTime[] };

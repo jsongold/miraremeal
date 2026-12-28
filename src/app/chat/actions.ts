@@ -1,10 +1,10 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { redirect, RedirectType } from "next/navigation";
+import { redirect } from "next/navigation";
 import { amountsOf } from "@/lib/budget";
 import { getUser, startGuest } from "@/lib/auth";
-import { addToCart, getInOrders, getItem, planWeek, swapWeek } from "@/lib/chat";
+import { getInOrders, planWeek, swapWeek } from "@/lib/chat";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
 import { FOOD_TYPES } from "@/lib/options";
@@ -110,26 +110,6 @@ export async function orderSet(shown: string[]): Promise<string | null> {
     return m.changeFailed;
   }
   redirect("/orders");
-}
-
-/** Puts an item in the current suggestion and shows it in Plan. inChat keeps the sheet out of the history */
-export async function putInCart(inChat: boolean, offerId: string): Promise<string | null> {
-  const { userId, prefs } = await requireUser({ create: true });
-  const { chat: m, talk, cards } = await getMessages();
-  try {
-    const item = isId(offerId) ? await getItem(offerId) : null;
-    if (!item) return m.changeFailed;
-    const problem = await addToCart(userId, prefs, item);
-    if (problem && problem !== "already") {
-      const reason = problem in talk.cartProblems
-        ? talk.cartProblems[problem as keyof typeof talk.cartProblems] : cards.failures[problem as ReviseFailure];
-      return `${talk.notPlaced(item.name)}${reason}`;
-    }
-  } catch (error) {
-    console.error(error);
-    return m.changeFailed;
-  }
-  redirect("/chat", inChat ? RedirectType.replace : RedirectType.push);
 }
 
 /** Changes a proposal. Returns the reason if it could not */

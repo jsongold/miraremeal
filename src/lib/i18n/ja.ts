@@ -447,19 +447,6 @@ export const ja = {
     lines: ({ name, postalCode, address, building, phone }: Address) =>
       [name, `〒${postalCode.slice(0, 3)}-${postalCode.slice(3)} ${address}`, building, phone].filter(Boolean),
   },
-
-  /** System text shown in the chat */
-  talk: {
-    notPlaced: (name: string) => `${name}は、今の提案に入れられませんでした。`,
-    cartProblems: {
-      excluded: "除いているアレルゲンを含みます。",
-      unavailable: "締め切りを過ぎたか、売り切れています。",
-      conditions: "手間の上限か、受け取り方の条件に合いません。",
-      week: "提案の週の、選んだ日に食べられません。",
-      main: "一緒に食べる主菜のある日がありません。",
-      already: "もう提案に入っています。",
-    },
-  },
 };
 
 export type Messages = typeof ja;
