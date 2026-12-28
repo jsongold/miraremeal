@@ -5,23 +5,25 @@ import { createContext, use, useEffect, useLayoutEffect, useRef, useState, useTr
 import { Icon } from "@/components/icon";
 import { TabBar } from "@/components/tab-bar";
 import { useMessages } from "@/lib/i18n/client";
+import type { PanelSettings } from "@/lib/settings";
+import type { EffortOption, PanelConditions } from "@/lib/types";
 import { search, send } from "./actions";
 import styles from "./chat.module.css";
 import { Composer } from "./composer";
-import { type Draft, toConditions } from "./conditions";
+import { type Draft, draftFrom, toConditions } from "./conditions";
 import { ChatHeader } from "./header";
 import { Panel } from "./panel";
 
-const OpenPanel = createContext<(opener: HTMLElement) => void>(() => {});
+const OpenPanel = createContext<(opener: HTMLElement, conditions?: PanelConditions) => void>(() => {});
 
-/** チャットの中から操作パネルを開くボタン */
-export function OpenPanelButton() {
+/** チャットの中から操作パネルを開くボタン。conditions を渡すと、その条件で開く */
+export function OpenPanelButton({ conditions }: { conditions?: PanelConditions }) {
   const open = use(OpenPanel);
   const m = useMessages().chat;
   return (
-    <button type="button" className={`chip ${styles.openPanel}`} onClick={(e) => open(e.currentTarget)}>
+    <button type="button" className={`chip ${styles.openPanel}`} onClick={(e) => open(e.currentTarget, conditions)}>
       <Icon name="sliders" />
-      {m.openPanel}
+      {conditions ? m.editConditions : m.openPanel}
     </button>
   );
 }
@@ -30,17 +32,21 @@ type Props = {
   newestId: string | null;
   registered: Draft;
   searched: Draft;
+  settings: PanelSettings;
+  efforts: EffortOption[];
   excluded: string[];
   children: React.ReactNode;
 };
 
 /** 会話の並びと、その下の入力欄、操作パネル */
-export function ChatScreen({ newestId, registered, searched, excluded, children }: Props) {
+export function ChatScreen({ newestId, registered, searched, settings, efforts, excluded, children }: Props) {
   const m = useMessages().chat;
   const log = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement>(null);
   const shownId = useRef<string | null>(undefined);
   const [panelOpen, setPanelOpen] = useState(false);
+  /** 「条件を直す」で開いたときの、前の結果の条件 */
+  const [editing, setEditing] = useState<Draft | null>(null);
   // 失敗した検索や、結果に条件が残らない検索のあとでも、同じ条件で開き直せるようにする
   const [requested, setRequested] = useState<Draft | null>(null);
   /** 返事を待っている間だけ、先に見せておく文 */
@@ -74,7 +80,8 @@ export function ChatScreen({ newestId, registered, searched, excluded, children 
     opener.current = null;
   }, [panelOpen]);
 
-  function openPanel(from: HTMLElement) {
+  function openPanel(from: HTMLElement, conditions?: PanelConditions) {
+    setEditing(conditions ? draftFrom(conditions, registered, settings) : null);
     opener.current = from;
     setPanelOpen(true);
   }
@@ -123,8 +130,10 @@ export function ChatScreen({ newestId, registered, searched, excluded, children 
 
       {panelOpen && (
         <Panel
-          initial={requested ?? searched}
+          initial={editing ?? requested ?? searched}
           registered={registered}
+          settings={settings}
+          efforts={efforts}
           excluded={excluded}
           pending={pending}
           onSearch={handleSearch}

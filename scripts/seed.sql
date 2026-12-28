@@ -73,3 +73,8 @@ from menus m,
   generate_series((now() at time zone 'Asia/Tokyo')::date,
     (now() at time zone 'Asia/Tokyo')::date + 34, interval '1 day') as d (day)
 where m.level < 4 and extract(isodow from d.day) = 7;
+
+-- 料理の系統。ビビンバとえびの塩炒めは、和食でも洋食でもないので分けない
+update menus set cuisine = 'western' where name in ('白身魚のトマト煮', '豆腐ハンバーグ弁当');
+update menus set cuisine = 'japanese' where cuisine is null
+  and name not in ('彩り野菜のビビンバ弁当', 'えびとブロッコリーの塩炒め弁当');

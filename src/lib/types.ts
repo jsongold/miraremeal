@@ -2,6 +2,7 @@
 
 export type NutritionGoal = "balance" | "protein" | "salt" | "kcal";
 export type MealKind = "meat" | "fish" | "vegetable";
+export type Cuisine = "japanese" | "western";
 export type MealTime = "lunch" | "dinner";
 
 /** 曜日。0 が月曜、6 が日曜 */
@@ -62,6 +63,7 @@ export type Offer = {
   shippingFee: number;
   name: string;
   kind: MealKind;
+  cuisine: Cuisine | null;
   price: number;
   image: string | null;
   kcal: number;
@@ -85,15 +87,23 @@ export type PanelConditions = {
   mode: "plan" | "items";
   lunchDays: Weekday[];
   dinnerDays: Weekday[];
-  /** 献立なら1週間の合計（送料を含む）、商品なら1食の上限（円） */
+  /** 献立なら1週間の合計（送料を含む）、商品なら1品の上限（円） */
   budget: number;
-  kind: MealKind | "any";
+  kind: MealKind | Cuisine | "any";
   goal: NutritionGoal;
+  maxEffort: Effort;
+  priorities: Priority[];
+  /** any なら、できたては登録した受け取り方を先に使う。registered は、登録した受け取り方だけ（おすすめ用） */
+  method: Method | "any" | "registered";
 };
 
+/** ゆるめると増える条件と、増える数 */
+export type Loosening =
+  | { type: "effort"; effort: Effort; count: number }
+  | { type: "method"; count: number };
+
 /** 献立を組むときの条件。パネルにない分は、登録した好みから足す */
-export type SearchConditions = PanelConditions &
-  Pick<Preferences, "maxEffort" | "priorities" | "freshMethod">;
+export type SearchConditions = PanelConditions & Pick<Preferences, "freshMethod">;
 
 /** 献立の組み方の設定（settings の planning:<名前>） */
 export type PlanningRules = {
@@ -169,6 +179,8 @@ export type Shortage = {
   extraBudget: number | null;
   noOffer: number;
   noVariety: number;
+  /** 予算のほかに、ゆるめると食数が増える条件。おすすめでは伝えない */
+  loosenings?: Loosening[];
   /** 1週間に使うお店の数の上限 */
   maxProviders: number;
 };
@@ -180,6 +192,7 @@ export type Picked = { count: number; meals: MealTime[] };
 export type ItemsHint =
   | { type: "budget"; price: number }
   | { type: "kind"; count: number }
+  | Loosening
   | { type: "none" };
 
 /**

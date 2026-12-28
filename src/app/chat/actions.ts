@@ -11,7 +11,7 @@ import { needsRegistration } from "@/lib/registration";
 import {
   dismissPlan, removeMeal, replaceMeal, type ReviseFailure, savePlan, tunePlan,
 } from "@/lib/proposals";
-import { getStrategies } from "@/lib/settings";
+import { getPanelSettings, getStrategies } from "@/lib/settings";
 import type { MealSlot, PanelConditions, Priority } from "@/lib/types";
 import { isId, parseSlot } from "./ids";
 import { parseConditions, TEXT_MAX } from "./conditions";
@@ -41,7 +41,7 @@ async function run(work: Promise<void>, message: string): Promise<string | null>
 export async function search(input: PanelConditions): Promise<string | null> {
   const { userId, prefs } = await requireUser();
   const m = (await getMessages()).chat;
-  const conditions = parseConditions(input);
+  const conditions = parseConditions(input, await getPanelSettings());
   if (!conditions) return m.invalidConditions;
   return run(searchByPanel(userId, prefs, conditions), m.searchFailed);
 }

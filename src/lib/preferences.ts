@@ -1,7 +1,8 @@
 import "server-only";
+import { cache } from "react";
 import { db } from "./db";
 import type { Locale } from "./i18n/locales";
-import type { Allergen, Area, EffortOption, Preferences } from "./types";
+import type { Allergen, Area, Effort, EffortOption, Preferences } from "./types";
 
 export async function getPreferences(userId: string): Promise<Preferences | null> {
   const [row] = await db()<Preferences[]>`
@@ -39,6 +40,11 @@ export async function listEfforts(locale: Locale): Promise<EffortOption[]> {
     select id, coalesce(name_translations ->> ${locale}::text, name) as name
     from efforts order by rank`;
 }
+
+/** 手間の上限の呼び名 */
+export const getEffortNames = cache(async (locale: Locale) =>
+  Object.fromEntries((await listEfforts(locale)).map(({ id, name }) => [id, name])) as Record<Effort, string>,
+);
 
 export async function listAllergens(locale: Locale): Promise<Allergen[]> {
   return db()<Allergen[]>`

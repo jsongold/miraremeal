@@ -1,14 +1,25 @@
 import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
 import type { ReviseFailure } from "../proposals";
 import type {
-  DateString, ItemsHint, MealKind, MealTime, Method, NutritionGoal, PanelConditions, PlanNotice, Priority, ReasonCode, Shortage, Weekday,
+  DateString, Effort, ItemsHint, Loosening, MealTime, Method, NutritionGoal, PanelConditions, PlanNotice, Priority, ReasonCode, Shortage, Weekday,
 } from "../types";
 
 // 画面に出す日本語。ほかの言語は、この形（Messages）に合わせて書く。
 
 const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"];
 const mealTimes: Record<MealTime, string> = { lunch: "昼", dinner: "夜" };
-const kinds: Record<MealKind | "any", string> = { any: "おまかせ", meat: "肉", fish: "魚", vegetable: "野菜" };
+const kinds: Record<PanelConditions["kind"], string> = {
+  any: "おまかせ", meat: "肉", fish: "魚", vegetable: "野菜", japanese: "和食", western: "洋食",
+};
+const priorityNames: Record<Priority, string> = { price: "価格", quality: "品質", ease: "手間" };
+type EffortNames = Record<Effort, string>;
+
+/** 重視するもの、手間の上限、受け取り方。選んでいないものは書かない */
+const conditionDetails = ({ priorities, maxEffort, method }: PanelConditions, efforts: EffortNames) => [
+  ...(priorities.length ? [`${priorities.map((p) => priorityNames[p]).join("と")}を重視`] : []),
+  `手間は「${efforts[maxEffort]}」まで`,
+  ...(method === "pickup" ? ["お店で受け取り"] : method === "delivery" ? ["配送で受け取り"] : []),
+];
 const goals: Record<NutritionGoal, string> = {
   balance: "バランス", protein: "たんぱく質", salt: "塩分", kcal: "カロリー",
 };
@@ -159,6 +170,7 @@ export const ja = {
     you: "あなた",
     empty: "操作パネルで食べる日や予算を選ぶと、食事をさがせます。",
     openPanel: "操作パネルを開く",
+    editConditions: "条件を直す",
     placeholder: "変えたいこと、食べたいもの",
     send: "送る",
     privacy: "氏名や住所は書かないでください。",
@@ -179,13 +191,21 @@ export const ja = {
     title: "操作パネル",
     close: "操作パネルを閉じる",
     mode: "さがす",
+    days: "食べる日",
     modes: { plan: "献立", items: "商品" } as Record<PanelConditions["mode"], string>,
     daysFor: (meal: MealTime) => `${mealTimes[meal]}に食べる日`,
-    budgets: { plan: "週の予算", items: "1食の予算" } as Record<PanelConditions["mode"], string>,
+    budgets: { plan: "週の予算", items: "1品の予算" } as Record<PanelConditions["mode"], string>,
+    priorities: "重視",
+    priorityNames,
+    effort: "手間の上限",
     kind: "料理",
     goal: "栄養",
+    method: "受け取り",
+    methods: { any: "どちらでも", pickup: "お店", delivery: "配送" },
+    more: (names: string[]) => `${names.join("、")}も選ぶ`,
+    less: (names: string[]) => `${names.join("、")}を閉じる`,
     excluded: (names: string[]) => `除くアレルゲン: ${names.join("、") || "なし"}`,
-    changeExcluded: "（変更は好みの設定から）",
+    changeExcluded: "（変更はMy page）",
     reset: "条件を戻す",
     submit: "この条件でさがす",
   },
@@ -242,7 +262,9 @@ export const ja = {
     orderClosed: "予約の受付は終わりました。",
     confirm: "確認へ進む",
     confirmLater: "購入の確認は、まだ使えません。",
-    reserve: (name: string, price: string) => `${name}を${price}で予約`,
+    reserve: (name: string, price: string) => `${name}を${price}で確認へ進む`,
+    pickupAt: (day: DateString, meal: MealTime) => `${date(day)}の${mealTimes[meal]}にお店で受け取り`,
+    deliveredAt: (at: string) => `${at}から配送`,
     dismiss: "今週は見送る",
     dismissing: "見送っています…",
     dismissed: "見送りました",
@@ -251,10 +273,11 @@ export const ja = {
       reason === "kind" ? `${kinds[kind]}の希望に合う`
       : reason === "nutrition" ? nutritionReasons[goal]
       : { price: "価格が控えめ", quality: "受け取ってすぐ食べられる", ease: "手間が少ない" }[reason],
-    conditions: (c: PanelConditions) =>
+    conditions: (c: PanelConditions, efforts: EffortNames) =>
       [
         conditionDays(c),
-        `${c.mode === "plan" ? "合計" : "1食"}${yen(c.budget)}まで`,
+        `${c.mode === "plan" ? "合計" : "1品"}${yen(c.budget)}まで`,
+        ...conditionDetails(c, efforts),
         `料理は${kinds[c.kind]}`,
         `栄養は${goals[c.goal]}`,
       ].join("、"),
@@ -284,17 +307,18 @@ export const ja = {
 
   /** チャットに出る、システムの文 */
   talk: {
-    request: (c: PanelConditions) =>
+    request: (c: PanelConditions, efforts: EffortNames) =>
       [
         conditionDays(c),
-        `${c.mode === "plan" ? "1週間" : "1食"}${yen(c.budget)}まで`,
+        `${c.mode === "plan" ? "1週間" : "1品"}${yen(c.budget)}まで`,
+        ...conditionDetails(c, efforts),
         ...(c.kind === "any" ? [] : [kinds[c.kind]]),
         goalPhrases[c.goal],
       ].join("、") + `で${c.mode === "plan" ? "献立" : "商品"}をさがす`,
     plan: (weekStart: DateString, meals: MealTime[], count: number, budget: number) =>
       `${date(weekStart)}からの週の${meals.map((m) => `${mealTimes[m]}ごはん`).join("と")}を${count}食選びました。送料を入れて、予算の${yen(budget)}以内です。`,
     items: (weekStart: DateString, count: number) =>
-      `${date(weekStart)}からの週に、条件に合う食事が${count}件ありました。`,
+      `${date(weekStart)}からの週に、条件に合う商品が${count}件ありました。`,
     noResult: "条件に合う食事が見つかりませんでした。",
     excluded: (names: string[]) => `${names.join("、")}を除いています。`,
     shortage: ({ missing, overBudget, extraBudget, budget, noOffer, noVariety, maxProviders }: Shortage) => [
@@ -307,10 +331,13 @@ export const ja = {
         ? [`${noVariety}食分は、料理の種類が足りません（同じ料理は週1回、お店は週${maxProviders}つまでにしています）。`]
         : []),
     ],
-    itemsHint: (hint: ItemsHint) =>
-      hint.type === "budget" ? `1食の予算を${yen(hint.price)}にすると見つかります。`
-      : hint.type === "kind" ? `食べたいものを「${kinds.any}」にすると、${hint.count}件見つかります。`
-      : "選んだ日に受け取れて、条件に合う食事が出ていません。",
+    loosening: (hint: Loosening, efforts: EffortNames, unit: "食" | "件") =>
+      hint.type === "effort" ? `手間の上限を「${efforts[hint.effort]}」にすると、${hint.count}${unit}増やせます。`
+      : `受け取りを「どちらでも」にすると、${hint.count}${unit}増やせます。`,
+    itemsHint: (hint: Exclude<ItemsHint, Loosening>) =>
+      hint.type === "budget" ? `1品の予算を${yen(hint.price)}にすると見つかります。`
+      : hint.type === "kind" ? `料理を「${kinds.any}」にすると、${hint.count}件見つかります。`
+      : "選んだ日に食べられて、条件に合う商品が出ていません。",
     guide: "文章での依頼は、まだ読み取れません。操作パネルで条件を選ぶと、献立や商品をさがせます。",
   },
 };

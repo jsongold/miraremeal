@@ -18,7 +18,7 @@ function offer(menu: number, provider: number, day = 0, over: Partial<Offer> = {
   return {
     id: `${menu}-${day}-${mealTime}`, menuId: `menu-${menu}`, name: `料理${menu}`, kind: "meat",
     level: 4, role: "set", method: "pickup", homeMinutes: 0, needsCooking: false, cookingSteps: [],
-    storageId: "chilled", remaining: 20, shippingFee: 0,
+    storageId: "chilled", cuisine: null, remaining: 20, shippingFee: 0,
     price: 800, image: null, kcal: 500, protein: 20, fat: 14, carbs: 70, salt: 2, allergens: [],
     providerId: `provider-${provider}`, providerName: `店${provider}`, pickupDate, mealTime,
     pickupStart, pickupEnd: pickupStart, consumeBy: new Date(pickupStart.getTime() + 5 * 60 * 60 * 1000),
@@ -43,7 +43,7 @@ const staple = (menu: number, provider: number, over: Partial<Offer> = {}) =>
 function conditions(over: Partial<SearchConditions> = {}): SearchConditions {
   return {
     mode: "plan", lunchDays: [0], dinnerDays: [], budget: 5000, kind: "any", goal: "balance",
-    maxEffort: "cook", priorities: [], freshMethod: "pickup", ...over,
+    maxEffort: "cook", priorities: [], method: "any", freshMethod: "pickup", ...over,
   };
 }
 
@@ -234,8 +234,36 @@ describe("findItems", () => {
       offer(3, 1, 0, { ...fish, price: 901 }), offer(4, 1, 0), offer(6, 1, 2, fish),
     ];
     const found = findItems(
-      conditions({ mode: "items", lunchDays: [0, 1], budget: 900, kind: "fish", goal: "protein" }), offers,
+      conditions({ mode: "items", lunchDays: [0, 1], budget: 900, kind: "fish", goal: "protein" }), offers, MONDAY, RULES,
     );
     expect(found.map((o) => o.id)).toEqual(["2-0-lunch", "5-0-lunch", "1-0-lunch"]);
+  });
+
+  const find = (over: Partial<SearchConditions>, offers: Offer[]) =>
+    findItems(conditions({ mode: "items", budget: 1200, ...over }), offers, MONDAY, RULES).map((o) => o.menuId.slice(5));
+
+  it("届く品は、選んだ日のどれかに期限内で食べられるものだけ出す", () => {
+    const chilled = stocked(1, 1, 3);
+    expect(find({ lunchDays: [0] }, [chilled])).toEqual(["1"]);
+    expect(find({ lunchDays: [4] }, [chilled])).toEqual([]);
+    expect(find({ lunchDays: [4, 1] }, [chilled])).toEqual(["1"]);
+  });
+
+  it("和食と洋食でも絞れる。分けていない商品は、どちらにも出さない", () => {
+    const offers = [offer(1, 1, 0, { cuisine: "japanese" }), offer(2, 1, 0, { cuisine: "western" }), offer(3, 1)];
+    expect(find({ kind: "japanese" }, offers)).toEqual(["1"]);
+    expect(find({ kind: "any" }, offers)).toHaveLength(3);
+  });
+
+  it("重視するものを選ぶと、その順に寄せる。副菜と主食は最後に出す", () => {
+    const offers = [
+      side(1, 1, { price: 200, protein: 99 }),
+      offer(2, 1, 0, { price: 900, protein: 30 }),
+      stocked(3, 1, 6, { level: 3, role: "set", price: 600, protein: 25, homeMinutes: 10 }),
+      offer(4, 1, 0, { price: 700, protein: 10 }),
+    ];
+    expect(find({ goal: "protein" }, offers)).toEqual(["2", "3", "4", "1"]);
+    expect(find({ goal: "protein", priorities: ["price"] }, offers)).toEqual(["3", "4", "2", "1"]);
+    expect(find({ goal: "protein", priorities: ["ease"] }, offers)[0]).toBe("2");
   });
 });

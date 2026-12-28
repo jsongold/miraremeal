@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "./db";
-import type { PlanningRules, Preferences } from "./types";
+import type { PanelConditions, PlanningRules, Preferences } from "./types";
 
 // 設定は settings の表に持つ。変更は行を足して行うので、変えた人と日時が残る。
 
@@ -30,3 +30,16 @@ export const getPlanningRules = cache(async () =>
 export type PreferenceSettings = { budgets: number[]; initial: Omit<Preferences, "areaId"> };
 
 export const getPreferenceSettings = cache(() => readSetting<PreferenceSettings>("preferences"));
+
+type PanelField = "days" | "budget" | "priorities" | "effort" | "kind" | "goal" | "method";
+export type BudgetRange = { min: number; max: number; step: number };
+
+/** 操作パネルに出す条件。fields は最初から見せ、moreFields は開いて選ぶ */
+export type PanelSettings = {
+  fields: PanelField[];
+  moreFields: PanelField[];
+  kinds: PanelConditions["kind"][];
+  budgets: Record<PanelConditions["mode"], BudgetRange>;
+};
+
+export const getPanelSettings = cache(() => readSetting<PanelSettings>("panel"));

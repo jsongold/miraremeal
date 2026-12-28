@@ -2,8 +2,9 @@ import Link from "next/link";
 import { Tape } from "@/components/tape";
 import { addDays, jstDate, mondayOf, weekdayOf } from "@/lib/dates";
 import type { Messages } from "@/lib/i18n/messages";
-import { getMessages } from "@/lib/i18n/server";
+import { getLocale, getMessages } from "@/lib/i18n/server";
 import { lacksStaple, mealMinutes, mealNutrition, sameSlot } from "@/lib/planner";
+import { getEffortNames } from "@/lib/preferences";
 import type { Meal, Plan, PlanMeal } from "@/lib/types";
 import { type CardActions, DismissButton, SaveButton, TuneButtons } from "./action-button";
 import styles from "./cards.module.css";
@@ -76,6 +77,7 @@ function MealRow({ meal, plan, changed, m }: { meal: PlanMeal; plan: Plan; chang
 /** 1週間の献立の提案。actions を渡すと、調整、保存、見送りができる。チャットの外でも使える */
 export async function PlanCard({ plan, now, actions }: { plan: Plan; now: Date; actions?: CardActions }) {
   const m = await getMessages();
+  const efforts = await getEffortNames(await getLocale());
   const title = planTitle(plan, now, m);
   const { meals, notice, proposalId } = plan;
   const summary = m.cards.planSummary(meals.length, plan.total);
@@ -95,7 +97,7 @@ export async function PlanCard({ plan, now, actions }: { plan: Plan; now: Date; 
         <h2>{title}</h2>
         <span className="muted">{summary}</span>
       </div>
-      {!suggestion && <p className={`muted ${styles.conditions}`}>{m.cards.conditions(plan.conditions)}</p>}
+      {!suggestion && <p className={`muted ${styles.conditions}`}>{m.cards.conditions(plan.conditions, efforts)}</p>}
       {suggestion && first && (
         <div className={styles.hero}>
           <MealImage src={first.dishes[0]!.image} width={224} />

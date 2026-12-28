@@ -130,20 +130,32 @@
 .note:empty { display: none; }
 
 .panel {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: none;
   flex-direction: column;
   gap: 8px;
   max-height: calc(100dvh - 48px);
-  padding: 8px 16px max(16px, env(safe-area-inset-bottom));
+  padding: 8px 16px 0;
   overflow-y: auto;
   border-radius: 20px 20px 0 0;
   background: var(--surface);
 }
 .panel > * { flex: none; }
+/* 条件が多くて画面に収まらないときも、さがすボタンは見えるようにする */
+.submit {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 0 -16px;
+  padding: 8px 16px max(16px, env(safe-area-inset-bottom));
+  background: var(--surface);
+}
+.submit > button { width: 100%; }
 
 .line { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; }
-.line > span:first-child { font-size: 13px; }
+.line > span:first-child { font-size: 12px; }
 .choices { display: flex; flex-wrap: wrap; gap: 4px; }
 .choices :global(.chip) { padding: 0 7px; }
 .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
@@ -172,7 +184,9 @@
   font-size: 12px;
   line-height: 20px;
 }
-.panelFooter u { display: inline-block; }
+.panelFooter button:last-child { margin-left: auto; }
+.excluded { font-size: 13px; line-height: 20px; }
+.excluded u { display: inline-block; }
 .panelFooter button {
   flex: none;
   min-height: 44px;

@@ -1,4 +1,4 @@
-import { addDays, weekdayOf } from "./dates";
+import { addDays } from "./dates";
 import type {
   Meal, MealSlot, MealTime, NutritionGoal, Offer, PanelConditions, PlanningRules, Priority, ReasonCode,
   SearchConditions, Weekday,
@@ -89,7 +89,9 @@ function freshness(offer: Offer, slot: MealSlot): number {
   return held === 0 ? 1 : Math.max(0, 1 - held / life);
 }
 
-const matchesKind = (meal: Meal, kind: SearchConditions["kind"]) => kind === "any" || meal.dishes[0]?.kind === kind;
+const isKind = (offer: Offer, kind: SearchConditions["kind"]) =>
+  kind === "any" || offer.kind === kind || offer.cuisine === kind;
+const matchesKind = (meal: Meal, kind: SearchConditions["kind"]) => meal.dishes[0] !== undefined && isKind(meal.dishes[0], kind);
 
 /** 品質。味の評価はまだないので、食べる日の鮮度と、食べたいものとの一致で決める */
 export function mealQuality(meal: Meal, { kind }: Pick<SearchConditions, "kind">): number {
@@ -401,20 +403,45 @@ export function tuneWeek<M extends Meal>(
 
 // 商品を探す ----------------------------------------------------------------
 
-/** 条件に合う商品を、料理ごとに1件（いちばん早い受取）にして、栄養の目標に近い順に並べる */
-export function findItems(conditions: PanelConditions, offers: Offer[]): Offer[] {
-  const earliest = new Map<string, Offer>();
+/**
+ * 条件に合う商品を、料理ごとに1つだけ、栄養の目標に近い順に並べる。
+ * 重視するものを選んでいれば、その点も足す。副菜と主食は、1食分の品と主菜のあとに出す。
+ */
+export function findItems(
+  conditions: PanelConditions,
+  offers: Offer[],
+  weekStart: string,
+  { weights }: Pick<PlanningRules, "weights">,
+): Offer[] {
+  const slots = wantedSlots(conditions, weekStart);
+  const earliest = new Map<string, Meal>();
   for (const offer of offers) {
-    if (offer.price > conditions.budget) continue;
-    if (conditions.kind !== "any" && offer.kind !== conditions.kind) continue;
-    const days = offer.mealTime === "lunch" ? conditions.lunchDays : conditions.dinnerDays;
-    if (!days.includes(weekdayOf(offer.pickupDate))) continue;
-    const found = earliest.get(offer.menuId);
-    if (!found || offer.pickupStart < found.pickupStart) earliest.set(offer.menuId, offer);
+    if (offer.price > conditions.budget || !isKind(offer, conditions.kind)) continue;
+    const slot = slots.find((s) => canEat(offer, s));
+    if (!slot) continue;
+    const found = earliest.get(offer.menuId)?.dishes[0];
+    if (!found || offer.pickupStart < found.pickupStart) earliest.set(offer.menuId, { ...slot, dishes: [offer] });
   }
-  const distance = (offer: Offer) => distanceFromGoal({ dishes: [offer] }, conditions.goal);
-  return [...earliest.values()].sort((a, b) => {
-    const [x, y] = [distance(a), distance(b)];
-    return (x === y ? 0 : x - y) || a.price - b.price || byText(a.menuId, b.menuId);
-  });
+  const meals = [...earliest.values()];
+  const closeness = (measure: (meal: Meal) => number) => {
+    const close = closenessIn(meals.map(measure));
+    return (meal: Meal) => close(measure(meal));
+  };
+  const nutrition = closeness((meal) => distanceFromGoal(meal, conditions.goal));
+  const tradeoffs = {
+    price: closeness(mealPrice),
+    quality: closeness((meal) => -mealQuality(meal, { kind: "any" })),
+    ease: closeness(mealMinutes),
+  };
+  const { priorities } = conditions;
+  const score = (meal: Meal) =>
+    weights.nutrition * nutrition(meal) +
+    (priorities.length > 0 ? weights.tradeoff * average(priorities.map((p) => tradeoffs[p](meal))) : 0);
+  const isExtra = (offer: Offer) => Number(offer.role === "side" || offer.role === "staple");
+  return meals
+    .map((meal) => ({ offer: meal.dishes[0]!, score: score(meal) }))
+    .sort((a, b) =>
+      isExtra(a.offer) - isExtra(b.offer) || b.score - a.score || a.offer.price - b.offer.price
+      || byText(a.offer.menuId, b.offer.menuId))
+    .map(({ offer }) => offer);
 }

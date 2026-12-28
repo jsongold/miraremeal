@@ -12,6 +12,7 @@ const offerColumns = (locale: Locale) => db()`
   case when method = 'delivery' then coalesce((select f.fee from shipping_fees f
     where f.provider_id = offer_details.provider_id and f.area_id = offer_details.area_id), 0) else 0
   end as shipping_fee,
+  (select m.cuisine from menus m where m.id = menu_id) as cuisine,
   coalesce(name_translations ->> ${locale}::text, name) as name, kind, price, image, kcal, protein, fat, carbs, salt,
   allergens, provider_id, provider_name, pickup_date::text as pickup_date, meal_time,
   pickup_start, pickup_end, consume_by, order_deadline`;
@@ -35,7 +36,7 @@ export async function getOffers(ids: string[], locale: Locale): Promise<Offer[]>
  */
 export async function findOffers(
   prefs: Pick<Preferences, "areaId" | "excludedAllergens">,
-  conditions: Pick<SearchConditions, "maxEffort" | "freshMethod">,
+  conditions: Pick<SearchConditions, "maxEffort" | "method" | "freshMethod">,
   from: DateString, until: DateString, now: Date, locale: Locale,
 ): Promise<Offer[]> {
   const rows = await db()<OfferRow[]>`
@@ -43,7 +44,10 @@ export async function findOffers(
     where area_id = ${prefs.areaId}
       and effort in (select id from efforts
         where rank <= (select rank from efforts where id = ${conditions.maxEffort}))
-      and (level < 4 or method = ${conditions.freshMethod})
+      and case ${conditions.method}::text
+        when 'any' then true
+        when 'registered' then level < 4 or method = ${conditions.freshMethod}
+        else method = ${conditions.method} end
       and (method = 'pickup' or exists (select from shipping_fees f
         where f.provider_id = offer_details.provider_id and f.area_id = offer_details.area_id))
       and pickup_date >= ${from}::date and pickup_date < ${until}::date
@@ -51,13 +55,19 @@ export async function findOffers(
       and remaining > 0
       and not allergens && ${prefs.excludedAllergens}::text[]
     order by pickup_start, id`;
-  return rows.map(toOffer);
+  const offers = rows.map(toOffer);
+  // できたては店でも配送でも受け取れるとき、登録した受け取り方だけを残す
+  const freshKey = (o: Offer) => `${o.menuId} ${o.pickupDate} ${o.mealTime}`;
+  const registered = new Set(
+    offers.filter((o) => o.level === 4 && o.method === conditions.freshMethod).map(freshKey),
+  );
+  return offers.filter((o) => o.level < 4 || o.method === conditions.freshMethod || !registered.has(freshKey(o)));
 }
 
 /** その週（月曜始まり）の食事に使える品。前の週に届く分も含む */
 export const findWeekOffers = (
   prefs: Pick<Preferences, "areaId" | "excludedAllergens">,
-  conditions: Pick<SearchConditions, "maxEffort" | "freshMethod">,
+  conditions: Pick<SearchConditions, "maxEffort" | "method" | "freshMethod">,
   weekStart: DateString, now: Date, locale: Locale,
 ) => findOffers(prefs, conditions, addDays(weekStart, -7), addDays(weekStart, 7), now, locale);
 
