@@ -7,16 +7,16 @@ import type { RightStatus } from "../order-views";
 import type { ReviseFailure } from "../proposals";
 import type { SearchQuery } from "../search";
 import type {
-  DateString, MealSlot, MealTime, Method, NutritionGoal, Offer, PanelConditions, PlanNotice, Priority,
-  Shortage, Weekday,
+  DateString, FoodType, MealSlot, MealTime, Method, NutritionGoal, Offer, PanelConditions, PlanNotice, Priority,
+  Weekday,
 } from "../types";
 
 // Japanese text for the UI. Other languages follow this shape (Messages).
 
 const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"];
 const mealTimes: Record<MealTime, string> = { lunch: "昼", dinner: "夜" };
-const kinds: Record<PanelConditions["kind"], string> = {
-  any: "おまかせ", meat: "肉", fish: "魚", vegetable: "野菜", japanese: "和食", western: "洋食",
+const kinds: Record<FoodType, string> = {
+  meat: "肉", fish: "魚", vegetable: "野菜", japanese: "和食", western: "洋食",
 };
 const storages: Record<Offer["storageId"], string> = { ambient: "常温", chilled: "冷蔵", frozen: "冷凍" };
 
@@ -99,14 +99,11 @@ export const ja = {
   preferences: {
     names: {
       allergens: "除くアレルゲン", days: "食べる日", budget: "1食の予算", effort: "手間の上限", priorities: "重視するもの",
-      goal: "栄養の目標", freshMethod: "できたての受け取り", area: "受け取るエリア", weekly: "毎週のおすすめ",
+      goal: "栄養の目標", freshMethod: "できたての受け取り", area: "受け取るエリア",
     } as Record<PreferenceName, string>,
     priorityNames: { price: "価格", quality: "品質", ease: "手間の少なさ" } as Record<Priority, string>,
     methods: { pickup: "お店で受け取り", delivery: "配送" } as Record<Method, string>,
     moreAllergens: (count: number) => `ほかの${count}品目`,
-    weeklyYes: "毎週受け取る",
-    weeklyNo: "受け取らない",
-    suggestionsNote: "好みに合わせて1週間分の食事を提案し、そのまま購入へ進める機能です。いつでも止められます。",
     title: "献立の好み",
     close: "好みを閉じる",
     /** Where the picker needs more than the name of the row */
@@ -118,8 +115,7 @@ export const ja = {
     noPriorities: "特にない",
     upTo: (amount: number) => `${yen(amount)}まで`,
     atMost: (meals: number, total: number) => `${meals}食で最大${yen(total)}。送料は別です。`,
-    followNote: "変えると、今の献立も組み直します。保存した献立は変わりません。",
-    followFailed: "保存しましたが、今の献立は組み直せませんでした。",
+    followNote: "変えると、おまかせの品も変わります。Orders の品は変わりません。",
     noDays: "食べる日を、昼か夜から1日以上選んでください。",
     invalid: "保存できない項目がありました。ページを読み込み直して、もう一度選んでください。",
     failed: "保存できませんでした。もう一度試してください。",
@@ -151,47 +147,32 @@ export const ja = {
     changeFailed: "変えられませんでした。もう一度試してください。",
   },
 
-  /** The suggestion and the cards that are answered by tapping */
+  /** The set of dishes the app picks, and its messages */
   plan: {
-    suggestion: "おすすめの注文",
-    learned: "分かったこと",
+    suggestion: "おまかせ",
     settings: "くわしく",
     count: (count: number) => `${count}品`,
+    /** Orders already has some dishes */
+    rest: (count: number) => `あと${count}品`,
     details: (name: string) => `くわしく: ${name}`,
-    like: (name: string) => `いいね: ${name}`,
-    avoid: (name: string) => `ちがう: ${name}`,
-    likes: (name: string) => `${name}が好き`,
-    avoids: (name: string) => `${name}は出さない`,
-    unmark: (label: string) => `${label}。押すと取り消します`,
-    correct: (label: string) => `${label}。押すと変えられます`,
-    light: "さっぱり",
-    rich: "こってり",
+    swap: "ほかの品に入れ替える",
+    noOther: "今の条件では、ほかの組み合わせがありません。",
+    order: (count: number) => `${count}品を Orders に入れる`,
+    setChanged: "品が変わりました。もう一度確かめてください。",
+    complete: "1週間分の品が、Orders にそろっています。",
+    toOrders: "Orders を見る",
+    choose: "選び方",
+    types: "商品の種類",
+    kinds: "食べ物の種類",
     upTo: (amount: number) => `1食${yen(amount)}まで`,
-    one: "1食",
-    limit: "まで",
-    leaveOut: "食べられないもの",
-    nothing: "なし",
-    others: "ほか",
-    withoutNames: (names: string[]) => `${names.join("、")}を除く`,
-    withoutNone: "除くものなし",
-    /** What is left out, for the text under the items. null when not answered yet */
+    shipping: (fee: number) => (fee === 0 ? "送料はかかりません。" : `送料は別に${yen(fee)}です。`),
+    deadline: (at: string) => `Orders の品は、${at}までに注文してください。`,
+    /** What is left out. null when not answered yet */
     leftOut: (names: string[] | null) =>
-      names === null ? "食べられないものは、まだ選んでいません。"
-      : names.length > 0 ? `${names.join("、")}を使う品は、お店の登録をもとに外しています。` : "アレルゲンで外している品はありません。",
-    notFitting: (names: string[]) => `${names.join("、")}は、条件に合わないため入っていません。`,
-    effortRaised: "選んだ種類に合わせて、手間の上限より手間のかかる品も入れています。",
-    raise: (amount: number) => `1食${yen(amount)}までにする`,
-    types: "食事の種類",
-    fat: "味の好み",
-    budget: "1食の予算",
-    dishes: "好みの品",
-    skip: "次へ",
-    decide: "確認へ進む",
-    changed: (count: number, total: number) => `${count}品変えました。合計${yen(total)}です。`,
-    resized: (count: number, total: number) => `${count}品になりました。合計${yen(total)}です。`,
-    unchanged: "今の品で合っています。",
+      names === null ? "アレルゲン: 未設定" : names.length > 0 ? `除外: ${names.join("、")}` : "アレルゲン: 除くものなし",
+    raise: (amount: number, count: number) => `1食${yen(amount)}までにして、${count}品増やす`,
+    missing: (count: number) => `あと${count}品は、条件に合う品がありません。`,
     toCurrent: "今のおすすめを見る",
-    save: "保存",
   },
 
   cards: {
@@ -261,25 +242,21 @@ export const ja = {
 
   search: {
     title: "Search",
-    text: "料理名、お店",
-    level: "加工の段階",
-    allLevels: "全部",
-    allNote: "食材から、できたての食事まで一緒に選べます。",
-    date: "食べる日",
-    anyDate: "いつでも",
-    meal: "昼か夜",
-    anyMeal: "昼と夜",
-    more: (count: number) => (count ? `絞り込み（${count}）` : "絞り込み"),
+    results: "商品",
+    filters: "絞り込み",
+    foods: "食べ物の種類",
+    fields: { level: "加工の段階", price: "1食の上限", text: "料理名、お店", more: "そのほか" },
+    open: (count: number) => (count ? `ほかの条件を開く（${count}件を指定中）` : "ほかの条件を開く"),
+    shut: "ほかの条件を閉じる",
     any: "指定しない",
     names: {
-      effort: "手間", minutes: "作業時間", price: "価格", method: "受け取り", storage: "保存", kcal: "エネルギー",
+      effort: "手間", minutes: "作業時間", method: "受け取り", storage: "保存", kcal: "エネルギー",
       protein: "たんぱく質", salt: "食塩相当",
     },
     methods: { any: "どちらでも", pickup: "お店", delivery: "配送" } as Record<SearchQuery["method"], string>,
     upTo: (value: string) => `${value}まで`,
     atLeast: (value: string) => `${value}以上`,
     minutes: (n: number) => (n === 0 ? "0分" : `${n}分`),
-    clear: "条件を消す",
     count: (n: number) => `${n}件`,
     sort: "並べ方",
     sorts: {
@@ -287,15 +264,17 @@ export const ja = {
     } as Record<SearchQuery["sort"], string>,
     /** null if never answered */
     excluded: (names: string[] | null) => names ? `除外: ${names.join("、") || "なし"}` : "アレルゲン: 未設定",
-    empty: "条件に合う商品がありません。条件を減らすと、見つかることがあります。",
-    add: (name: string) => `${name}をカートに入れる`,
+    empty: "今、注文できる商品がありません。",
+    noMatch: "条件に合う商品がありません。",
+    clear: "絞り込みを外す",
+    pick: (name: string) => `${name}を選ぶ`,
+    picked: (n: number) => `選んだ${n}品`,
+    decideDays: "届ける日を決める",
   },
   item: {
     back: "戻る",
     work: ({ level, homeMinutes, needsCooking, storageId }: Offer) =>
       level === 4 ? "できたて" : `${needsCooking ? "加熱" : "温める"}${homeMinutes}分、${storages[storageId]}`,
-    receiving: ({ method, pickupDate, mealTime, pickupStart }: Offer) =>
-      method === "pickup" ? `${date(pickupDate)}の${mealTimes[mealTime]}にお店で受け取り` : `${dateTime(pickupStart)}から配送`,
     summary: (level: string, provider: string) => `${level}、1人前。${provider}`,
     steps: "仕上げ方",
     needsCooking: "加熱が必要です。",
@@ -323,17 +302,9 @@ export const ja = {
     excluded: "あなたが除いているアレルゲンを含みます。献立には入れられません。",
     closed: "この商品の注文は締め切られました。",
     soldOut: "この商品は売り切れました。",
-    add: "カートに入れる",
+    pick: "選ぶ",
+    picked: "選びました。押すと外します",
     close: "閉じる",
-    chooseOwn: "入れる食事を自分で選ぶ",
-    chooseMeal: "どの食事に入れますか？",
-    chooseNote: "選ぶと、価格と手間の差を見てから決められます。",
-    now: (names: string[]) => `今は、${names.join("、")}`,
-    weekOf: (weekStart: DateString) => `${date(weekStart)}からの献立`,
-    saved: "保存中",
-    noPlan: "入れられる食事が、今の献立にありません。食べられる日、手間の上限、受け取り方が合わないか、主菜のない食事です。",
-    noPreferences: "先に、Plan で1週間の献立を組んでください。",
-    openChat: "Plan を開く",
   },
 
   orders: {
@@ -473,29 +444,6 @@ export const ja = {
     failed: "保存できませんでした。もう一度試してください。",
     lines: ({ name, postalCode, address, building, phone }: Address) =>
       [name, `〒${postalCode.slice(0, 3)}-${postalCode.slice(3)} ${address}`, building, phone].filter(Boolean),
-  },
-
-  /** System text shown in the chat */
-  talk: {
-    notPlaced: (name: string) => `${name}は、今の提案に入れられませんでした。`,
-    cartProblems: {
-      excluded: "除いているアレルゲンを含みます。",
-      unavailable: "締め切りを過ぎたか、売り切れています。",
-      conditions: "手間の上限か、受け取り方の条件に合いません。",
-      week: "提案の週の、選んだ日に食べられません。",
-      main: "一緒に食べる主菜のある日がありません。",
-      already: "もう提案に入っています。",
-    },
-    shortage: ({ missing, overBudget, raise, noOffer, noVariety, maxProviders }: Shortage) => [
-      `${missing}食分が足りません。`,
-      ...(overBudget === 0 ? []
-        : raise ? [`1食の予算を${yen(raise.budget)}にすると、${raise.count}食増やせます。`]
-        : [`${overBudget}食分は、1食の予算に収まる食事がありません。`]),
-      ...(noOffer > 0 ? [`${noOffer}食分は、その日に食べられる食事がありません。`] : []),
-      ...(noVariety > 0
-        ? [`${noVariety}食分は、料理の種類が足りません（同じ料理は週1回、お店は週${maxProviders}つまでにしています）。`]
-        : []),
-    ],
   },
 };
 

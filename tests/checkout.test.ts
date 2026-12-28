@@ -3,7 +3,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { type Address, parseAddress } from "@/lib/address-fields";
 import type * as Addresses from "@/lib/addresses";
 import type * as Auth from "@/lib/auth";
-import type * as Chat from "@/lib/chat";
 import { reviewPlan } from "@/lib/checkout";
 import { addDays, jstDate, mondayOf } from "@/lib/dates";
 import type { db as Db } from "@/lib/db";
@@ -13,7 +12,7 @@ import type * as Prefs from "@/lib/preferences";
 import type * as Proposals from "@/lib/proposals";
 import type { SearchConditions, Plan, Preferences } from "@/lib/types";
 import { resetDatabase } from "../scripts/reset";
-import { storedPlans } from "./stored-plans";
+import { storedPlans, storePlan } from "./stored-plans";
 
 const jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
@@ -49,12 +48,11 @@ describe("order review", () => {
   };
   const CONDITIONS: SearchConditions = {
     freshMethod: PREFS.freshMethod,
-    mode: "plan", lunchDays: [0, 1, 2], dinnerDays: [], budget: 1200, kind: "any", goal: "balance", maxEffort: "heat",
+    mode: "plan", lunchDays: [0, 1, 2], dinnerDays: [], budget: 1200, kinds: [], goal: "balance", maxEffort: "heat",
     priorities: [], method: "delivery",
   };
   let db: typeof Db;
   let auth: typeof Auth;
-  let chat: typeof Chat;
   let offers: typeof Offers;
   let prefs: typeof Prefs;
   let proposals: typeof Proposals;
@@ -74,7 +72,6 @@ describe("order review", () => {
     delete process.env.VERCEL;
     ({ db } = await import("@/lib/db"));
     auth = await import("@/lib/auth");
-    chat = await import("@/lib/chat");
     offers = await import("@/lib/offers");
     prefs = await import("@/lib/preferences");
     proposals = await import("@/lib/proposals");
@@ -84,7 +81,7 @@ describe("order review", () => {
     jar.clear();
     ({ id: userId } = await auth.startGuest());
     await prefs.savePreferences(userId, PREFS);
-    await chat.buildSuggestion(userId, PREFS, CONDITIONS, EARLY);
+    await storePlan(userId, PREFS, CONDITIONS, EARLY);
     plan = (await plansOf(userId))[0]!;
   });
   afterAll(async () => {
@@ -141,7 +138,7 @@ describe("order review", () => {
     // One meal made of a main with sides, so that no other meal shares the dishes
     await db()`update offers set status = 'stopped' where menu_id in (select id from menus where role = 'set')`;
     try {
-      await chat.buildSuggestion(userId, PREFS, { ...CONDITIONS, lunchDays: [0] }, EARLY);
+      await storePlan(userId, PREFS, { ...CONDITIONS, lunchDays: [0] }, EARLY);
     } finally {
       await db()`update offers set status = 'open'`;
     }
@@ -190,10 +187,10 @@ describe("order review", () => {
     const member = (await auth.getUser())!;
     const own = { ...PREFS, excludedAllergens: ["egg"] };
     await prefs.savePreferences(member.id, own);
-    await chat.ensureWeeklySuggestion(member.id, own, EARLY);
+    await storePlan(member.id, own, CONDITIONS, EARLY, "suggestion");
 
     jar.set("session", guestSession);
-    await chat.ensureWeeklySuggestion(userId, PREFS, EARLY);
+    await storePlan(userId, PREFS, CONDITIONS, EARLY, "suggestion");
     const suggestion = (await plansOf(userId)).find((p) => p.source === "suggestion")!;
     await auth.requestLogin(email, suggestion.proposalId);
     expect((await auth.getUser())!.id).toBe(member.id);

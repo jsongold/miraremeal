@@ -1,14 +1,13 @@
 import "server-only";
 import type { TransactionSql } from "postgres";
 import { fromStored, type Stored, toStored } from "./budget";
-import { jstDate, mondayOf } from "./dates";
 import { db } from "./db";
 import type { Locale } from "./i18n/locales";
 import { DEFAULT_LOCALE } from "./i18n/locales";
 import { findWeekOffers, getOffers, listLevels } from "./offers";
 import {
   canEat, checkChange, findCandidates, isMeal, mealMinutes, mealPrice, sameSlot, shippingOf, usableOffers, wantedSlots,
-  weekStock, withDish, type Violation,
+  weekStock, type Violation,
 } from "./planner";
 import { getPanelSettings, getPlanningRules } from "./settings";
 import type {
@@ -16,9 +15,6 @@ import type {
 } from "./types";
 
 // Meal plan proposals. Every change makes a new version, and old versions can no longer change.
-
-/** How many plans to offer as places to put an item */
-const MAX_PLACEMENT_PLANS = 3;
 
 // Read ---------------------------------------------------------------------
 
@@ -333,46 +329,6 @@ export async function savePlan(
     await addEvent(tx, proposalId, saved ? "save" : "unsave", now);
     return null;
   });
-}
-
-// Put an item into a plan --------------------------------------------------
-
-export type Placement = {
-  plan: Pick<Plan, "proposalId" | "source" | "weekStart" | "saved">;
-  /** problem is the weekly rule that adding it would break */
-  meals: { meal: PlanMeal; offerId: string; problem: Violation | null }[];
-};
-
-/** The user's proposals and meals that can take the dish. Only days that fit the plan's conditions, stock and allergens */
-export async function getPlacements(
-  userId: string, prefs: Preferences, menuId: string, locale: Locale, now = new Date(),
-): Promise<Placement[]> {
-  const groups = await db()<{ groupId: string }[]>`
-    select group_id from proposals
-    where user_id = ${userId} and status = 'proposed' and week_start >= ${mondayOf(jstDate(now))}::date
-      and conditions -> 'draft' is null
-    order by created_at desc limit ${MAX_PLACEMENT_PLANS}`;
-  const plans = await getPlans(userId, groups.map((g) => g.groupId), locale);
-  const rules = await getPlanningRules();
-  const placements = await Promise.all(plans.map(async (plan): Promise<Placement> => {
-    const { conditions, weekStart, proposalId, source, saved } = plan;
-    const offers = weekStock(await findWeekOffers(prefs, conditions, weekStart, now, locale), weekStart)
-      .filter((o) => o.menuId === menuId);
-    const meals = plan.meals.flatMap((meal) => {
-      const offer = offers.find((o) => canEat(o, meal));
-      // Sides and staples only go with a main
-      const fits = offer && (offer.role === "set" || offer.role === "main" || meal.dishes[0]!.role === "main");
-      if (!fits || meal.dishes.some((d) => d.menuId === menuId)) return [];
-      const changed: Meal = { ...meal, dishes: withDish(meal.dishes, offer, []) };
-      const week = checkChange(plan.meals, plan.meals.indexOf(meal), changed, limitsOf(plan, rules));
-      return [{ meal, offerId: offer.id, problem: typeof week === "string" ? week : null }];
-    });
-    return { plan: { proposalId, source, weekStart, saved }, meals };
-  }));
-  const order = groups.map((g) => g.groupId);
-  const groupOf = new Map(plans.map((p) => [p.proposalId, p.groupId]));
-  return placements.filter((p) => p.meals.length > 0)
-    .sort((a, b) => order.indexOf(groupOf.get(a.plan.proposalId)!) - order.indexOf(groupOf.get(b.plan.proposalId)!));
 }
 
 // Edit a meal --------------------------------------------------------------

@@ -191,7 +191,7 @@ function pickWeek(offers: Offer[], menuIds: string[], prefs: Preferences, now: D
 }
 
 const conditionsOf = (prefs: Preferences): SearchConditions => ({
-  mode: "plan", lunchDays: prefs.lunchDays, dinnerDays: prefs.dinnerDays, budget: prefs.mealBudget, kind: "any",
+  mode: "plan", lunchDays: prefs.lunchDays, dinnerDays: prefs.dinnerDays, budget: prefs.mealBudget, kinds: [],
   goal: prefs.nutritionGoal, maxEffort: prefs.maxEffort, priorities: prefs.priorities, method: "any",
   freshMethod: prefs.freshMethod, draft: true,
 });

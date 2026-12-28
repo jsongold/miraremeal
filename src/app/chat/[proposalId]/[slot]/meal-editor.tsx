@@ -17,11 +17,11 @@ import styles from "./meal-editor.module.css";
 const totalOf = (meals: Meal[]) => meals.reduce((sum, m) => sum + mealPrice(m), 0) + shippingOf(meals);
 const idsOf = (meal: Meal) => meal.dishes.map((d) => d.id).sort().join();
 
-/** Pick the main and sides of a meal while seeing the change in price and work. adding is a dish brought from the item page */
-export function MealEditor({ plan, meal, offers, candidates, levels, rules, adding }: MealEditorData & { adding?: Offer }) {
+/** Pick the main and sides of a meal while seeing the change in price and work. */
+export function MealEditor({ plan, meal, offers, candidates, levels, rules }: MealEditorData) {
   const messages = useMessages();
   const m = messages.meal;
-  const [dishes, setDishes] = useState(() => (adding ? withDish(meal.dishes, adding, candidates) : meal.dishes));
+  const [dishes, setDishes] = useState(meal.dishes);
   const [tip, setTip] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();

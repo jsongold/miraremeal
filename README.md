@@ -31,7 +31,7 @@ pnpm test                    # wipes and uses the database in TEST_DATABASE_URL
 - `src/lib/planner.ts` rules for building a meal plan. Depends on neither the database nor the UI
 - `src/lib/offers.ts` finds what can be ordered. Allergens, effort limit, deadlines, stock and delivery areas are always enforced here
 - `src/lib/proposals.ts` reads and writes meal plan proposals. Every change makes a new version and is recorded
-- `src/lib/chat.ts` reads and writes the chat, suggestions and searches
+- `src/lib/chat.ts` picks the set of dishes shown in Plan, from the settings and what Orders already has
 - `src/lib/settings.ts` which rules to use (Mode) and the available choices. Stored in the `settings` table, where changes add a row
 - `src/lib/registration.ts` when to ask for signup
 - `src/lib/saved.ts` saved items. `src/lib/order-views.ts` is how Orders is shown, and `src/lib/orders.ts` reads the rights to receive dishes

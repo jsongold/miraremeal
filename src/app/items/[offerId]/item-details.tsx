@@ -1,14 +1,12 @@
 import Link from "next/link";
-import { putInCart } from "@/app/chat/actions";
-import { CartButton, SaveButton } from "@/components/cards/action-button";
 import { MealImage } from "@/components/cards/meal-row";
+import { PickButton } from "@/components/pick-button";
 import { jstDate, jstTime } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOffers } from "@/lib/offers";
-import { getSavedMenuIds } from "@/lib/saved";
+import { getPickedMenus } from "@/lib/order-draft";
 import type { Offer } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
-import { saveItem } from "../actions";
 import styles from "../items.module.css";
 import { loadItem } from "./load-item";
 
@@ -24,10 +22,10 @@ async function findExtras(item: Offer, prefs: Awaited<ReturnType<typeof getViewe
   return [...extras.values()].slice(0, EXTRAS_SHOWN);
 }
 
-/** Item details, for the full page and for the sheet over Chat */
-export async function ItemDetails({ offerId, inChat = false, children }: {
+/** Item details, for the full page and for the sheet over another screen */
+export async function ItemDetails({ offerId, inSheet = false, children }: {
   offerId: string;
-  inChat?: boolean;
+  inSheet?: boolean;
   /** The way back, shown first */
   children: React.ReactNode;
 }) {
@@ -35,7 +33,8 @@ export async function ItemDetails({ offerId, inChat = false, children }: {
   const [{ userId, prefs }, messages] = await Promise.all([getViewer(), getMessages()]);
   const m = messages.item;
   const now = new Date();
-  const [extras, savedMenus] = await Promise.all([findExtras(item, prefs, now), userId ? getSavedMenuIds(userId) : null]);
+  const [extras, order] = await Promise.all([findExtras(item, prefs, now), userId ? getPickedMenus(userId) : []]);
+  const picked = order.some((dish) => dish.menuId === item.menuId);
   const problem = item.allergens.some((id) => prefs.excludedAllergens.includes(id)) ? m.excluded
     : item.orderDeadline <= now ? m.closed
     : item.remaining <= 0 ? m.soldOut
@@ -46,8 +45,8 @@ export async function ItemDetails({ offerId, inChat = false, children }: {
     [m.names.allergens, messages.list(item.allergenNames) || m.noAllergens],
     [m.names.effort, m.effort(item)],
     [m.names.storage, m.storages[item.storageId]],
-    // A suggestion is about the items. The order review shows the days
-    ...(inChat ? [[m.names.receive, messages.search.methods[item.method]] as [string, string]] : [
+    // Orders is where the days are decided
+    ...(inSheet ? [[m.names.receive, messages.search.methods[item.method]] as [string, string]] : [
       [m.dateTypes[item.dateType], m.lasts(item.level === 4 ? 0 : daysLeft, messages.dateTime(item.consumeBy))],
       [m.names.receive, item.method === "pickup" ? m.pickupWindow(...span) : m.deliveryWindow(...span)],
     ] as [string, string][]),
@@ -95,19 +94,20 @@ export async function ItemDetails({ offerId, inChat = false, children }: {
             <h2>{m.together}</h2>
             <div className={styles.extras}>
               {extras.map((extra) => (
-                <Link key={extra.id} href={`/items/${extra.id}`} replace={inChat} scroll={!inChat}>
+                <Link key={extra.id} href={`/items/${extra.id}`} replace={inSheet} scroll={!inSheet}>
                   <MealImage src={extra.image} width={80} />{extra.name}<b>{messages.yen(extra.price)}</b>
                 </Link>
               ))}
             </div>
           </section>
         )}
-        {!problem && <Link className={styles.own} href={`/items/${item.id}/add`}>{m.chooseOwn}</Link>}
         <div className={styles.note}><b>{m.cancelTitle}</b><p className="muted">{m.cancelNote}</p></div>
       </main>
       <footer className={styles.footer}>
-        <SaveButton id={item.menuId} saved={savedMenus?.has(item.menuId) ?? false} action={saveItem} />
-        {problem ? <p role="status">{problem}</p> : <CartButton offerId={item.id} action={putInCart.bind(null, inChat)} className="button">{m.add}</CartButton>}
+        {problem && <p role="status">{problem}</p>}
+        {(!problem || picked) && (
+          <PickButton menuId={item.menuId} name={item.name} picked={picked} className="button">{[m.pick, m.picked]}</PickButton>
+        )}
       </footer>
     </>
   );

@@ -5,7 +5,7 @@ import type { PanelConditions, Weekday } from "@/lib/types";
 const range = { min: 400, max: 2000, step: 100 };
 const days: Record<"lunchDays" | "dinnerDays", Weekday[]> = { lunchDays: [0, 1, 2, 3, 4], dinnerDays: [] };
 const valid: PanelConditions = {
-  mode: "plan", ...days, budget: 900, kind: "any", goal: "salt", maxEffort: "heat", priorities: ["price"], method: "any",
+  mode: "plan", ...days, budget: 900, kinds: [], goal: "salt", maxEffort: "heat", priorities: ["price"], method: "any",
 };
 
 describe("budget per meal", () => {
@@ -21,6 +21,16 @@ describe("budget per meal", () => {
     expect(fromStored({ ...valid, budget: 4600 }, range)).toEqual({ ...valid, budget: 1000 });
     const items = { ...valid, mode: "items" as const, budget: 850 };
     expect(fromStored(toStored(items), range)).toEqual(items);
+  });
+
+  it("reads the single type of food in older rows, and still stores it for older code", () => {
+    const old = { ...valid, kinds: undefined, mealBudget: 900 };
+    const kindsOf = (kind: "fish" | "any") => fromStored({ ...old, kind }, range).kinds;
+    expect([kindsOf("fish"), kindsOf("any")]).toEqual([["fish"], []]);
+    expect(toStored({ ...valid, kinds: ["fish"] }).kind).toBe("fish");
+    const two = toStored({ ...valid, kinds: ["fish", "western"] });
+    expect(two.kind).toBe("any");
+    expect(fromStored(two, range).kinds).toEqual(["fish", "western"]);
   });
 
   it("offers every amount in the range", () => {

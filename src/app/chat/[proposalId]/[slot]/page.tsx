@@ -7,17 +7,12 @@ import { getMealEditor } from "@/lib/proposals";
 import { isId, parseSlot } from "../../ids";
 import { MealEditor } from "./meal-editor";
 
-type Props = {
-  params: Promise<{ proposalId: string; slot: string }>;
-  searchParams: Promise<{ dish?: string | string[] }>;
-};
-
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).meal.change };
 }
 
 /** Change what is in a meal */
-export default async function MealPage({ params, searchParams }: Props) {
+export default async function MealPage({ params }: PageProps<"/chat/[proposalId]/[slot]">) {
   const { proposalId, slot: slotText } = await params;
   const slot = parseSlot(slotText);
   if (!slot || !isId(proposalId)) notFound();
@@ -27,6 +22,5 @@ export default async function MealPage({ params, searchParams }: Props) {
   const editor = await getMealEditor(user.id, prefs, proposalId, slot, await getLocale());
   // There is a newer version, or the proposal was skipped
   if (!editor) redirect("/chat");
-  const { dish } = await searchParams;
-  return <MealEditor {...editor} adding={editor.offers.find((o) => o.id === dish)} />;
+  return <MealEditor {...editor} />;
 }
