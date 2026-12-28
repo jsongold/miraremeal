@@ -525,8 +525,6 @@ export const ja = {
       hint.type === "budget" ? `1品の予算を${yen(hint.price)}にすると見つかります。`
       : hint.type === "kind" ? `料理を「${kinds.any}」にすると、${hint.count}件見つかります。`
       : "選んだ日に食べられて、条件に合う商品が出ていません。",
-    /** The link from a result to Search. names are the conditions it carries */
-    seeMore: (names: string[]) => `Search でもっと見る（${names.join("、")}）`,
     guide: "文章での依頼は、まだ読み取れません。操作パネルで条件を選ぶと、献立や商品をさがせます。",
   },
 };

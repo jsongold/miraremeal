@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parsePreferences } from "@/app/chat/parse-preferences";
-import { NO_CONDITIONS, parseQuery, queryFrom, queryString, searchDates, searchOffers, type SearchSettings } from "@/lib/search";
-import type { Offer, PanelConditions, Preferences } from "@/lib/types";
+import { NO_CONDITIONS, parseQuery, queryString, searchDates, searchOffers, type SearchSettings } from "@/lib/search";
+import type { Offer, Preferences } from "@/lib/types";
 
 const SETTINGS: SearchSettings = {
   days: 3, prices: [300, 500], minutes: [0, 5], kcals: [300], proteins: [20], salts: [1],
@@ -34,20 +34,6 @@ describe("Search", () => {
     expect(parseQuery({ level: "9", date: "2027-02-01", price: "301", sort: "x", meal: ["lunch"] }, SETTINGS, TODAY))
       .toEqual(NO_CONDITIONS);
     expect(queryString(NO_CONDITIONS)).toBe("");
-  });
-
-  it("carries over only the Chat conditions that Search has, and never goes over the budget", () => {
-    const conditions: PanelConditions = {
-      mode: "items", lunchDays: [0], dinnerDays: [], budget: 400, kind: "fish", goal: "salt", maxEffort: "heat",
-      priorities: ["price"], method: "pickup",
-    };
-    const query = queryFrom(conditions, SETTINGS);
-    expect(queryString(query)).toBe("?meal=lunch&effort=heat&method=pickup&price=300&sort=salt");
-    expect(parseQuery(Object.fromEntries(new URLSearchParams(queryString(query))), SETTINGS, TODAY)).toEqual(query);
-    expect(queryFrom({ ...conditions, budget: 200 }, SETTINGS).price).toBeNull();
-    // A weekly budget says nothing about one item
-    const plan = { ...conditions, mode: "plan", budget: 4500, dinnerDays: [1], goal: "balance", maxEffort: "cook", method: "any" } as const;
-    expect(queryFrom({ ...plan, dinnerDays: [1] }, SETTINGS)).toEqual({ ...NO_CONDITIONS, sort: "price" });
   });
 
   it("searches dish and shop names, ignoring width and case", () => {
