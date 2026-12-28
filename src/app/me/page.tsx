@@ -9,6 +9,8 @@ import { getMessages } from "@/lib/i18n/server";
 import { getPreferences } from "@/lib/preferences";
 import { getSupport } from "@/lib/settings";
 import { logOut } from "./actions";
+import { loadExcludedNames } from "./allergens/load";
+import { allergensPath } from "./allergens/path";
 import styles from "./me.module.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function MyPage() {
-  const [user, messages, support] = await Promise.all([getUser(), getMessages(), getSupport()]);
+  const [user, messages, support, excluded] = await Promise.all([getUser(), getMessages(), getSupport(), loadExcludedNames()]);
   const [prefs, address] = user ? await Promise.all([getPreferences(user.id), getAddress(user.id)]) : [null, null];
   const m = messages.me;
   return (
@@ -39,6 +41,10 @@ export default async function MyPage() {
         </section>
         <section className="card" aria-labelledby="preferences">
           <h2 id="preferences" className={styles.title}>{m.preferences}</h2>
+          <Link className={styles.row} href={allergensPath()} scroll={false}>
+            <span>{m.allergens}</span>
+            <span className={styles.value}>{excluded ? messages.list(excluded) || m.none : m.notSet}<Icon name="next" /></span>
+          </Link>
           {prefs && (
             <Link className={styles.row} href="/chat?change=weekly">
               <span>{m.weekly}</span>

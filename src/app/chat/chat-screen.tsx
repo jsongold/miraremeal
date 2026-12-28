@@ -2,6 +2,7 @@
 
 import { unstable_rethrow, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { allergensPath } from "@/app/me/allergens/path";
 import { Icon } from "@/components/icon";
 import { TabBar } from "@/components/tab-bar";
 import { isId } from "@/lib/ids";
@@ -77,14 +78,11 @@ export function ChatScreen({ suggestion, taps, names, cards, levels, prefs, choi
   const settings = useRef<HTMLButtonElement>(null);
   const next = useRef<HTMLButtonElement>(null);
 
-  // The address says whether the settings are open, and at which picker, so that the back button closes them.
-  // ?ask=<plan> opens the allergens, because they must be answered before the review of that plan
+  // The address says whether the settings are open, and at which picker, so that the back button closes them
   const params = useSearchParams();
   const change = params.get("change");
   const formOpen = change !== null;
   const picking = PREFERENCE_NAMES.find((name) => name === change) ?? null;
-  // Once answered and finished, the address no longer counts, for example after coming back from the review
-  const ask = chosen.allergensAnswered && chosen.done.includes("allergens") ? null : params.get("ask");
 
   const items = suggestion?.items ?? [];
   const ids = items.map((item) => item.menuId).join();
@@ -113,17 +111,16 @@ export function ChatScreen({ suggestion, taps, names, cards, levels, prefs, choi
     more: cards.dishes.length > 3 && cards.dishes.slice(0, 3).every((dish) => chosen.avoids.includes(dish.menuId)),
     types: true, fat: cards.fat !== null, budget: true, allergens: true,
   };
-  const active = ask !== null ? "allergens" : opened ?? ORDER.find((name) => useful[name] && !chosen.done.includes(name)) ?? null;
+  const active = opened ?? ORDER.find((name) => useful[name] && !chosen.done.includes(name)) ?? null;
 
-  const asking = ask !== null && !chosen.allergensAnswered;
-  const shown = useRef({ active, asking });
+  const shown = useRef(active);
   useEffect(() => {
-    if (shown.current.active === active && shown.current.asking === asking) return;
-    shown.current = { active, asking };
+    if (shown.current === active) return;
+    shown.current = active;
     card.current?.scrollIntoView({ block: "nearest" });
     // The button that was pressed may be gone with its card
     if (document.activeElement === document.body) (card.current ?? next.current)?.focus({ preventScroll: true });
-  }, [active, asking]);
+  }, [active]);
 
   // Older links point to a plan with #<group>. The server cannot see that, so ask for the plan in the address
   const groupId = suggestion?.groupId;
@@ -136,12 +133,6 @@ export function ChatScreen({ suggestion, taps, names, cards, levels, prefs, choi
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, [groupId, router]);
-
-  // Coming back from the review, the question is already answered
-  const answeredBefore = useRef(taps.allergensAnswered);
-  useEffect(() => {
-    if (answeredBefore.current && new URLSearchParams(location.search).has("ask")) window.history.replaceState(null, "", "/chat");
-  }, []);
 
   // The settings button can only take focus after the settings have closed
   const wasOpen = useRef(formOpen);
@@ -178,27 +169,21 @@ export function ChatScreen({ suggestion, taps, names, cards, levels, prefs, choi
   }
 
   function handleTap(change: TapChange | null, done: CardName | null) {
-    const review = done === "allergens" && change && ask !== null ? ask : null;
     if (done) setOpened(null);
-    run(() => tap(change, done, review), () => show({ change, done }), () => { if (change) setCount((n) => n + 1); });
+    run(() => tap(change, done), () => show({ change, done }), () => { if (change) setCount((n) => n + 1); });
   }
 
   function skip() {
     if (!active) return;
-    if (ask !== null) window.history.replaceState(null, "", "/chat");
     if (chosen.done.includes(active)) setOpened(null);
     else handleTap(null, active);
   }
 
   function decide() {
-    const id = suggestion?.proposalId ?? null;
-    if (!chosen.allergensAnswered) {
-      window.history.replaceState(null, "", `/chat?ask=${id ?? ""}`);
-      setNote(m.askFirst);
-    } else if (id) {
-      if (ask !== null) window.history.replaceState(null, "", "/chat");
-      router.push(`/checkout/${ask || id}`);
-    } else run(reviewPreview);
+    const id = suggestion?.proposalId;
+    if (!id) return run(reviewPreview);
+    const review = `/checkout/${id}`;
+    router.push(chosen.allergensAnswered ? review : allergensPath(review), { scroll: false });
   }
 
   const labelled = (key: string, label: string, aria: string, onClick: () => void) => (
@@ -271,7 +256,7 @@ export function ChatScreen({ suggestion, taps, names, cards, levels, prefs, choi
       {!formOpen && (
         <div className={styles.bar}>
           {error && <p className="error" role="alert">{error}</p>}
-          <p role="status" className={asking || items.length === 0 ? styles.note : styles.hidden}>{asking ? m.askFirst : note}</p>
+          <p role="status" className={items.length === 0 ? styles.note : styles.hidden}>{note}</p>
           <div>
             <ul className={styles.mini}>
               {items.map((item) => (
