@@ -1,6 +1,6 @@
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { getEffortNames } from "@/lib/preferences";
-import type { ItemResults, Offer } from "@/lib/types";
+import type { ItemResults } from "@/lib/types";
 import styles from "./cards.module.css";
 import { MealImage, MealName } from "./meal-row";
 
@@ -8,8 +8,6 @@ import { MealImage, MealName } from "./meal-row";
 export async function ItemsCard({ results }: { results: ItemResults }) {
   const m = await getMessages();
   const efforts = await getEffortNames(await getLocale());
-  const receiving = (o: Offer) =>
-    o.method === "pickup" ? m.cards.pickupAt(o.pickupDate, o.mealTime) : m.cards.deliveredAt(m.dateTime(o.pickupStart));
   return (
     <section className="card" aria-label={m.cards.items}>
       <div className={styles.title}>
@@ -21,12 +19,11 @@ export async function ItemsCard({ results }: { results: ItemResults }) {
         {results.offers.map((offer) => (
           <li key={offer.id} className={styles.itemRow}>
             <MealImage src={offer.image} width={72} />
-            <MealName offer={offer}>
+            <MealName offer={offer} href={`/items/${offer.id}`}>
               <div>
-                {offer.level === 4 ? m.cards.fresh
-                  : m.meal.optionWork(offer.homeMinutes, offer.needsCooking, m.meal.storages[offer.storageId])}
+                {m.item.work(offer)}
               </div>
-              <div>{receiving(offer)}</div>
+              <div>{m.item.receiving(offer)}</div>
             </MealName>
             <button type="button" className={styles.price} disabled
               aria-label={m.cards.reserve(offer.name, m.yen(offer.price))}>

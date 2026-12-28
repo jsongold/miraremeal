@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { useMessages } from "@/lib/i18n/client";
@@ -71,6 +70,7 @@ type Props = {
   excluded: string[];
   pending: boolean;
   onSearch: (draft: Draft) => void;
+  onChangePreferences: (first: "allergens" | null) => void;
   onClose: () => void;
 };
 
@@ -90,7 +90,7 @@ function isChanged(field: Field, draft: Draft, registered: Draft): boolean {
 }
 
 /** 文字を打たずに条件を作るパネル。「この条件でさがす」を押すまで、何も検索しない */
-export function Panel({ initial, registered, settings, efforts, excluded, pending, onSearch, onClose }: Props) {
+export function Panel({ initial, registered, settings, efforts, excluded, pending, onSearch, onChangePreferences, onClose }: Props) {
   const messages = useMessages();
   const m = messages.panel;
   const { yen } = messages;
@@ -183,7 +183,10 @@ export function Panel({ initial, registered, settings, efforts, excluded, pendin
       {settings.fields.map(show)}
       {more && settings.moreFields.map(show)}
       <p className={styles.excluded}>
-        <Link href="/preferences">{m.excluded(excluded)}<u>{m.changeExcluded}</u></Link>
+        <button type="button" onClick={() => onChangePreferences("allergens")}>
+          {m.excluded(excluded)}<u>{m.changeExcluded}</u>
+        </button>
+        <button type="button" onClick={() => onChangePreferences(null)}><u>{m.changePreferences}</u></button>
       </p>
       <div className={styles.panelFooter}>
         {settings.moreFields.length > 0 && (

@@ -29,6 +29,16 @@ const eatingAt = ({ date, mealTime }: MealSlot) =>
   new Date(`${date}T${mealTime === "lunch" ? "12" : "19"}:00:00+09:00`);
 
 /** その日に食べられるか。できたては当日、ほかは前の日までに受け取り、期限の中で食べる */
+/** 選んだ品を、食事に入れる。1食分の品なら全体を、主菜や副菜なら同じ役割の品を替える */
+export function withDish(dishes: Offer[], offer: Offer, candidates: Meal[]): Offer[] {
+  if (offer.role === "set") return [offer];
+  if (offer.role !== "main") {
+    return dishes[0]?.role === "main" ? [...dishes.filter((d) => d.role !== offer.role), offer] : dishes;
+  }
+  if (dishes[0]?.role === "main") return [offer, ...dishes.slice(1)];
+  return candidates.find((c) => c.dishes[0]!.id === offer.id)?.dishes ?? [offer];
+}
+
 export function canEat(offer: Offer, slot: MealSlot): boolean {
   if (offer.level === 4) return offer.pickupDate === slot.date && offer.mealTime === slot.mealTime;
   return offer.pickupDate < slot.date && eatingAt(slot) <= offer.consumeBy;

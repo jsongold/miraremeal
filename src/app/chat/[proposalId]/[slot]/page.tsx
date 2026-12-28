@@ -7,7 +7,10 @@ import { getMealEditor } from "@/lib/proposals";
 import { isId, parseSlot } from "../../ids";
 import { MealEditor } from "./meal-editor";
 
-type Props = { params: Promise<{ proposalId: string; slot: string }> };
+type Props = {
+  params: Promise<{ proposalId: string; slot: string }>;
+  searchParams: Promise<{ dish?: string | string[] }>;
+};
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slot = parseSlot((await params).slot);
@@ -15,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** 1食の中身を変える */
-export default async function MealPage({ params }: Props) {
+export default async function MealPage({ params, searchParams }: Props) {
   const { proposalId, slot: slotText } = await params;
   const slot = parseSlot(slotText);
   if (!slot || !isId(proposalId)) notFound();
@@ -25,5 +28,6 @@ export default async function MealPage({ params }: Props) {
   const editor = await getMealEditor(user.id, prefs, proposalId, slot, await getLocale());
   // 版が新しくなったか、見送った提案
   if (!editor) redirect("/chat");
-  return <MealEditor {...editor} />;
+  const { dish } = await searchParams;
+  return <MealEditor {...editor} adding={editor.offers.find((o) => o.id === dish)} />;
 }

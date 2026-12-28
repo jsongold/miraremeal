@@ -6,13 +6,16 @@ import { Icon } from "@/components/icon";
 import { TabBar } from "@/components/tab-bar";
 import { useMessages } from "@/lib/i18n/client";
 import type { PanelSettings } from "@/lib/settings";
-import type { EffortOption, PanelConditions } from "@/lib/types";
+import type { PanelConditions, Preferences } from "@/lib/types";
 import { search, send } from "./actions";
 import styles from "./chat.module.css";
 import { Composer } from "./composer";
 import { type Draft, draftFrom, toConditions } from "./conditions";
 import { ChatHeader } from "./header";
+import type { PreferenceChoices } from "./load-choices";
 import { Panel } from "./panel";
+import { PreferenceTalk } from "./preference-talk";
+import { type Step, STEPS } from "./question";
 
 const OpenPanel = createContext<(opener: HTMLElement, conditions?: PanelConditions) => void>(() => {});
 
@@ -33,13 +36,15 @@ type Props = {
   registered: Draft;
   searched: Draft;
   settings: PanelSettings;
-  efforts: EffortOption[];
-  excluded: string[];
+  prefs: Preferences;
+  choices: PreferenceChoices;
+  /** ほかの画面から好みを変えに来たとき。質問の名前なら、その質問から始める */
+  change: string | null;
   children: React.ReactNode;
 };
 
 /** 会話の並びと、その下の入力欄、操作パネル */
-export function ChatScreen({ newestId, registered, searched, settings, efforts, excluded, children }: Props) {
+export function ChatScreen({ newestId, registered, searched, settings, prefs, choices, change, children }: Props) {
   const m = useMessages().chat;
   const log = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement>(null);
@@ -54,6 +59,10 @@ export function ChatScreen({ newestId, registered, searched, settings, efforts, 
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [pending, startTransition] = useTransition();
+  /** 好みを変える会話。null の間は出さない */
+  const [talk, setTalk] = useState<{ first: Step | null } | null>(
+    change === null ? null : { first: STEPS.find((step) => step === change) ?? null },
+  );
 
   // 開いた直後は最新の1件、操作のあとは自分の依頼が、上に来るようにする
   useLayoutEffect(() => {
@@ -86,7 +95,14 @@ export function ChatScreen({ newestId, registered, searched, settings, efforts, 
     setPanelOpen(true);
   }
 
+  function closeTalk() {
+    setTalk(null);
+    // 読み込み直したときに、また始まらないようにする
+    if (change !== null) window.history.replaceState(null, "", "/chat");
+  }
+
   function request(label: string, action: () => Promise<string | null>, onDone?: (sent: boolean) => void) {
+    closeTalk();
     setError(null);
     setStatus(label);
     startTransition(async () => {
@@ -122,6 +138,7 @@ export function ChatScreen({ newestId, registered, searched, settings, efforts, 
         <ChatHeader />
         <div ref={log} className={styles.log} role="log" aria-label={m.log} aria-busy={pending} tabIndex={0}>
           {children}
+          {talk && <PreferenceTalk prefs={prefs} choices={choices} first={talk.first} onClose={closeTalk} />}
           {pending && sending !== null && <div className={styles.entry} data-role="user"><p>{sending}</p></div>}
           {pending && <p className={styles.thinking}>{status}</p>}
           <div ref={end} />
@@ -133,8 +150,13 @@ export function ChatScreen({ newestId, registered, searched, settings, efforts, 
           initial={editing ?? requested ?? searched}
           registered={registered}
           settings={settings}
-          efforts={efforts}
-          excluded={excluded}
+          efforts={choices.efforts}
+          excluded={choices.allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name)}
+          onChangePreferences={(first) => {
+            opener.current = null;
+            setPanelOpen(false);
+            setTalk({ first });
+          }}
           pending={pending}
           onSearch={handleSearch}
           onClose={() => setPanelOpen(false)}

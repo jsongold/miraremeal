@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "./db";
+import type { SearchSettings } from "./search";
 import type { PanelConditions, PlanningRules, Preferences } from "./types";
 
 // 設定は settings の表に持つ。変更は行を足して行うので、変えた人と日時が残る。
@@ -26,7 +27,7 @@ export const getPlanningRules = cache(async () =>
   readSetting<PlanningRules>(`planning:${(await getStrategies()).planning}`),
 );
 
-/** 好みの画面に出す予算の選択肢と、最初の値 */
+/** 好みの質問に出す予算の選択肢と、最初の値 */
 export type PreferenceSettings = { budgets: number[]; initial: Omit<Preferences, "areaId"> };
 
 export const getPreferenceSettings = cache(() => readSetting<PreferenceSettings>("preferences"));
@@ -41,5 +42,7 @@ export type PanelSettings = {
   kinds: PanelConditions["kind"][];
   budgets: Record<PanelConditions["mode"], BudgetRange>;
 };
+
+export const getSearchSettings = cache(() => readSetting<SearchSettings>("search"));
 
 export const getPanelSettings = cache(() => readSetting<PanelSettings>("panel"));

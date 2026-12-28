@@ -2,54 +2,21 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { submitPreferences } from "@/app/preferences/actions";
 import { TabBar } from "@/components/tab-bar";
 import { useMessages } from "@/lib/i18n/client";
-import type { Allergen, Area, EffortOption, Preferences, Weekday } from "@/lib/types";
+import type { Preferences } from "@/lib/types";
+import { startWithPreferences } from "./actions";
 import styles from "./chat.module.css";
 import { Composer } from "./composer";
 import { ChatHeader } from "./header";
-
-type Step = "days" | "budget" | "area" | "effort" | "allergens" | "weekly";
-const DAYS: readonly Weekday[] = [0, 1, 2, 3, 4, 5, 6];
-
-function toFormData(prefs: Preferences): FormData {
-  const form = new FormData();
-  const add = (name: string, values: readonly (string | number)[]) =>
-    values.forEach((value) => form.append(name, String(value)));
-  add("lunchDays", prefs.lunchDays);
-  add("dinnerDays", prefs.dinnerDays);
-  add("budget", [prefs.weeklyBudget]);
-  add("maxEffort", [prefs.maxEffort]);
-  add("priorities", prefs.priorities);
-  add("allergens", prefs.excludedAllergens);
-  add("goal", [prefs.nutritionGoal]);
-  add("area", [prefs.areaId]);
-  add("freshMethod", [prefs.freshMethod]);
-  if (prefs.suggestionsEnabled) form.append("suggestionsEnabled", "on");
-  return form;
-}
-
-function toggle<T>(list: readonly T[], value: T): T[] {
-  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
-}
-
-function Bubble({ children }: { children: React.ReactNode }) {
-  const you = useMessages().chat.you;
-  return <p><span className={styles.hidden}>{you}: </span>{children}</p>;
-}
+import type { PreferenceChoices } from "./load-choices";
+import { Answers, answerTo, Bubble, type Step } from "./question";
 
 /** はじめて開いたとき。会話の中で、献立を組むのに要ることだけを1つずつ聞く */
-export function FirstChat({ initial, budgets, areas, allergens, efforts }: {
-  initial: Preferences;
-  budgets: number[];
-  areas: Area[];
-  allergens: Allergen[];
-  efforts: EffortOption[];
-}) {
+export function FirstChat({ initial, choices }: { initial: Preferences; choices: PreferenceChoices }) {
   const messages = useMessages();
   const m = messages.first;
-  const steps: Step[] = ["days", "budget", ...(areas.length > 1 ? ["area" as const] : []), "effort", "allergens", "weekly"];
+  const steps: Step[] = ["days", "budget", ...(choices.areas.length > 1 ? ["area" as const] : []), "effort", "allergens", "weekly"];
   const [prefs, setPrefs] = useState(initial);
   const [aboutShown, setAboutShown] = useState(false);
   /** 会話を始めた人の言葉。null の間は、まだ始めていない */
@@ -76,9 +43,7 @@ export function FirstChat({ initial, budgets, areas, allergens, efforts }: {
     startTransition(async () => {
       let message: string;
       try {
-        const failed = await submitPreferences(null, toFormData(updated));
-        if (!failed) return;
-        message = messages.preferences[failed];
+        message = await startWithPreferences(updated);
       } catch (thrown) {
         unstable_rethrow(thrown);
         message = messages.chat.networkError;
@@ -90,80 +55,10 @@ export function FirstChat({ initial, budgets, areas, allergens, efforts }: {
     });
   }
 
-  function answer(of: Step): string {
-    switch (of) {
-      case "days": return messages.days(prefs);
-      case "budget": return messages.yen(prefs.weeklyBudget);
-      case "area": return areas.find(({ id }) => id === prefs.areaId)?.name ?? "";
-      case "effort": return efforts.find(({ id }) => id === prefs.maxEffort)?.name ?? "";
-      case "allergens":
-        return messages.list(allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name))
-          || m.noAllergens;
-      case "weekly": return prefs.suggestionsEnabled ? m.weeklyYes : m.weeklyNo;
-    }
-  }
-
-  const choice = (key: string | number, label: string, onClick: () => void, pressed?: boolean, name?: string) => (
-    <button key={key} type="button" className="chip" aria-pressed={pressed} aria-label={name} onClick={onClick}>{label}</button>
+  const answer = (of: Step) => answerTo(of, prefs, choices, messages);
+  const choice = (key: string, label: string, onClick: () => void) => (
+    <button key={key} type="button" className="chip" onClick={onClick}>{label}</button>
   );
-  const allergenChoices = (required: boolean) =>
-    allergens.filter((allergen) => allergen.required === required).map(({ id, name }) =>
-      choice(id, name, () => setPrefs({ ...prefs, excludedAllergens: toggle(prefs.excludedAllergens, id) }),
-        prefs.excludedAllergens.includes(id)));
-  const nextButton = (label: string, disabled = false) => (
-    <button type="button" className={styles.next} disabled={disabled} onClick={() => next()}>{label}</button>
-  );
-
-  function choices(of: Step) {
-    switch (of) {
-      case "days":
-        return (
-          <>
-            {(["lunch", "dinner"] as const).map((meal) => {
-              const key = meal === "lunch" ? "lunchDays" : "dinnerDays";
-              return (
-                <div key={meal} className={styles.meal} role="group" aria-label={messages.panel.daysFor(meal)}>
-                  <span className="muted" aria-hidden="true">{messages.mealTimes[meal]}</span>
-                  <div className={styles.days}>
-                    {DAYS.map((day) => choice(day, messages.weekdayButtons[day]!,
-                      () => setPrefs({ ...prefs, [key]: toggle(prefs[key], day) }),
-                      prefs[key].includes(day), messages.weekdayNames[day]))}
-                  </div>
-                </div>
-              );
-            })}
-            {nextButton(m.next, prefs.lunchDays.length + prefs.dinnerDays.length === 0)}
-          </>
-        );
-      case "budget":
-        return <div className={styles.replies}>{budgets.map((value) =>
-          choice(value, messages.yen(value), () => next({ weeklyBudget: value })))}</div>;
-      case "area":
-        return <div className={styles.replies}>{areas.map(({ id, name }) =>
-          choice(id, name, () => next({ areaId: id })))}</div>;
-      case "effort":
-        return <div className={styles.replies}>{efforts.map(({ id, name }) =>
-          choice(id, name, () => next({ maxEffort: id })))}</div>;
-      case "allergens":
-        return (
-          <>
-            <div className={styles.replies}>{allergenChoices(true)}</div>
-            <details className={styles.more}>
-              <summary>{messages.preferences.moreAllergens(allergens.filter(({ required }) => !required).length)}</summary>
-              <div className={styles.replies}>{allergenChoices(false)}</div>
-            </details>
-            {nextButton(prefs.excludedAllergens.length ? m.next : m.noAllergens)}
-          </>
-        );
-      case "weekly":
-        return (
-          <div className={styles.replies}>
-            {choice("yes", m.weeklyYes, () => next({ suggestionsEnabled: true }))}
-            {choice("no", m.weeklyNo, () => next({ suggestionsEnabled: false }))}
-          </div>
-        );
-    }
-  }
 
   const start = (text: string, typed: boolean) => setOpening({ text, typed });
 
@@ -192,7 +87,7 @@ export function FirstChat({ initial, budgets, areas, allergens, efforts }: {
               </div>
               {steps.slice(0, index).map((done, position) => (
                 <div key={done} className={styles.turn}>
-                  <div className={styles.entry}><p>{m.questions[done]}</p></div>
+                  <div className={styles.entry}><p>{messages.preferences.questions[done]}</p></div>
                   <div className={styles.entry} data-role="user">
                     <Bubble>{answer(done)}</Bubble>
                     {!pending && (
@@ -203,10 +98,11 @@ export function FirstChat({ initial, budgets, areas, allergens, efforts }: {
                 </div>
               ))}
               {step && (
-                <div key={step} ref={question} className={styles.entry} role="group" aria-label={m.questions[step]} tabIndex={-1}>
-                  <p>{m.questions[step]}</p>
+                <div key={step} ref={question} className={styles.entry} role="group" aria-label={messages.preferences.questions[step]} tabIndex={-1}>
+                  <p>{messages.preferences.questions[step]}</p>
                   {step === "weekly" && <p className="muted">{messages.preferences.suggestionsNote}</p>}
-                  {choices(step)}
+                  <Answers step={step} prefs={prefs} choices={choices} submitLabel={m.next}
+                    onChange={(change) => setPrefs({ ...prefs, ...change })} onAnswer={next} />
                 </div>
               )}
               {pending && <p className={styles.thinking}>{m.building}</p>}

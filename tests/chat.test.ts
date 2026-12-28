@@ -436,3 +436,49 @@ describe("複数の品の献立と調整", () => {
     await expect(db()`update proposal_events set action = 'edit'`).rejects.toThrow("追記だけ");
   });
 });
+
+describe("商品を献立に入れる", () => {
+  it("条件に合う日だけを示し、そこに入れられる", async () => {
+    const prefs = { ...PREFS, weeklyBudget: 8000 };
+    await chat.searchByPanel(userId, prefs, { ...CONDITIONS, budget: 8000, maxEffort: "heat", kind: "any" }, EARLY);
+    const [plan] = plansOf(await chat.getChat(userId, "ja"));
+    const offers = await import("@/lib/offers");
+    const all = await offers.findWeekOffers(prefs, { maxEffort: "cook", method: "any", freshMethod: "pickup" }, MONDAY, EARLY, "ja");
+    const inPlan = new Set(plan!.meals.flatMap((m) => m.dishes.map((d) => d.menuId)));
+
+    // 手間の上限を超える品は、どの日にも入れられない
+    const raw = all.find((o) => o.needsCooking)!;
+    expect(await proposals.getPlacements(userId, prefs, raw.menuId, "ja", EARLY)).toEqual([]);
+
+    const bento = all.find((o) => o.level === 4 && !inPlan.has(o.menuId))!;
+    const [placement] = await proposals.getPlacements(userId, prefs, bento.menuId, "ja", EARLY);
+    expect(placement!.plan.proposalId).toBe(plan!.proposalId);
+
+    // 除くアレルゲンを含む品と、ほかの人の提案は出さない
+    const excluded = { ...prefs, excludedAllergens: bento.allergens };
+    expect(bento.allergens.length).toBeGreaterThan(0);
+    expect(await proposals.getPlacements(userId, excluded, bento.menuId, "ja", EARLY)).toEqual([]);
+    expect(await proposals.getPlacements(await newUser(), prefs, bento.menuId, "ja", EARLY)).toEqual([]);
+
+    // 示した理由は、実際に入れたときの結果と同じ
+    for (const menuId of new Set(all.filter((o) => o.role === "set").map((o) => o.menuId))) {
+      const user = await newUser();
+      await chat.searchByPanel(user, prefs, { ...CONDITIONS, budget: 8000, maxEffort: "heat", kind: "any" }, EARLY);
+      const [found] = await proposals.getPlacements(user, prefs, menuId, "ja", EARLY);
+      if (!found) continue;
+      const { meal, offerId, problem } = found.meals[0]!;
+      expect(await proposals.replaceMeal(user, prefs, found.plan.proposalId, meal, [offerId], EARLY)).toBe(problem);
+    }
+  });
+
+  it("商品の詳細に、アレルゲンの名前、原材料、調理方法を出す", async () => {
+    const offers = await import("@/lib/offers");
+    const all = await offers.findWeekOffers(PREFS, { maxEffort: "cook", method: "any", freshMethod: "pickup" }, MONDAY, EARLY, "en");
+    const raw = all.find((o) => o.needsCooking)!;
+    const details = await offers.getOfferDetails(raw.id, "en");
+    expect(details!.cookingSteps.length).toBeGreaterThan(0);
+    expect(details!.allergenNames).toHaveLength(raw.allergens.length);
+    expect(details).toMatchObject({ ingredients: expect.any(String), providerAddress: expect.any(String) });
+    expect(await offers.getOfferDetails(crypto.randomUUID(), "en")).toBeNull();
+  });
+});

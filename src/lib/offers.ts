@@ -77,3 +77,27 @@ export async function listLevels(locale: Locale): Promise<LevelOption[]> {
       coalesce(description_translations ->> ${locale}::text, description) as description
     from levels order by id`;
 }
+
+/** 商品の画面にだけ出す情報 */
+export type OfferDetails = Offer & {
+  allergenNames: string[];
+  ingredients: string;
+  nutritionBasis: "measured" | "estimated";
+  dateType: "use_by" | "best_before";
+  levelName: string;
+  providerAddress: string;
+};
+
+/** 商品1つ。お店が提供をやめていれば null */
+export async function getOfferDetails(id: string, locale: Locale): Promise<OfferDetails | null> {
+  const [[offer], [more]] = await Promise.all([
+    getOffers([id], locale),
+    db()<Omit<OfferDetails, keyof Offer>[]>`
+      select array(select coalesce(a.name_translations ->> ${locale}::text, a.name) from allergens a
+          where a.id = any(o.allergens) order by a.sort) as allergen_names,
+        o.ingredients, o.nutrition_basis, o.date_type, o.provider_address,
+        coalesce(l.name_translations ->> ${locale}::text, l.name) as level_name
+      from offer_details o join levels l on l.id = o.level where o.id = ${id}`,
+  ]);
+  return offer && more ? { ...offer, ...more } : null;
+}

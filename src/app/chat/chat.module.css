@@ -66,6 +66,25 @@
 }
 .next:disabled { background: var(--surface); color: var(--muted); }
 
+.answers { display: contents; border: 0; }
+/* 今の好みの一覧 */
+.current { border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; }
+.current button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.current button + button { border-top: 1px solid var(--line); }
+.current span { flex: none; color: var(--muted); }
+.current b { text-align: right; }
+
 .thinking { color: var(--muted); font-size: 15px; line-height: 24px; }
 @media (prefers-reduced-motion: no-preference) {
   .thinking { animation: thinking 1.6s ease-in-out infinite; }
@@ -185,7 +204,8 @@
   line-height: 20px;
 }
 .panelFooter button:last-child { margin-left: auto; }
-.excluded { font-size: 13px; line-height: 20px; }
+.excluded { display: flex; justify-content: space-between; gap: 4px 16px; }
+.excluded button { min-height: 44px; padding: 0; border: 0; background: none; font-size: 13px; line-height: 20px; text-align: left; }
 .excluded u { display: inline-block; }
 .panelFooter button {
   flex: none;

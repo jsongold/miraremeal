@@ -7,7 +7,7 @@ import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
 import { useMessages } from "@/lib/i18n/client";
 import {
-  checkWeek, lacksStaple, mealMinutes, mealNutrition, mealPrice, sameSlot, shippingOf, tuneWeek,
+  checkWeek, lacksStaple, mealMinutes, mealNutrition, mealPrice, sameSlot, shippingOf, tuneWeek, withDish,
 } from "@/lib/planner";
 import type { MealEditorData } from "@/lib/proposals";
 import type { Level, Meal, Offer, Priority } from "@/lib/types";
@@ -17,11 +17,11 @@ import styles from "./meal-editor.module.css";
 const totalOf = (meals: Meal[]) => meals.reduce((sum, m) => sum + mealPrice(m), 0) + shippingOf(meals);
 const idsOf = (meal: Meal) => meal.dishes.map((d) => d.id).sort().join();
 
-/** 主菜と副菜を選び直し、価格と手間の差を見ながら、1食の中身を決める */
-export function MealEditor({ plan, meal, offers, candidates, levels, rules }: MealEditorData) {
+/** adding は、商品の画面から入れに来た品。主菜と副菜を選び直し、価格と手間の差を見ながら、1食の中身を決める */
+export function MealEditor({ plan, meal, offers, candidates, levels, rules, adding }: MealEditorData & { adding?: Offer }) {
   const messages = useMessages();
   const m = messages.meal;
-  const [dishes, setDishes] = useState(meal.dishes);
+  const [dishes, setDishes] = useState(() => (adding ? withDish(meal.dishes, adding, candidates) : meal.dishes));
   const [tip, setTip] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -53,9 +53,7 @@ export function MealEditor({ plan, meal, offers, candidates, levels, rules }: Me
 
   /** 1食分の品なら1つだけ、主菜なら、今の副菜と主食を残す。なければ候補に合わせる */
   function chooseMain(next: Offer) {
-    if (next.role === "set") return choose([next]);
-    if (main.role === "main") return choose([next, ...extras]);
-    choose(candidates.find((c) => c.dishes[0]!.id === next.id)?.dishes ?? [next]);
+    choose(withDish(dishes, next, candidates));
   }
 
   function chooseLevel(next: Level) {
@@ -67,7 +65,7 @@ export function MealEditor({ plan, meal, offers, candidates, levels, rules }: Me
   function toggle(offer: Offer) {
     choose(extras.some((d) => d.id === offer.id)
       ? dishes.filter((d) => d.id !== offer.id)
-      : [...dishes.filter((d) => d.role !== offer.role), offer]);
+      : withDish(dishes, offer, candidates));
   }
 
   function tune(by: Priority) {

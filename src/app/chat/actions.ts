@@ -2,19 +2,21 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { getUser } from "@/lib/auth";
-import { searchByPanel, sendText } from "@/lib/chat";
+import { getUser, startGuest } from "@/lib/auth";
+import { searchByPanel, sendText, weeklyConditions } from "@/lib/chat";
+import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
 import { PRIORITIES } from "@/lib/options";
-import { getPreferences } from "@/lib/preferences";
+import { getPreferences, listAllergens, listAreas, listEfforts, savePreferences } from "@/lib/preferences";
 import { needsRegistration } from "@/lib/registration";
 import {
   dismissPlan, removeMeal, replaceMeal, type ReviseFailure, savePlan, tunePlan,
 } from "@/lib/proposals";
-import { getPanelSettings, getStrategies } from "@/lib/settings";
-import type { MealSlot, PanelConditions, Priority } from "@/lib/types";
+import { getPanelSettings, getPreferenceSettings, getStrategies } from "@/lib/settings";
+import type { MealSlot, PanelConditions, Preferences, Priority } from "@/lib/types";
 import { isId, parseSlot } from "./ids";
 import { parseConditions, TEXT_MAX } from "./conditions";
+import { parsePreferences } from "./parse-preferences";
 
 // どの操作も、失敗したときだけ、画面に出す文を返す。
 
@@ -36,6 +38,37 @@ async function run(work: Promise<void>, message: string): Promise<string | null>
   }
   refresh();
   return null;
+}
+
+async function readPreferences(input: Partial<Preferences>) {
+  const [{ budgets }, areas, allergens, efforts] = await Promise.all([
+    getPreferenceSettings(), listAreas(DEFAULT_LOCALE), listAllergens(DEFAULT_LOCALE), listEfforts(DEFAULT_LOCALE),
+  ]);
+  const ids = <T,>(list: { id: T }[]) => list.map(({ id }) => id);
+  return parsePreferences(input ?? {}, { budgets, areaIds: ids(areas), allergenIds: ids(allergens), efforts: ids(efforts) });
+}
+
+/** はじめての好みを保存し、1週間分の献立を組む */
+export async function startWithPreferences(input: Preferences): Promise<string> {
+  const user = await getUser();
+  if (!user?.email && needsRegistration((await getStrategies()).registration, "open")) redirect("/login");
+  const prefs = await readPreferences(input);
+  if (typeof prefs === "string") return (await getMessages()).preferences[prefs];
+  const { id: userId } = user ?? (await startGuest());
+  const first = !(await getPreferences(userId));
+  await savePreferences(userId, prefs);
+  // 毎週のおすすめを希望しなかった人にも、今押したボタンの分だけは献立を組む
+  if (first && !prefs.suggestionsEnabled) await searchByPanel(userId, prefs, weeklyConditions(prefs));
+  redirect("/chat");
+}
+
+/** 好みの一部を変える。すでにある提案は変えない */
+export async function changePreferences(change: Partial<Preferences>): Promise<string | null> {
+  const { userId, prefs: saved } = await requireUser();
+  const m = (await getMessages()).preferences;
+  const prefs = await readPreferences({ ...saved, ...change });
+  if (typeof prefs === "string") return m[prefs];
+  return run(savePreferences(userId, prefs), m.failed);
 }
 
 export async function search(input: PanelConditions): Promise<string | null> {

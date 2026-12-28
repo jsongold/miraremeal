@@ -1,12 +1,13 @@
 import "server-only";
 import type { TransactionSql } from "postgres";
+import { jstDate, mondayOf } from "./dates";
 import { db } from "./db";
 import type { Locale } from "./i18n/locales";
 import { DEFAULT_LOCALE } from "./i18n/locales";
 import { findWeekOffers, getOffers, listLevels } from "./offers";
 import {
   canEat, checkWeek, findCandidates, isMeal, mealMinutes, mealPrice, sameSlot, shippingOf, tuneWeek, wantedSlots,
-  weekStock, type Violation,
+  weekStock, withDish, type Violation,
 } from "./planner";
 import { getPlanningRules } from "./settings";
 import type {
@@ -14,6 +15,9 @@ import type {
 } from "./types";
 
 // 献立の提案。中身を変えるたびに新しい版を作り、古い版は変えられなくする。
+
+/** 商品を入れる先として見せる献立の数 */
+const MAX_PLACEMENT_PLANS = 3;
 
 // 読む -------------------------------------------------------------------
 
@@ -233,6 +237,45 @@ export async function dismissPlan(
     await addEvent(tx, proposalId, "dismiss", now);
     return null;
   });
+}
+
+// 商品を献立に入れる画面 ----------------------------------------------------------
+
+export type Placement = {
+  plan: Pick<Plan, "proposalId" | "source" | "weekStart" | "saved">;
+  /** problem は、入れると守れなくなる週の決まり */
+  meals: { meal: PlanMeal; offerId: string; problem: Violation | null }[];
+};
+
+/** その料理を入れられる、本人の提案と食事。献立の条件、在庫、除くアレルゲンに合う日だけを返す */
+export async function getPlacements(
+  userId: string, prefs: Preferences, menuId: string, locale: Locale, now = new Date(),
+): Promise<Placement[]> {
+  const groups = await db()<{ groupId: string }[]>`
+    select group_id from proposals
+    where user_id = ${userId} and status = 'proposed' and week_start >= ${mondayOf(jstDate(now))}::date
+    order by created_at desc limit ${MAX_PLACEMENT_PLANS}`;
+  const plans = await getPlans(userId, groups.map((g) => g.groupId), locale);
+  const rules = await getPlanningRules();
+  const placements = await Promise.all(plans.map(async (plan): Promise<Placement> => {
+    const { conditions, weekStart, proposalId, source, saved } = plan;
+    const offers = weekStock(await findWeekOffers(prefs, conditions, weekStart, now, locale), weekStart)
+      .filter((o) => o.menuId === menuId);
+    const meals = plan.meals.flatMap((meal) => {
+      const offer = offers.find((o) => canEat(o, meal));
+      // 副菜と主食は、主菜のある食事にだけ足せる
+      const fits = offer && (offer.role === "set" || offer.role === "main" || meal.dishes[0]!.role === "main");
+      if (!fits || meal.dishes.some((d) => d.menuId === menuId)) return [];
+      const changed: Meal = { ...meal, dishes: withDish(meal.dishes, offer, []) };
+      const week = checkWeek<Meal>(plan.meals.map((m) => (m === meal ? changed : m)), limitsOf(plan, rules));
+      return [{ meal, offerId: offer.id, problem: typeof week === "string" ? week : null }];
+    });
+    return { plan: { proposalId, source, weekStart, saved }, meals };
+  }));
+  const order = groups.map((g) => g.groupId);
+  const groupOf = new Map(plans.map((p) => [p.proposalId, p.groupId]));
+  return placements.filter((p) => p.meals.length > 0)
+    .sort((a, b) => order.indexOf(groupOf.get(a.plan.proposalId)!) - order.indexOf(groupOf.get(b.plan.proposalId)!));
 }
 
 // 1食を変える画面 -------------------------------------------------------------

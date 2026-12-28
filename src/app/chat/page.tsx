@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { loadPreferencesForm } from "@/app/preferences/load-form";
 import { getUser } from "@/lib/auth";
 import { ensureWeeklySuggestion, getChat } from "@/lib/chat";
 import { getLocale, getMessages } from "@/lib/i18n/server";
-import { getPreferences, listAllergens, listEfforts } from "@/lib/preferences";
+import { getPreferences } from "@/lib/preferences";
 import { needsRegistration } from "@/lib/registration";
 import { getPanelSettings, getStrategies } from "@/lib/settings";
 import styles from "./chat.module.css";
@@ -12,23 +11,24 @@ import { ChatScreen, OpenPanelButton } from "./chat-screen";
 import { lastSearchedDraft, registeredDraft } from "./conditions";
 import { Entry } from "./entry";
 import { FirstChat } from "./first-chat";
+import { loadPreferenceChoices } from "./load-choices";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).chat.title };
 }
 
-export default async function ChatPage() {
+export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
   const user = await getUser();
   if (!user?.email && needsRegistration((await getStrategies()).registration, "open")) redirect("/login");
   const prefs = user && (await getPreferences(user.id));
-  if (!prefs) return <FirstChat {...await loadPreferencesForm(null)} />;
+  if (!prefs) return <FirstChat {...await loadPreferenceChoices()} />;
 
   const locale = await getLocale();
   const { chat: m, first } = await getMessages();
   const now = new Date();
   await ensureWeeklySuggestion(user.id, prefs, now);
-  const [entries, allergens, efforts, settings] = await Promise.all([
-    getChat(user.id, locale), listAllergens(locale), listEfforts(locale), getPanelSettings(),
+  const [entries, { choices }, settings, { change }] = await Promise.all([
+    getChat(user.id, locale), loadPreferenceChoices(), getPanelSettings(), searchParams,
   ]);
   const registered = registeredDraft(prefs, settings);
 
@@ -38,8 +38,9 @@ export default async function ChatPage() {
       registered={registered}
       searched={lastSearchedDraft(entries, registered, settings)}
       settings={settings}
-      efforts={efforts}
-      excluded={allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name)}
+      prefs={prefs}
+      choices={choices}
+      change={typeof change === "string" ? change : null}
     >
       {entries.map((entry, i) => {
         // 検索の結果は、必ず依頼のすぐ次に並ぶ
