@@ -28,10 +28,10 @@ const ids = (over: Partial<typeof NO_CONDITIONS>, offers: Offer[]) =>
 
 describe("Search", () => {
   it("reads and writes conditions in the URL and ignores invalid values", () => {
-    const query = parseQuery({ text: " さば ", level: "2", date: "2027-01-05", price: "300", sort: "price" }, SETTINGS, TODAY);
-    expect(query).toEqual({ ...NO_CONDITIONS, text: "さば", level: 2, date: "2027-01-05", price: 300, sort: "price" });
-    expect(parseQuery(Object.fromEntries(new URLSearchParams(queryString(query))), SETTINGS, TODAY)).toEqual(query);
-    expect(parseQuery({ level: "9", date: "2027-02-01", price: "301", sort: "x", meal: ["lunch"] }, SETTINGS, TODAY))
+    const query = parseQuery({ text: " さば ", level: "2", kind: "japanese,meat", price: "300", sort: "price" }, SETTINGS);
+    expect(query).toEqual({ ...NO_CONDITIONS, text: "さば", level: [2], kind: ["meat", "japanese"], price: 300, sort: "price" });
+    expect(parseQuery(Object.fromEntries(new URLSearchParams(queryString(query))), SETTINGS)).toEqual(query);
+    expect(parseQuery({ level: "9", kind: "any", date: "2027-01-05", price: "301", sort: "x" }, SETTINGS))
       .toEqual(NO_CONDITIONS);
     expect(queryString(NO_CONDITIONS)).toBe("");
   });
@@ -42,11 +42,18 @@ describe("Search", () => {
     expect(ids({ text: "北町 カレー" }, offers)).toEqual(["カレー"]);
   });
 
-  it("lists only items that can be eaten on the chosen day", () => {
-    const offers = [offer("bento"), delivered("fish")];
-    expect(ids({ date: "2027-01-04", meal: "lunch" }, offers)).toEqual(["bento", "fish"]);
-    expect(ids({ date: "2027-01-04", meal: "dinner" }, offers)).toEqual(["fish"]);
-    expect(ids({ date: "2027-01-06" }, offers)).toEqual([]);
+  it("matches any of the chosen foods, and any of the chosen types", () => {
+    const offers = [
+      offer("beef"), offer("salmon", { kind: "fish", cuisine: "japanese" }), offer("pasta", { kind: "vegetable", cuisine: "western" }),
+      delivered("cutlet", { cuisine: "western" }),
+    ];
+    expect(ids({ kind: ["fish", "western"] }, offers).sort()).toEqual(["cutlet", "pasta", "salmon"]);
+    expect(ids({ kind: ["fish", "western"], level: [2, 3] }, offers)).toEqual(["cutlet"]);
+    expect(ids({ level: [2, 4] }, offers)).toHaveLength(4);
+  });
+
+  it("leaves out items that cannot be eaten on any of the days", () => {
+    expect(ids({}, [offer("bento"), offer("late", { pickupDate: "2027-02-01" })])).toEqual(["bento"]);
   });
 
   it("filters by upper and lower limits and keeps the earliest of each dish", () => {

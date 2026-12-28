@@ -21,20 +21,7 @@ function useCardAction() {
 const Failed = ({ message }: { message: string | null }) =>
   message && <p className="error" role="alert">{message}</p>;
 
-/** Puts an item in the suggestion. Each action returns a message to show only when it fails */
-export function CartButton({ offerId, action, className, label, children }: {
-  offerId: string; action: (offerId: string) => Promise<string | null>; className: string | undefined; label?: string; children: React.ReactNode;
-}) {
-  const [error, run, pending] = useCardAction();
-  return (
-    <form action={() => run(() => action(offerId))}>
-      <button className={className} disabled={pending} aria-label={label}>{children}</button>
-      <Failed message={error} />
-    </form>
-  );
-}
-
-/** Saves or unsaves a plan or item */
+/** Saves or unsaves a plan or item. Returns a message to show only when it fails */
 export type SaveAction = (id: string, saved: boolean) => Promise<string | null>;
 
 /** Removes it from the saved list */
