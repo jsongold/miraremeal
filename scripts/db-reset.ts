@@ -8,7 +8,7 @@ if (!url) throw new Error("DATABASE_URL is not set");
 if (process.argv.includes("--if-empty") && (await hasTables(url))) {
   console.log("Database already has tables, so it was left as is");
 } else {
-  await resetDatabase(url);
+  await resetDatabase(url, ["seed.sql", "test-products.sql"]);
   console.log("Database initialized");
 }
 
