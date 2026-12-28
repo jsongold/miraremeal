@@ -15,13 +15,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export const viewport: Viewport = { themeColor: "#ffffff", interactiveWidget: "resizes-content" };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
+/** Every screen, with item details and the allergen picker in a sheet on top (see @sheet) */
+export default async function RootLayout({ children, sheet }: { children: React.ReactNode; sheet: React.ReactNode }) {
   const locale = await getLocale();
   return (
     <html lang={locale} className={sans.variable}>
       <body>
         <LocaleProvider locale={locale}>
-          <div className="screen">{children}</div>
+          <div className="screen">{children}{sheet}</div>
         </LocaleProvider>
       </body>
     </html>

@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { unstable_rethrow, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { allergensPath } from "@/app/me/allergens/path";
 import { Icon } from "@/components/icon";
 import { TabBar } from "@/components/tab-bar";
 import { isId } from "@/lib/ids";
@@ -162,9 +163,9 @@ export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answe
                       </ul>
                     ) : <p className={styles.text}>{messages.chat.nothing}</p>}
                     {set.notes.length > 0 && <p className={styles.notes}>{set.notes.join(messages.sentenceGap)}</p>}
-                    <button type="button" className={styles.allergens} onClick={() => openForm("allergens")}>
+                    <Link className={styles.allergens} href={allergensPath()} scroll={false}>
                       <span>{set.allergens}</span><Icon name="next" size={16} />
-                    </button>
+                    </Link>
                     {set.raise !== null && choices.budgets.includes(set.raise) && (
                       <button type="button" className={styles.wide} disabled={pending} onClick={() => handleTap({ budget: set.raise! })}>
                         {m.raise(set.raise)}

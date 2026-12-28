@@ -52,14 +52,17 @@ async function readPreferences(input: Partial<Preferences>) {
   return parsePreferences(input ?? {}, { budgets: amountsOf(budgets.plan), areaIds: ids(areas), allergenIds: ids(allergens), efforts: ids(efforts) });
 }
 
-/** Changes some preferences. The set in Plan starts again from them */
-export async function changePreferences(change: Partial<Preferences>): Promise<string | null> {
+/**
+ * Changes some preferences. The set in Plan starts again from them.
+ * none answers that there is no allergen to leave out, which an empty list alone does not.
+ */
+export async function changePreferences(change: Partial<Preferences>, none = false): Promise<string | null> {
   const { userId, prefs: saved } = await requireUser({ create: true });
   const m = (await getMessages()).preferences;
   const prefs = await readPreferences({ ...saved, ...change });
   if (typeof prefs === "string") return m[prefs];
   const taps = await getTaps(userId);
-  if (change.excludedAllergens) taps.allergensAnswered = prefs.excludedAllergens.length > 0;
+  if (change.excludedAllergens) taps.allergensAnswered = prefs.excludedAllergens.length > 0 || none === true;
   return run(savePreferences(userId, prefs).then(() => saveTaps(userId, { ...taps, swapped: [] })), m.failed);
 }
 

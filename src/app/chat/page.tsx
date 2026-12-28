@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { allergensPath } from "@/app/me/allergens/path";
 import { PlanCard } from "@/components/cards/plan-card";
 import { getInOrders, type InOrders, NOTHING_PICKED, planWeek } from "@/lib/chat";
 import { mealsIn } from "@/lib/budget";
@@ -50,6 +52,11 @@ async function loadSet(
 }
 
 export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
+  // Older addresses of the allergen picker. The order review still sends people to ?ask=<plan>
+  const { ask, change } = await searchParams;
+  if (ask !== undefined) redirect(allergensPath(isId(ask) ? `/checkout/${ask}` : undefined));
+  if (change === "allergens") redirect(allergensPath());
+
   const [{ userId, prefs, answered }, locale, m, params] = await Promise.all([getViewer(), getLocale(), getMessages(), searchParams]);
   const now = new Date();
   const [taps, picked, choices, levels, [asked]] = await Promise.all([
