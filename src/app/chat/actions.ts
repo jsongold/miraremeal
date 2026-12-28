@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { getUser, startGuest } from "@/lib/auth";
 import { addToCart, searchByPanel, searchWeek, sendText, tuneSuggestion, weeklyConditions } from "@/lib/chat";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
@@ -87,8 +87,8 @@ export async function quickSearch(week: QuickWeek): Promise<string | null> {
   return run(searchWeek(userId, prefs, week), m.searchFailed);
 }
 
-/** Puts an item in the current suggestion and shows the reply in the chat */
-export async function putInCart(offerId: string): Promise<string | null> {
+/** Puts an item in the current suggestion and shows the result in Chat. inChat keeps the sheet out of the history */
+export async function putInCart(inChat: boolean, offerId: string): Promise<string | null> {
   const { userId, prefs } = await requireUser();
   const failed = (await getMessages()).chat.changeFailed;
   try {
@@ -97,7 +97,7 @@ export async function putInCart(offerId: string): Promise<string | null> {
     console.error(error);
     return failed;
   }
-  redirect("/chat");
+  redirect("/chat", inChat ? RedirectType.replace : RedirectType.push);
 }
 
 export async function send(input: string): Promise<string | null> {

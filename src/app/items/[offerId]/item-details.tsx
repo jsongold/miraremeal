@@ -1,0 +1,111 @@
+import Link from "next/link";
+import { putInCart } from "@/app/chat/actions";
+import { CartButton, SaveButton } from "@/components/cards/action-button";
+import { MealImage } from "@/components/cards/meal-row";
+import { jstDate, jstTime } from "@/lib/dates";
+import { getLocale, getMessages } from "@/lib/i18n/server";
+import { findOffers } from "@/lib/offers";
+import { getSavedMenuIds } from "@/lib/saved";
+import type { Offer } from "@/lib/types";
+import { getViewer } from "@/lib/viewer";
+import { saveItem } from "../actions";
+import styles from "../items.module.css";
+import { loadItem } from "./load-item";
+
+const DAY = 24 * 60 * 60 * 1000;
+const EXTRAS_SHOWN = 3;
+
+/** Sides and staples that can be ordered now and received on the same day as the main */
+async function findExtras(item: Offer, prefs: Awaited<ReturnType<typeof getViewer>>["prefs"], now: Date): Promise<Offer[]> {
+  if (item.role !== "main") return [];
+  const until = new Date(item.pickupStart.getTime() + DAY);
+  const offers = await findOffers(prefs, { ...prefs, method: "any" }, item.pickupDate, jstDate(until), now, await getLocale());
+  const extras = new Map(offers.filter((o) => o.role === "side" || o.role === "staple").map((o) => [o.menuId, o]));
+  return [...extras.values()].slice(0, EXTRAS_SHOWN);
+}
+
+/** Item details, for the full page and for the sheet over Chat */
+export async function ItemDetails({ offerId, inChat = false, children }: {
+  offerId: string;
+  inChat?: boolean;
+  /** The way back, shown first */
+  children: React.ReactNode;
+}) {
+  const item = await loadItem(offerId);
+  const [{ userId, prefs }, messages] = await Promise.all([getViewer(), getMessages()]);
+  const m = messages.item;
+  const now = new Date();
+  const [extras, savedMenus] = await Promise.all([findExtras(item, prefs, now), userId ? getSavedMenuIds(userId) : null]);
+  const problem = item.allergens.some((id) => prefs.excludedAllergens.includes(id)) ? m.excluded
+    : item.orderDeadline <= now ? m.closed
+    : item.remaining <= 0 ? m.soldOut
+    : null;
+  const span = [messages.dateTime(item.pickupStart), jstTime(item.pickupEnd)] as const;
+  const daysLeft = Math.floor((item.consumeBy.getTime() - item.pickupEnd.getTime()) / DAY);
+  const rows: [string, string][] = [
+    [m.names.allergens, messages.list(item.allergenNames) || m.noAllergens],
+    [m.names.effort, m.effort(item)],
+    [m.names.storage, m.storages[item.storageId]],
+    [m.dateTypes[item.dateType], m.lasts(item.level === 4 ? 0 : daysLeft, messages.dateTime(item.consumeBy))],
+    [m.names.receive, item.method === "pickup" ? m.pickupWindow(...span) : m.deliveryWindow(...span)],
+    ...(item.method === "delivery" ? [[m.names.shipping, m.fee(messages.yen(item.shippingFee))] as [string, string]] : []),
+    [m.names.deadline, m.until(messages.dateTime(item.orderDeadline))],
+    [m.names.ingredients, item.ingredients],
+    [m.names.seller, item.providerName],
+    [m.names.place, item.providerAddress],
+  ];
+  const nutrients = [
+    ["kcal", Math.round(item.kcal), "kcal"], ["protein", item.protein, "g"], ["fat", item.fat, "g"],
+    ["carbs", item.carbs, "g"], ["salt", item.salt.toFixed(1), "g"],
+  ] as const;
+
+  return (
+    <>
+      <main className={styles.page}>
+        {children}
+        <div className={styles.hero}><MealImage src={item.image} width={220} /></div>
+        <div>
+          <div className={styles.title}><h1>{item.name}</h1><b>{messages.yen(item.price)}</b></div>
+          <p className={styles.lead}>{m.summary(item.levelName, item.providerName)}</p>
+        </div>
+        {(item.cookingSteps.length > 0 || item.needsCooking) && (
+          <section className={styles.section}>
+            <h2>{m.steps}</h2>
+            <ol className={styles.steps}>{item.cookingSteps.map((step) => <li key={step}>{step}</li>)}</ol>
+            {item.needsCooking && <p className={styles.warning}><b>{m.needsCooking}</b>{m.cookThrough}</p>}
+          </section>
+        )}
+        <section className={styles.section}>
+          <h2>{m.nutrition}</h2>
+          <dl className={styles.nutrition}>
+            {nutrients.map(([key, value, unit]) => (
+              <div key={key}><dt>{m.nutrients[key]}</dt><dd>{value}<small>{unit}</small></dd></div>
+            ))}
+          </dl>
+          <p className="muted">{m.basis[item.nutritionBasis]}</p>
+        </section>
+        <dl className={styles.rows}>
+          {rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+        </dl>
+        {extras.length > 0 && (
+          <section className={styles.section}>
+            <h2>{m.together}</h2>
+            <div className={styles.extras}>
+              {extras.map((extra) => (
+                <Link key={extra.id} href={`/items/${extra.id}`} replace={inChat} scroll={!inChat}>
+                  <MealImage src={extra.image} width={80} />{extra.name}<b>{messages.yen(extra.price)}</b>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+        {!problem && <Link className={styles.own} href={`/items/${item.id}/add`}>{m.chooseOwn}</Link>}
+        <div className={styles.note}><b>{m.cancelTitle}</b><p className="muted">{m.cancelNote}</p></div>
+      </main>
+      <footer className={styles.footer}>
+        <SaveButton id={item.menuId} saved={savedMenus?.has(item.menuId) ?? false} action={saveItem} />
+        {problem ? <p role="status">{problem}</p> : <CartButton offerId={item.id} action={putInCart.bind(null, inChat)} className="button">{m.add}</CartButton>}
+      </footer>
+    </>
+  );
+}

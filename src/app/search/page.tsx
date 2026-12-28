@@ -62,7 +62,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
               </div>
               <div className={styles.plate}>
                 <MealImage src={offer.image} width={104} />
-                <CartButton offerId={offer.id} action={putInCart} className={styles.add} label={m.add(offer.name)}>
+                <CartButton offerId={offer.id} action={putInCart.bind(null, false)} className={styles.add} label={m.add(offer.name)}>
                   <Icon name="add" />
                 </CartButton>
               </div>

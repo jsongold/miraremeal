@@ -33,8 +33,6 @@
 .itemRow { grid-template-columns: 72px minmax(0, 1fr) auto; padding-block: 8px; }
 
 .rows > li[data-changed] { background: var(--highlight); }
-a.planRow:hover { background: var(--line); }
-a.planRow:focus-visible { outline-offset: -3px; box-shadow: none; }
 .planRow { min-height: 72px; font-size: 14px; }
 
 .day { line-height: 20px; white-space: pre; }
@@ -43,7 +41,9 @@ a.planRow:focus-visible { outline-offset: -3px; box-shadow: none; }
 
 .name { font-weight: 700; line-height: 20px; overflow-wrap: anywhere; text-wrap: balance; }
 /* Make the left side of the row pressable, including the image */
-.itemRow { position: relative; }
+.planRow, .itemRow { position: relative; }
+/* Over the link that covers the row. The padding makes it tall enough to tap */
+.extra { position: relative; z-index: 1; display: block; padding: 12px 0; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .nameLink { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .nameLink::after { content: ""; position: absolute; inset: 0; }
 .itemActions { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }

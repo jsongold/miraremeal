@@ -41,35 +41,35 @@ function receivingTexts(meals: Meal[], m: Messages): string[] {
 function MealRow({ meal, plan, changed, m }: { meal: PlanMeal; plan: Plan; changed: boolean; m: Messages }) {
   const [main, ...rest] = meal.dishes;
   const name = main!.name;
-  const content = (
-    <>
+  return (
+    <li className={styles.planRow} data-changed={changed || undefined}>
       <span className={styles.day}>
         <b>{m.weekdays[weekdayOf(meal.date)]}</b>
         <span>{m.dayAndMeal(meal.date, meal.mealTime)}</span>
       </span>
       <MealImage src={main!.image} width={72} />
       <span className={styles.name}>
-        {name}
+        <Link className={styles.nameLink} href={`/items/${main!.id}`} scroll={false}>{name}</Link>
         <span className={styles.line}>
           {main!.level === 4 ? m.cards.fresh : m.cards.work(mealMinutes(meal), meal.dishes.some((d) => d.needsCooking))}
         </span>
         <span className={styles.line}>
-          {rest.length > 0 ? m.cards.extras(rest.map((d) => d.name)) : main!.providerName}
+          {rest.length === 0 ? main!.providerName : rest.map((dish) => (
+            <Link key={dish.id} className={styles.extra} href={`/items/${dish.id}`} scroll={false}>＋{dish.name}</Link>
+          ))}
         </span>
         {lacksStaple(meal) && <span className={styles.line}>{m.cards.noStaple}</span>}
         {meal.reason && <span className={styles.line}>{m.cards.reason(meal.reason, plan.conditions)}</span>}
       </span>
-      <b>{m.yen(meal.price)}</b>
-    </>
-  );
-  return (
-    <li data-changed={changed || undefined}>
-      {plan.status === "proposed" ? (
-        <Link className={styles.planRow} href={`/chat/${plan.proposalId}/${meal.date}-${meal.mealTime}`}
-          aria-label={m.cards.editMeal(meal.date, meal.mealTime, name)}>
-          {content}
-        </Link>
-      ) : <div className={styles.planRow}>{content}</div>}
+      <span className={styles.itemActions}>
+        <b>{m.yen(meal.price)}</b>
+        {plan.status === "proposed" && (
+          <Link className="chip" href={`/chat/${plan.proposalId}/${meal.date}-${meal.mealTime}`}
+            aria-label={m.cards.editMeal(meal.date, meal.mealTime, name)}>
+            {m.cards.edit}
+          </Link>
+        )}
+      </span>
     </li>
   );
 }

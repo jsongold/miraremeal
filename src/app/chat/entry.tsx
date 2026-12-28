@@ -8,6 +8,7 @@ import { saveItem } from "@/app/items/actions";
 import { dismiss, putInCart, save, tune } from "./actions";
 import styles from "./chat.module.css";
 import { OpenPanelButton } from "./chat-screen";
+import { SearchLink } from "./search-link";
 
 export async function Entry({ entry, now, searched, savedMenus }: {
   entry: ChatEntry;
@@ -24,9 +25,10 @@ export async function Entry({ entry, now, searched, savedMenus }: {
         {entryText(entry, m, await getEffortNames(await getLocale()))}
       </p>
       {entry.kind === "proposal" && entry.latest && <PlanCard plan={entry.plan} now={now} actions={{ dismiss, save, tune }} />}
-      {entry.kind === "items" && <ItemsCard results={entry.results} saved={savedMenus} save={saveItem} toCart={putInCart} />}
+      {entry.kind === "items" && <ItemsCard results={entry.results} saved={savedMenus} save={saveItem} toCart={putInCart.bind(null, true)} />}
       {entry.kind === "guide" && <OpenPanelButton />}
       {searched && <OpenPanelButton conditions={searched} />}
+      {searched && <SearchLink conditions={searched} />}
     </div>
   );
 }
