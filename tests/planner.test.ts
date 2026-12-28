@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "@/lib/dates";
-import { buildPlan, canEat, checkWeek, findItems, isMeal, mealMinutes, tuneWeek, weekStock } from "@/lib/planner";
-import type { Meal, Offer, PlanningRules, SearchConditions } from "@/lib/types";
+import { buildPlan, canEat, checkWeek, findItems, isMeal, mealMinutes, type PickItems, tuneWeek, weekStock } from "@/lib/planner";
+import type { Meal, Offer, PlanningRules, SearchConditions, Taste, Weekday } from "@/lib/types";
 
 const MONDAY = "2027-01-04";
 const RULES: PlanningRules = {
@@ -175,6 +175,67 @@ describe("buildPlan", () => {
   it("returns an empty plan without candidates or days", () => {
     expect(build({}, [])).toEqual({ meals: [], shipping: 0, missing: 1 });
     expect(build({ lunchDays: [] }, [offer(1, 1)])).toEqual({ meals: [], shipping: 0, missing: 0 });
+  });
+});
+
+describe("taps", () => {
+  const NONE: Taste = { likes: [], avoids: [], levels: [], fat: null };
+  const days = [0, 1] as const;
+  /** Four dishes on both days, best first: 1 (meat), 2 (meat), 3 (fish), 4 (fish) */
+  const offers = days.flatMap((d) => [1, 2, 3, 4].map((n) => offer(n, 1, d, {
+    price: 700 + n * 50, kind: n < 3 ? "meat" : "fish", fat: 10 + n, allergens: n === 4 ? ["egg"] : [],
+  })));
+  const pick = (taste: Partial<Taste>, over: Partial<SearchConditions> = {}, from = offers) =>
+    menus(build({ lunchDays: [...days], taste: { ...NONE, ...taste }, ...over }, from).meals).sort();
+
+  it("keeps a liked dish, never picks an avoided one, and gives the same plan again without the tap", () => {
+    expect(pick({})).toEqual(["1", "2"]);
+    expect(pick({ likes: ["menu-4"] })).toContain("4");
+    expect(pick({ avoids: ["menu-1"] })).toEqual(["2", "3"]);
+    expect(pick({ likes: ["menu-4", "menu-3"], avoids: ["menu-4"] })).not.toContain("4");
+    expect(pick({ likes: ["menu-1", "menu-1"] })).toEqual(["1", "2"]);
+  });
+
+  it("drops a liked dish above the price of a meal, or one that is not offered", () => {
+    expect(pick({ likes: ["menu-4"] }, { budget: 899 })).toEqual(["1", "2"]);
+    expect(pick({ likes: ["menu-4"] }, {}, offers.filter((o) => !o.allergens.includes("egg")))).toEqual(["1", "2"]);
+  });
+
+  it("slightly favours the kind of a liked dish", () => {
+    const even = days.flatMap((d) => [1, 2, 3, 4].map((n) => offer(n, 1, d, { kind: n < 3 ? "meat" : "fish" })));
+    expect(pick({}, {}, even)).toEqual(["1", "2"]);
+    expect(pick({ likes: ["menu-3"] }, {}, even)).toEqual(["3", "4"]);
+  });
+
+  it("favours less or more fat", () => {
+    const same = days.flatMap((d) => [1, 2, 3, 4].map((n) => offer(n, 1, d, { fat: 13 + n / 2 })));
+    expect(pick({ fat: "light" }, {}, same)).toEqual(["1", "2"]);
+    expect(pick({ fat: "rich" }, {}, same)).toEqual(["3", "4"]);
+  });
+
+  it("picks only the chosen types, and still adds a side of another type to a main", () => {
+    const mixed = [...offers, stocked(5, 1, 6, { level: 1 }), side(6, 1), stocked(7, 1, 6, { level: 3, role: "set" })];
+    expect(pick({ levels: [1] }, {}, mixed)).toEqual(["5+6"]);
+    expect(pick({ levels: [1, 3] }, {}, mixed)).toEqual(["5+6", "7"]);
+  });
+});
+
+describe("the strategy that picks the items", () => {
+  it("cannot break the rules, whatever it returns", () => {
+    const [good, pricey, unknown] = [offer(1, 1, 0), offer(2, 1, 1, { price: 1500 }), offer(9, 1, 2)];
+    const days: Weekday[] = [0, 1, 2, 3, 4];
+    const at = (day: number, ...dishes: Offer[]) =>
+      ({ date: addDays(MONDAY, day), mealTime: "lunch" as const, dishes, price: 1, score: 99, reason: null });
+    const again = offer(1, 1, 3);
+    const offers = [good, pricey, again, side(5, 1)];
+    const bad: PickItems = ({ offers: given }) => {
+      expect(given).not.toContain(pricey);
+      return [at(0, good), at(1, pricey), at(2, unknown), at(3, again), at(4, good), at(6, good)];
+    };
+    const plan = buildPlan(conditions({ lunchDays: days, budget: 1000 }), offers, MONDAY, RULES, bad);
+    expect(plan).toMatchObject({ missing: 4, meals: [{ price: 800 }] });
+    expect(menus(plan.meals)).toEqual(["1"]);
+    expect(buildPlan(conditions(), offers, MONDAY, RULES, () => [at(0, side(5, 1))]).meals).toEqual([]);
   });
 });
 

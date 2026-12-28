@@ -1,7 +1,7 @@
 import { addDays } from "./dates";
 import type {
   Meal, MealSlot, MealTime, NutritionGoal, Offer, PanelConditions, PlanDiff, PlanningRules, Priority, ReasonCode,
-  SearchConditions, Weekday,
+  SearchConditions, Taste, Weekday,
 } from "./types";
 
 // The rules for building a meal plan. The same input always gives the same result. Uses no database and no UI.
@@ -134,8 +134,8 @@ function closenessIn(values: number[]): (value: number) => number {
     !Number.isFinite(value) || finite.length === 0 ? 0 : range === 0 ? 1 : Math.min(1, Math.max(0, 1 - (value - min) / range));
 }
 
-/** Makes a function that scores a meal out of 100, relative to the candidates of the same week (pool) */
-function createRater(pool: Meal[], conditions: SearchConditions, rules: PlanningRules) {
+/** Makes a function that scores a meal out of 100, relative to the candidates of the same week (pool). Taps add to that */
+function createRater(pool: Meal[], conditions: SearchConditions, rules: PlanningRules, likedKinds: Offer["kind"][]) {
   const { kind, goal, priorities } = conditions;
   const { weights } = rules;
   // Smaller is better
@@ -169,13 +169,20 @@ function createRater(pool: Meal[], conditions: SearchConditions, rules: Planning
   // There is no order history yet, so every item gets the middle score for past orders and novelty
   const unknown = (weights.history + weights.novelty) / 2;
 
+  // Less or more fat counts as much as a wanted kind of food. The kind of a liked dish counts a third of that
+  const fat = conditions.taste?.fat;
+  const fatOf = (meal: Meal) => mealNutrition(meal).fat * (fat === "rich" ? -1 : 1);
+  const fatCloseness = closenessIn(pool.map(fatOf));
+  const tastePoints = (meal: Meal) =>
+    (fat ? weights.kind * fatCloseness(fatOf(meal)) : 0) + (likedKinds.includes(meal.dishes[0]!.kind) ? weights.kind / 3 : 0);
+
   return (meal: Meal): RatedMeal => {
     const points = pointsOf(meal);
     const best = reasons
       .map((r) => ({ code: r.code, above: points[r.code] - r.usual }))
       .filter((r) => r.above >= rules.minReasonPoints)
       .sort((a, b) => b.above - a.above)[0];
-    const score = Math.round((sum(Object.values(points)) + unknown) * 10) / 10;
+    const score = Math.round((sum(Object.values(points)) + unknown + tastePoints(meal)) * 10) / 10;
     return { ...meal, price: mealPrice(meal), score, reason: best?.code ?? null };
   };
 }
@@ -190,10 +197,12 @@ const byScore = (a: RatedMeal, b: RatedMeal) =>
 export function findCandidates(
   conditions: SearchConditions, stock: Offer[], slots: MealSlot[], rules: PlanningRules,
 ): { bySlot: RatedMeal[][]; rate: (meal: Meal) => RatedMeal } {
+  const likes = conditions.taste?.likes ?? [];
+  const likedKinds = stock.filter((offer) => likes.includes(offer.menuId)).map((offer) => offer.kind);
   const shortlist = (slot: MealSlot, dishes: Offer[]) => {
     const alone = dishes.map((dish) => ({ ...slot, dishes: [dish] }));
     if (alone.length === 0) return [];
-    return alone.map(createRater(alone, conditions, rules)).sort(byScore)
+    return alone.map(createRater(alone, conditions, rules, likedKinds)).sort(byScore)
       .slice(0, rules.shortlist).map((meal) => meal.dishes[0]!);
   };
   const meals = slots.map((slot): Meal[] => {
@@ -213,7 +222,7 @@ export function findCandidates(
     return [...complete, ...combined].map((dishes) => ({ ...slot, dishes }))
       .filter((meal) => mealPrice(meal) <= conditions.budget);
   });
-  const rate = createRater(meals.flat(), conditions, rules);
+  const rate = createRater(meals.flat(), conditions, rules, likedKinds);
   return { bySlot: meals.map((list) => list.map(rate).sort(byScore)), rate };
 }
 
@@ -336,14 +345,18 @@ function perMain(meals: RatedMeal[]): RatedMeal[] {
   });
 }
 
-export type BuiltPlan = { meals: RatedMeal[]; shipping: number; missing: number };
+/**
+ * How the items of a week are picked. Gets only offers that may be used, and returns the meals with the reason for each.
+ * buildPlan checks the result again, so a strategy cannot break the rules, only pick worse or fewer meals.
+ */
+export type PickItems = (input: {
+  conditions: SearchConditions; taste: Taste; offers: Offer[]; slots: MealSlot[]; rules: PlanningRules;
+}) => RatedMeal[];
 
-/** Builds a week. Fills as many slots as possible, then picks the highest total score */
-export function buildPlan(
-  conditions: SearchConditions, offers: Offer[], weekStart: string, rules: PlanningRules,
-): BuiltPlan {
-  const slots = wantedSlots(conditions, weekStart);
-  const { bySlot } = findCandidates(conditions, weekStock(offers, weekStart), slots, rules);
+/** Fills as many slots as possible, then picks the highest total score. Puts in the liked dishes that fit at the end */
+const pickByScore: PickItems = ({ conditions, taste, offers, slots, rules }) => {
+  const candidates = findCandidates(conditions, offers, slots, rules);
+  const { bySlot } = candidates;
 
   // The number of shops is limited, so fix the shops first, build a week for each set, and pick the best
   const offered = Map.groupBy(
@@ -361,7 +374,52 @@ export function buildPlan(
       limits,
     ))
     .sort(byWeek)[0]!;
-  return { meals: best.meals, shipping: best.shipping, missing: slots.length - best.meals.length };
+
+  let { meals } = best;
+  const kept: string[] = [];
+  for (const menuId of taste.likes) {
+    if (!meals.some((meal) => meal.dishes.some((d) => d.menuId === menuId))) {
+      const placed = placeItem(meals, slots, offers.filter((o) => o.menuId === menuId), kept, candidates, limits);
+      if (typeof placed === "string") continue;
+      ({ meals } = placed);
+    }
+    kept.push(menuId);
+  }
+  return meals;
+};
+
+/** The strategy in use. Change it here */
+const PICK_ITEMS: PickItems = pickByScore;
+
+const NO_TASTE: Taste = { likes: [], avoids: [], levels: [], fat: null };
+
+/** The offers a plan may use: within the price of a meal, not avoided, and of a chosen type. Sides may be of any type */
+export function usableOffers({ budget, taste = NO_TASTE }: SearchConditions, offers: Offer[]): Offer[] {
+  return offers.filter((offer) => offer.price <= budget && !taste.avoids.includes(offer.menuId)
+    && (taste.levels.length === 0 || offer.role === "side" || offer.role === "staple" || taste.levels.includes(offer.level)));
+}
+
+export type BuiltPlan = { meals: RatedMeal[]; shipping: number; missing: number };
+
+/**
+ * Builds a week from offers that already match the area and the allergens.
+ * The rules are applied here, before and after the strategy picks, so they hold for every strategy.
+ */
+export function buildPlan(
+  conditions: SearchConditions, offers: Offer[], weekStart: string, rules: PlanningRules, pick = PICK_ITEMS,
+): BuiltPlan {
+  const slots = wantedSlots(conditions, weekStart);
+  const usable = usableOffers(conditions, weekStock(offers, weekStart));
+  const picked = pick({ conditions, taste: conditions.taste ?? NO_TASTE, offers: usable, slots, rules });
+  const allowed = new Set(usable);
+  let week = emptyWeek<RatedMeal>();
+  for (const slot of slots) {
+    const meal = picked.find((m) => sameSlot(m, slot));
+    if (!meal || !isMeal(meal.dishes) || !meal.dishes.every((d) => allowed.has(d) && canEat(d, slot))) continue;
+    const next = addMeal(week, { ...meal, price: mealPrice(meal) }, { ...rules, budget: conditions.budget });
+    if (typeof next !== "string") week = next;
+  }
+  return { meals: week.meals, shipping: week.shipping, missing: slots.length - week.meals.length };
 }
 
 // Adjust -------------------------------------------------------------------

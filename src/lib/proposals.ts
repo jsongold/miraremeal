@@ -7,7 +7,7 @@ import type { Locale } from "./i18n/locales";
 import { DEFAULT_LOCALE } from "./i18n/locales";
 import { findWeekOffers, getOffers, listLevels } from "./offers";
 import {
-  canEat, checkChange, findCandidates, isMeal, mealMinutes, mealPrice, sameSlot, shippingOf, tuneWeek, wantedSlots,
+  canEat, checkChange, findCandidates, isMeal, mealMinutes, mealPrice, sameSlot, shippingOf, tuneWeek, usableOffers, wantedSlots,
   weekStock, withDish, type Violation,
 } from "./planner";
 import { getPanelSettings, getPlanningRules } from "./settings";
@@ -299,7 +299,7 @@ export async function findReplacements(
   const [rules, offers] = await Promise.all([
     getPlanningRules(), findWeekOffers(prefs, plan.conditions, plan.weekStart, now, locale),
   ]);
-  const { bySlot } = findCandidates(plan.conditions, weekStock(offers, plan.weekStart), slots, rules);
+  const { bySlot } = findCandidates(plan.conditions, usableOffers(plan.conditions, weekStock(offers, plan.weekStart)), slots, rules);
   let { meals } = plan;
   return slots.flatMap((slot, i) => {
     const index = meals.findIndex((m) => sameSlot(m, slot));

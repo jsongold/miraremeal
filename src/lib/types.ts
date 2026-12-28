@@ -103,8 +103,11 @@ export type Loosening =
   | { type: "effort"; effort: Effort; count: number }
   | { type: "method"; count: number };
 
-/** Conditions for building a plan. Whatever the panel lacks comes from the preferences */
-export type SearchConditions = PanelConditions & Pick<Preferences, "freshMethod">;
+/** What the person tapped. likes and avoids hold menu IDs. No levels means any */
+export type Taste = { likes: string[]; avoids: string[]; levels: Level[]; fat: "light" | "rich" | null };
+
+/** Conditions for building a plan. Whatever the panel lacks comes from the preferences. Older rows have no taste */
+export type SearchConditions = PanelConditions & Pick<Preferences, "freshMethod"> & { taste?: Taste };
 
 /** Settings for building plans (planning:<name> in settings) */
 export type PlanningRules = {

@@ -41,18 +41,21 @@ export async function findOutOfArea(ids: string[], areaId: string): Promise<Set<
 
 /**
  * Offers that can be received from `from` until the day before `until`, and ordered now.
+ * A chosen type raises the effort limit to the work that type needs.
  * Excluded allergens, effort limit, deadlines, stock and delivery areas are always enforced here, whatever the settings.
  */
 export async function findOffers(
   prefs: Pick<Preferences, "areaId" | "excludedAllergens">,
-  conditions: Pick<SearchConditions, "maxEffort" | "method" | "freshMethod">,
+  conditions: Pick<SearchConditions, "maxEffort" | "method" | "freshMethod" | "taste">,
   from: DateString, until: DateString, now: Date, locale: Locale,
 ): Promise<Offer[]> {
   const rows = await db()<OfferRow[]>`
     select ${offerColumns(locale)} from offer_details
     where area_id = ${prefs.areaId}
       and effort in (select id from efforts
-        where rank <= (select rank from efforts where id = ${conditions.maxEffort}))
+        where rank <= greatest((select rank from efforts where id = ${conditions.maxEffort}),
+          (select max(e.rank) from levels l join efforts e on e.id = l.effort
+            where l.id = any(${conditions.taste?.levels ?? []}::smallint[]))))
       and case ${conditions.method}::text
         when 'any' then true
         when 'registered' then level < 4 or method = ${conditions.freshMethod}
@@ -76,7 +79,7 @@ export async function findOffers(
 /** Offers for meals in the week starting on Monday, including those delivered the week before */
 export const findWeekOffers = (
   prefs: Pick<Preferences, "areaId" | "excludedAllergens">,
-  conditions: Pick<SearchConditions, "maxEffort" | "method" | "freshMethod">,
+  conditions: Pick<SearchConditions, "maxEffort" | "method" | "freshMethod" | "taste">,
   weekStart: DateString, now: Date, locale: Locale,
 ) => findOffers(prefs, conditions, addDays(weekStart, -7), addDays(weekStart, 7), now, locale);
 
