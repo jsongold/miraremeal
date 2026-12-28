@@ -40,7 +40,7 @@ export type PreferenceSettings = { initial: Omit<Preferences, "areaId"> };
 
 export const getPreferenceSettings = cache(() => readSetting<PreferenceSettings>("preferences"));
 
-type PanelField = "days" | "budget" | "priorities" | "effort" | "kind" | "goal" | "method";
+type PanelField = "budget" | "priorities" | "effort" | "kind" | "goal" | "method";
 export type BudgetRange = { min: number; max: number; step: number };
 
 /** Conditions in the search panel. fields always show, moreFields are behind a toggle */
@@ -58,7 +58,9 @@ export const getCheckoutSettings = cache(() => readSetting<{ creditDays: number 
 export const getSearchSettings = cache(() => readSetting<SearchSettings>("search"));
 
 export const getPanelSettings = cache(async (): Promise<PanelSettings> => {
+  // The row still lists the days as a field, but they are only chosen in the preferences.
   // budgets.plan in the row is a weekly amount, which only older code reads
   const stored = await readSetting<PanelSettings & { budgets: { meal: BudgetRange } }>("panel");
-  return { ...stored, budgets: { plan: stored.budgets.meal, items: stored.budgets.items } };
+  const shown = (fields: string[]) => fields.filter((field) => field !== "days") as PanelField[];
+  return { ...stored, fields: shown(stored.fields), moreFields: shown(stored.moreFields), budgets: { plan: stored.budgets.meal, items: stored.budgets.items } };
 });

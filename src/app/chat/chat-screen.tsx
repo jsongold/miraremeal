@@ -125,7 +125,9 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
     });
   }
 
-  function handleSearch(draft: Draft) {
+  function handleSearch(chosen: Draft) {
+    // The panel does not show the days, so an earlier search must not bring back others than the preferences
+    const draft = { ...chosen, lunchDays: registered.lunchDays, dinnerDays: registered.dinnerDays };
     setRequested(draft);
     setPanelOpen(false);
     request(m.searching, () => search(toConditions(draft)));

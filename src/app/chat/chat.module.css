@@ -134,8 +134,6 @@
 .line > span:first-child { font-size: 12px; }
 .choices { display: flex; flex-wrap: wrap; gap: 4px; }
 .choices :global(.chip) { padding: 0 7px; }
-.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.days :global(.chip) { min-width: 0; padding: 0; }
 .close {
   display: flex;
   align-items: center;

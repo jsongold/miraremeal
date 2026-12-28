@@ -182,7 +182,6 @@ export const ja = {
     title: "操作パネル",
     close: "操作パネルを閉じる",
     mode: "さがす",
-    days: "食べる日",
     modes: { plan: "献立", items: "商品" } as Record<PanelConditions["mode"], string>,
     daysFor: (meal: MealTime) => `${mealTimes[meal]}に食べる日`,
     budgets: { plan: "1食の予算", items: "1品の予算" } as Record<PanelConditions["mode"], string>,

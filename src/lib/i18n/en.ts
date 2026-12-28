@@ -172,7 +172,6 @@ export const en: Messages = {
     title: "Search panel",
     close: "Close search panel",
     mode: "Find",
-    days: "Days",
     modes: { plan: "Week plan", items: "Single" },
     daysFor: (meal) => (meal === "lunch" ? "Lunch days" : "Dinner days"),
     budgets: { plan: "Per meal", items: "Per item" },

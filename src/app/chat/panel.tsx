@@ -1,11 +1,11 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { useMessages } from "@/lib/i18n/client";
 import { GOALS, PANEL_METHODS, PRIORITIES } from "@/lib/options";
 import type { PanelSettings } from "@/lib/settings";
-import type { EffortOption, MealTime, Weekday } from "@/lib/types";
+import type { EffortOption } from "@/lib/types";
 import { type Draft, toConditions } from "./conditions";
 import styles from "./chat.module.css";
 
@@ -31,37 +31,6 @@ function Choices<T extends string>({ label, options, isChosen, onPick, children 
   );
 }
 
-function Days({ meal, days, locked, onChange }: {
-  meal: MealTime;
-  days: Weekday[];
-  /** True when only one day is left. That day cannot be removed */
-  locked: boolean;
-  onChange: (days: Weekday[]) => void;
-}) {
-  const m = useMessages();
-  function toggle(day: Weekday) {
-    if (!days.includes(day)) onChange([...days, day].sort((a, b) => a - b));
-    else if (!locked) onChange(days.filter((d) => d !== day));
-  }
-  return (
-    <div className={styles.line} role="group" aria-label={m.panel.daysFor(meal)}>
-      <span>{m.mealTimes[meal]}</span>
-      <div className={styles.days}>
-        {m.weekdayButtons.map((name, i) => {
-          const day = i as Weekday;
-          const pressed = days.includes(day);
-          return (
-            <button key={day} type="button" className="chip" aria-label={m.weekdayNames[day]} aria-pressed={pressed}
-              aria-disabled={pressed && locked} onClick={() => toggle(day)}>
-              {name}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 type Props = {
   initial: Draft;
   registered: Draft;
@@ -80,8 +49,6 @@ const MODES = ["plan", "items"] as const;
 /** Whether it differs from the saved preferences. Conditions that are never hidden do not need checking */
 function isChanged(field: Field, draft: Draft, registered: Draft): boolean {
   switch (field) {
-    case "days":
-      return String([draft.lunchDays, draft.dinnerDays]) !== String([registered.lunchDays, registered.dinnerDays]);
     case "budget": return toConditions(draft).budget !== registered.budgets[draft.mode];
     case "priorities": return String(draft.priorities) !== String(registered.priorities);
     case "effort": return draft.maxEffort !== registered.maxEffort;
@@ -100,7 +67,6 @@ export function Panel({ initial, registered, settings, efforts, excluded, pendin
   const range = settings.budgets[draft.mode];
   const label = m.budgets[draft.mode];
   const budget = draft.budgets[draft.mode];
-  const locked = draft.lunchDays.length + draft.dinnerDays.length === 1;
 
   // Open the hidden conditions if any of them has been changed
   const [more, setMore] = useState(() => settings.moreFields.some((field) => isChanged(field, initial, registered)));
@@ -116,19 +82,12 @@ export function Panel({ initial, registered, settings, efforts, excluded, pendin
   }, []);
 
   const names: Record<Field, string> = {
-    days: m.days, budget: label, priorities: m.priorities, effort: m.effort, kind: m.kind, goal: m.goal, method: m.method,
+    budget: label, priorities: m.priorities, effort: m.effort, kind: m.kind, goal: m.goal, method: m.method,
   };
   const moreNames = settings.moreFields.map((field) => names[field]);
 
   function show(field: Field) {
     switch (field) {
-      case "days":
-        return (
-          <Fragment key={field}>
-            <Days meal="lunch" days={draft.lunchDays} locked={locked} onChange={(lunchDays) => change({ lunchDays })} />
-            <Days meal="dinner" days={draft.dinnerDays} locked={locked} onChange={(dinnerDays) => change({ dinnerDays })} />
-          </Fragment>
-        );
       case "budget":
         return (
           <label key={field} className={styles.line}>

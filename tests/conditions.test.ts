@@ -5,7 +5,7 @@ import type { PanelSettings } from "@/lib/settings";
 import type { PanelConditions, Preferences } from "@/lib/types";
 
 const SETTINGS: PanelSettings = {
-  fields: ["days", "budget"], moreFields: ["kind"], kinds: ["any", "fish"],
+  fields: ["budget"], moreFields: ["kind"], kinds: ["any", "fish"],
   budgets: { plan: { min: 400, max: 2000, step: 100 }, items: { min: 200, max: 1200, step: 100 } },
 };
 const PREFS: Preferences = {
