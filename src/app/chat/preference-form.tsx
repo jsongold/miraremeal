@@ -27,8 +27,10 @@ const toggle = <T,>(list: readonly T[], value: T): T[] =>
   list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 
 /** The preferences as one list. A row opens a picker for its value, and closing the picker saves it */
-export function PreferenceForm({ prefs, choices, picking, onPick, onClosePicker, onClose }: {
+export function PreferenceForm({ prefs, answered, choices, picking, onPick, onClosePicker, onClose }: {
   prefs: Preferences;
+  /** Whether the allergens were ever answered */
+  answered: boolean;
   choices: PreferenceChoices;
   picking: PreferenceName | null;
   onPick: (name: PreferenceName) => void;
@@ -71,7 +73,7 @@ export function PreferenceForm({ prefs, choices, picking, onPick, onClosePicker,
     switch (name) {
       case "allergens":
         return messages.list(choices.allergens.filter(({ id }) => shown.excludedAllergens.includes(id)).map((a) => a.name))
-          || m.noAllergens;
+          || (answered ? m.noAllergens : m.notAnswered);
       case "days": return messages.days(shown);
       case "budget": return m.upTo(shown.mealBudget);
       case "effort": return choices.efforts.find(({ id }) => id === shown.maxEffort)?.name ?? "";
@@ -211,7 +213,7 @@ function Week({ draft, onChange }: { draft: Preferences; onChange: (change: Chan
       {(["lunch", "dinner"] as const).map((meal) => {
         const key = meal === "lunch" ? "lunchDays" : "dinnerDays";
         return (
-          <div key={meal} role="group" aria-label={messages.panel.daysFor(meal)}>
+          <div key={meal} role="group" aria-label={messages.preferences.daysFor(meal)}>
             {DAYS.map((day) => {
               const pressed = draft[key].includes(day);
               const locked = pressed && only;

@@ -14,7 +14,7 @@ import type { Messages } from "@/lib/i18n/messages";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOutOfArea } from "@/lib/offers";
 import { getRights } from "@/lib/orders";
-import { getPreferences, listAllergens } from "@/lib/preferences";
+import { getPreferences, getTaps, listAllergens } from "@/lib/preferences";
 import { sameSlot } from "@/lib/planner";
 import { findReplacements, getCurrentPlan, getNewestId, slotsOf } from "@/lib/proposals";
 import { getCheckoutSettings } from "@/lib/settings";
@@ -110,6 +110,9 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
       </>
     );
   }
+
+  // The allergens are always answered before the review, even when nothing is left out
+  if (!(await getTaps(user.id)).allergensAnswered) redirect(`/chat?ask=${proposalId}`);
 
   const offerIds = plan.meals.flatMap((meal) => meal.dishes.map((d) => d.id));
   const [outOfArea, rights, address, allergens, { creditDays }] = await Promise.all([

@@ -217,6 +217,7 @@ describe("taps", () => {
     const mixed = [...offers, stocked(5, 1, 6, { level: 1 }), side(6, 1), stocked(7, 1, 6, { level: 3, role: "set" })];
     expect(pick({ levels: [1] }, {}, mixed)).toEqual(["5+6"]);
     expect(pick({ levels: [1, 3] }, {}, mixed)).toEqual(["5+6", "7"]);
+    expect(pick({ levels: [3], likes: ["menu-2"] }, {}, mixed)).toEqual(["2", "7"]);
   });
 });
 

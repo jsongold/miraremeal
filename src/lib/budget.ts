@@ -26,3 +26,7 @@ export function fromStored<T extends PanelConditions>(stored: Stored<T>, range: 
   if (conditions.mode === "items") return conditions;
   return { ...conditions, budget: mealBudget ?? mealBudgetOf(conditions.budget, conditions, range) };
 }
+
+/** Every amount in the range */
+export const amountsOf = ({ min, max, step }: BudgetRange): number[] =>
+  Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, i) => min + i * step);

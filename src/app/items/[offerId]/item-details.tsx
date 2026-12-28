@@ -47,7 +47,7 @@ export async function ItemDetails({ offerId, inChat = false, children }: {
     [m.names.effort, m.effort(item)],
     [m.names.storage, m.storages[item.storageId]],
     // A suggestion is about the items. The order review shows the days
-    ...(inChat ? [[m.names.receive, messages.panel.methods[item.method]] as [string, string]] : [
+    ...(inChat ? [[m.names.receive, messages.search.methods[item.method]] as [string, string]] : [
       [m.dateTypes[item.dateType], m.lasts(item.level === 4 ? 0 : daysLeft, messages.dateTime(item.consumeBy))],
       [m.names.receive, item.method === "pickup" ? m.pickupWindow(...span) : m.deliveryWindow(...span)],
     ] as [string, string][]),

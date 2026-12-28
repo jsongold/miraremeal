@@ -7,11 +7,9 @@
 }
 .title > span { flex: none; }
 
-.conditions { padding: 0 16px 12px; }
-
 .rows { margin: 0; padding: 0; list-style: none; }
 
-.planRow, .dayRow, .itemRow {
+.planRow, .dayRow {
   display: grid;
   align-items: center;
   gap: 12px;
@@ -21,8 +19,6 @@
 }
 .planRow { grid-template-columns: 72px minmax(0, 1fr) 44px; }
 .dayRow { grid-template-columns: 44px 72px minmax(0, 1fr); }
-.itemRow { grid-template-columns: 72px minmax(0, 1fr) auto; padding-block: 8px; }
-
 .moveStatus { padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 20px; }
 /* Dragging starts here, so a finger on it does not scroll the page */
 .grip { padding: 0; border: 0; background: none; position: relative; z-index: 1; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -51,7 +47,7 @@
 
 .name { font-weight: 700; line-height: 20px; overflow-wrap: anywhere; text-wrap: balance; }
 /* Make the left side of the row pressable, including the image */
-.planRow, .dayRow, .itemRow { position: relative; }
+.planRow, .dayRow { position: relative; }
 /* Over the link that covers the row. The padding makes it tall enough to tap */
 .extras { grid-column: 2 / -1; display: flex; flex-wrap: wrap; column-gap: 12px; margin-top: -12px; }
 .extra { position: relative; z-index: 1; padding: 12px 0; color: var(--muted); font-size: 13px; line-height: 20px; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
@@ -60,21 +56,8 @@
 .price span { color: var(--muted); font-size: 13px; font-weight: 400; }
 .nameLink { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .nameLink::after { content: ""; position: absolute; inset: 0; }
-.itemActions { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.details { color: var(--muted); font-size: 13px; font-weight: 400; line-height: 20px; text-wrap: balance; }
-.details span { display: inline-block; margin-right: 4px; }
 
 .line { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
-
-.toCart {
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: #fff;
-  font-weight: 700;
-}
-.toCart:disabled { color: var(--muted); }
 
 .footer {
   display: flex;
@@ -98,10 +81,9 @@
   border-radius: 12px;
   background: #fff;
 }
-.saveSmall { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; }
-.save[aria-pressed="true"] svg, .saveSmall[aria-pressed="true"] svg { fill: currentColor; }
-.save[aria-pressed="true"], .saveSmall[aria-pressed="true"] { background: var(--yellow); }
+.save[aria-pressed="true"] svg { fill: currentColor; }
+.save[aria-pressed="true"] { background: var(--yellow); }
 
 @media (max-width: 359px) {
-  .planRow, .dayRow, .itemRow { column-gap: 8px; padding-inline: 12px; }
+  .planRow, .dayRow { column-gap: 8px; padding-inline: 12px; }
 }

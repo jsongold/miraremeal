@@ -4,11 +4,11 @@ import type { Messages } from "@/lib/i18n/messages";
 import { getMessages } from "@/lib/i18n/server";
 import { lacksStaple, mealMinutes, sameSlot } from "@/lib/planner";
 import type { Meal, Plan, PlanMeal } from "@/lib/types";
-import { type CardActions, DismissButton, ReviewButton, SaveButton } from "./action-button";
+import { type SaveAction, SaveButton } from "./action-button";
 import styles from "./cards.module.css";
 import { MealImage } from "./meal-row";
 
-function deadlineText(meals: Meal[], now: Date, m: Messages): string {
+export function deadlineText(meals: Meal[], now: Date, m: Messages): string {
   const first = new Date(Math.min(...meals.flatMap((meal) => meal.dishes).map((d) => d.orderDeadline.getTime())));
   return first > now ? m.cards.orderUntil(m.dateTime(first)) : m.cards.orderClosed;
 }
@@ -39,13 +39,8 @@ function MealRow({ meal, changed, edit, m }: { meal: PlanMeal; changed: boolean;
   );
 }
 
-/**
- * The suggested items. The days are left to the order review. Pass actions to allow saving and skipping.
- * A plan that is not stored yet has review instead, which stores it and opens the review.
- */
-export async function PlanCard({ plan, now, actions, review }: {
-  plan: Plan; now: Date; actions?: CardActions; review?: () => Promise<string | null>;
-}) {
+/** The items of a plan that is not the current suggestion. The days are left to the order review */
+export async function PlanCard({ plan, now, save }: { plan: Plan; now: Date; save: SaveAction }) {
   const m = await getMessages();
   const { meals, proposalId } = plan;
   const open = plan.status === "proposed";
@@ -63,7 +58,7 @@ export async function PlanCard({ plan, now, actions, review }: {
       <ul className={styles.rows}>
         {meals.map((meal) => (
           <MealRow key={`${meal.date} ${meal.mealTime}`} meal={meal} changed={open && meal === changed} m={m}
-            edit={open && !review ? `/chat/${proposalId}/${meal.date}-${meal.mealTime}` : null} />
+            edit={open ? `/chat/${proposalId}/${meal.date}-${meal.mealTime}` : null} />
         ))}
       </ul>
       {meals.length > 0 && (
@@ -72,11 +67,9 @@ export async function PlanCard({ plan, now, actions, review }: {
             {notice && <p className={styles.notice}>{m.cards.notice(notice, changed?.dishes[0]?.name ?? "")}</p>}
           </div>
           <p className="muted">{[m.cards.withShipping(plan.shipping), ...(open ? [deadlineText(meals, now, m)] : [])].join(m.sentenceGap)}</p>
-          {review && <ReviewButton action={review}>{m.cards.confirm}</ReviewButton>}
-          {open && !review && (
+          {open && (
             <div className={styles.buttons}>
-              {actions && <SaveButton id={proposalId} saved={plan.saved} action={actions.save} />}
-              {actions && plan.source === "suggestion" && <DismissButton proposalId={proposalId} action={actions.dismiss} />}
+              <SaveButton id={proposalId} saved={plan.saved} action={save} />
               <Link className="button" href={`/checkout/${proposalId}`}>{m.cards.confirm}</Link>
             </div>
           )}

@@ -1,6 +1,6 @@
 import { addDays } from "./dates";
 import type {
-  Meal, MealSlot, MealTime, NutritionGoal, Offer, PanelConditions, PlanDiff, PlanningRules, Priority, ReasonCode,
+  Meal, MealSlot, MealTime, NutritionGoal, Offer, PanelConditions, PlanningRules, Priority, ReasonCode,
   SearchConditions, Taste, Weekday,
 } from "./types";
 
@@ -391,12 +391,13 @@ const pickByScore: PickItems = ({ conditions, taste, offers, slots, rules }) => 
 /** The strategy in use. Change it here */
 const PICK_ITEMS: PickItems = pickByScore;
 
-const NO_TASTE: Taste = { likes: [], avoids: [], levels: [], fat: null };
+export const NO_TASTE: Taste = { likes: [], avoids: [], levels: [], fat: null };
 
-/** The offers a plan may use: within the price of a meal, not avoided, and of a chosen type. Sides may be of any type */
+/** The offers a plan may use: within the price of a meal, not avoided, and of a chosen type. Sides and liked dishes may be of any type */
 export function usableOffers({ budget, taste = NO_TASTE }: SearchConditions, offers: Offer[]): Offer[] {
   return offers.filter((offer) => offer.price <= budget && !taste.avoids.includes(offer.menuId)
-    && (taste.levels.length === 0 || offer.role === "side" || offer.role === "staple" || taste.levels.includes(offer.level)));
+    && (taste.levels.length === 0 || offer.role === "side" || offer.role === "staple" || taste.levels.includes(offer.level)
+      || taste.likes.includes(offer.menuId)));
 }
 
 export type BuiltPlan = { meals: RatedMeal[]; shipping: number; missing: number };
@@ -485,20 +486,6 @@ export function placeItem(
     }
   });
   return best ?? problem;
-}
-
-/** How many meals are new or different, and the change in price and work */
-export function diffPlans(
-  before: { meals: Meal[]; total: number }, after: { meals: Meal[]; shipping: number },
-): PlanDiff {
-  const key = (meal: Meal) => `${meal.date} ${meal.mealTime} ${meal.dishes.map((d) => d.id).join()}`;
-  const old = new Set(before.meals.map(key));
-  const minutes = (meals: Meal[]) => sum(meals.map(mealMinutes));
-  return {
-    count: after.meals.filter((meal) => !old.has(key(meal))).length,
-    priceDiff: sum(after.meals.map(mealPrice)) + after.shipping - before.total,
-    minutesDiff: minutes(after.meals) - minutes(before.meals),
-  };
 }
 
 // Find items ---------------------------------------------------------------

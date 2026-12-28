@@ -11,6 +11,7 @@ import type * as Proposals from "@/lib/proposals";
 import type * as Saved from "@/lib/saved";
 import type { PanelConditions, Preferences } from "@/lib/types";
 import { resetDatabase } from "../scripts/reset";
+import { storedPlans } from "./stored-plans";
 
 const SUNDAY = new Date("2027-01-03T18:00:00+09:00");
 function right(id: string, date: string, over: Partial<Right> = {}, item: Partial<Right["item"]> = {}): Right {
@@ -116,9 +117,9 @@ describe("saved items and rights", () => {
   });
 
   it("lists only saved plans and counts meals that cannot be ordered", async () => {
-    await chat.searchByPanel(userId, PREFS, CONDITIONS, EARLY);
+    await chat.buildSuggestion(userId, PREFS, { ...CONDITIONS, freshMethod: PREFS.freshMethod }, EARLY);
     expect(await proposals.getSavedPlans(userId, "ja")).toEqual([]);
-    const [entry] = (await chat.getChat(userId, "ja")).flatMap((e) => (e.kind === "proposal" ? [e.plan] : []));
+    const [entry] = await storedPlans(userId);
     expect(await proposals.savePlan(userId, entry!.proposalId, true, EARLY)).toBeNull();
     const [plan] = await proposals.getSavedPlans(userId, "ja");
     expect(plan!.meals).toHaveLength(3);

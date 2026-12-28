@@ -11,8 +11,9 @@ import type { Right } from "@/lib/order-views";
 import type * as Offers from "@/lib/offers";
 import type * as Prefs from "@/lib/preferences";
 import type * as Proposals from "@/lib/proposals";
-import type { PanelConditions, Plan, Preferences } from "@/lib/types";
+import type { SearchConditions, Plan, Preferences } from "@/lib/types";
 import { resetDatabase } from "../scripts/reset";
+import { storedPlans } from "./stored-plans";
 
 const jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
@@ -46,7 +47,8 @@ describe("order review", () => {
     areaId: "sample", lunchDays: [0, 1, 2], dinnerDays: [], mealBudget: 1200, maxEffort: "heat", priorities: [],
     excludedAllergens: [], nutritionGoal: "balance", freshMethod: "delivery", suggestionsEnabled: true,
   };
-  const CONDITIONS: PanelConditions = {
+  const CONDITIONS: SearchConditions = {
+    freshMethod: PREFS.freshMethod,
     mode: "plan", lunchDays: [0, 1, 2], dinnerDays: [], budget: 1200, kind: "any", goal: "balance", maxEffort: "heat",
     priorities: [], method: "delivery",
   };
@@ -59,8 +61,7 @@ describe("order review", () => {
   let addresses: typeof Addresses;
   let userId: string;
   let plan: Plan;
-  const plansOf = async (id: string) =>
-    (await chat.getChat(id, "ja")).flatMap((e) => (e.kind === "proposal" ? [e.plan] : []));
+  const plansOf = (id: string) => storedPlans(id);
   const check = (over: Partial<Parameters<typeof reviewPlan>[1]> = {}, of = plan) =>
     reviewPlan(of, { excludedAllergens: [], outOfArea: new Set(), rights: [], now: EARLY, ...over });
 
@@ -83,7 +84,7 @@ describe("order review", () => {
     jar.clear();
     ({ id: userId } = await auth.startGuest());
     await prefs.savePreferences(userId, PREFS);
-    await chat.searchByPanel(userId, PREFS, CONDITIONS, EARLY);
+    await chat.buildSuggestion(userId, PREFS, CONDITIONS, EARLY);
     plan = (await plansOf(userId))[0]!;
   });
   afterAll(async () => {
@@ -140,7 +141,7 @@ describe("order review", () => {
     // One meal made of a main with sides, so that no other meal shares the dishes
     await db()`update offers set status = 'stopped' where menu_id in (select id from menus where role = 'set')`;
     try {
-      await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, lunchDays: [0] }, EARLY);
+      await chat.buildSuggestion(userId, PREFS, { ...CONDITIONS, lunchDays: [0] }, EARLY);
     } finally {
       await db()`update offers set status = 'open'`;
     }
@@ -179,7 +180,7 @@ describe("order review", () => {
     };
 
     beforeEach(async () => {
-      await chat.searchByPanel(userId, FRESH, { ...CONDITIONS, maxEffort: "none", method: "pickup" }, EARLY);
+      await chat.buildSuggestion(userId, FRESH, { ...CONDITIONS, freshMethod: FRESH.freshMethod, maxEffort: "none", method: "pickup" }, EARLY);
       plan = await current();
       expect(plan.meals.map((m) => m.dishes[0]!.level)).toEqual([4, 4, 4]);
     });

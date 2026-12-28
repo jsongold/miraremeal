@@ -4,7 +4,7 @@ import { mealBudgetOf, mealsIn } from "./budget";
 import { db } from "./db";
 import type { Locale } from "./i18n/locales";
 import { getPanelSettings } from "./settings";
-import type { Allergen, Area, Effort, EffortOption, Preferences } from "./types";
+import type { Allergen, Area, Effort, EffortOption, Preferences, Taps } from "./types";
 
 export async function getPreferences(userId: string): Promise<Preferences | null> {
   const [row] = await db()<(Preferences & { weeklyBudget: number })[]>`
@@ -33,6 +33,20 @@ export async function savePreferences(userId: string, p: Preferences): Promise<v
       excluded_allergens = excluded.excluded_allergens,
       nutrition_goal = excluded.nutrition_goal, fresh_method = excluded.fresh_method,
       suggestions_enabled = excluded.suggestions_enabled, updated_at = now()`;
+}
+
+export const NO_TAPS: Taps = { likes: [], avoids: [], levels: [], fat: null, allergensAnswered: false, done: [] };
+
+/** What the person tapped. Excluding any allergen is an answer too, also when older code stored it */
+export async function getTaps(userId: string): Promise<Taps> {
+  const [row] = await db()<{ taps: Partial<Taps>; excludes: boolean }[]>`
+    select taps, cardinality(excluded_allergens) > 0 as excludes from preferences where user_id = ${userId}`;
+  const taps = { ...NO_TAPS, ...row?.taps };
+  return { ...taps, allergensAnswered: taps.allergensAnswered || row?.excludes === true };
+}
+
+export async function saveTaps(userId: string, taps: Taps): Promise<void> {
+  await db()`update preferences set taps = ${db().json(taps)}, updated_at = now() where user_id = ${userId}`;
 }
 
 export async function listAreas(locale: Locale): Promise<Area[]> {

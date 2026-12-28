@@ -43,7 +43,7 @@ export type EffortOption = { id: Effort; name: string };
 
 /** Processing level, from 1 (prepped) to 4 (fresh). The UI never shows the number */
 export type Level = 1 | 2 | 3 | 4;
-export type LevelOption = { id: Level; name: string; description: string };
+export type LevelOption = { id: Level; name: string; description: string; effort: Effort };
 /** Role within a meal. A set is a full meal by itself */
 export type DishRole = "main" | "side" | "staple" | "set";
 
@@ -83,7 +83,7 @@ export type Offer = {
   orderDeadline: Date;
 };
 
-/** Search conditions chosen in the search panel */
+/** Conditions for finding items. Older rows were chosen in a search panel */
 export type PanelConditions = {
   mode: "plan" | "items";
   lunchDays: Weekday[];
@@ -98,13 +98,13 @@ export type PanelConditions = {
   method: Method | "any" | "registered";
 };
 
-/** What to loosen, and how many more it finds */
-export type Loosening =
-  | { type: "effort"; effort: Effort; count: number }
-  | { type: "method"; count: number };
-
 /** What the person tapped. likes and avoids hold menu IDs. No levels means any */
 export type Taste = { likes: string[]; avoids: string[]; levels: Level[]; fat: "light" | "rich" | null };
+
+/** One question that is answered by tapping. more has other dishes, for when none of the first ones is liked */
+export type CardName = "dishes" | "more" | "types" | "fat" | "budget" | "allergens";
+/** Everything stored about taps. allergensAnswered tells "nothing to leave out" from never asked. done are the cards passed */
+export type Taps = Taste & { allergensAnswered: boolean; done: CardName[] };
 
 /** Conditions for building a plan. Whatever the panel lacks comes from the preferences. Older rows have no taste */
 export type SearchConditions = PanelConditions & Pick<Preferences, "freshMethod"> & { taste?: Taste };
@@ -171,12 +171,6 @@ export type Plan = {
   notice: PlanNotice | null;
 };
 
-export type ItemResults = {
-  conditions: PanelConditions;
-  weekStart: DateString;
-  offers: Offer[];
-};
-
 /** Why meals are missing. overBudget, noOffer and noVariety add up to missing */
 export type Shortage = {
   missing: number;
@@ -186,17 +180,9 @@ export type Shortage = {
   extraBudget?: number | null;
   noOffer: number;
   noVariety: number;
-  /** Other conditions that would add meals if loosened. Not used for suggestions */
-  loosenings?: Loosening[];
   /** Most shops in a week */
   maxProviders: number;
 };
-
-/** One-tap kinds of week */
-export type QuickWeek = "busy" | "save" | "light";
-
-/** What a hint changed in the suggestion. count is the number of meals that are new or different */
-export type PlanDiff = { count: number; priceDiff: number; minutesDiff: number };
 
 /** Why an item did not go into the suggestion */
 export type CartProblem =
@@ -205,38 +191,3 @@ export type CartProblem =
 
 /** The meals chosen when proposed. The text stays the same even if a shop stops offering them */
 export type Picked = { count: number; meals: MealTime[] };
-
-/** When no item was found, how to find some */
-export type ItemsHint =
-  | { type: "budget"; price: number }
-  | { type: "kind"; count: number }
-  | Loosening
-  | { type: "none" };
-
-/**
- * A chat entry. Text and cards in time order.
- * excluded holds allergen names in the chosen language.
- * System text is not stored, only its data. The text is written in the chosen language when shown (entryText).
- */
-export type ChatEntry = { id: string; createdAt: Date } & (
-  | { role: "user"; kind: "text"; body: string }
-  | { role: "user"; kind: "request"; conditions: PanelConditions; week: QuickWeek | null }
-  | { role: "user"; kind: "tune"; by: Priority }
-  | { role: "user"; kind: "cart"; name: string }
-  | { role: "system"; kind: "guide" }
-  | {
-      role: "system"; kind: "proposal"; plan: Plan; picked: Picked; excluded: string[]; shortage: Shortage | null;
-      /** Only the last entry of a proposal shows its card, so an update moves the card down */
-      latest: boolean;
-      /** Set when a hint updated an earlier suggestion */
-      change: PlanDiff | null;
-      /** The item a hint put in */
-      placed: (MealSlot & { name: string }) | null;
-      /** Items put in earlier that no longer fit */
-      leftOut: string[];
-    }
-  | { role: "system"; kind: "not-tuned" }
-  | { role: "system"; kind: "not-placed"; name: string; problem: CartProblem }
-  | { role: "system"; kind: "items"; results: ItemResults; count: number; excluded: string[] }
-  | { role: "system"; kind: "no-result"; hint: Shortage | ItemsHint; excluded: string[] }
-);

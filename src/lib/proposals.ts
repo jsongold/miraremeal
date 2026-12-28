@@ -7,12 +7,12 @@ import type { Locale } from "./i18n/locales";
 import { DEFAULT_LOCALE } from "./i18n/locales";
 import { findWeekOffers, getOffers, listLevels } from "./offers";
 import {
-  canEat, checkChange, findCandidates, isMeal, mealMinutes, mealPrice, sameSlot, shippingOf, tuneWeek, usableOffers, wantedSlots,
+  canEat, checkChange, findCandidates, isMeal, mealMinutes, mealPrice, sameSlot, shippingOf, usableOffers, wantedSlots,
   weekStock, withDish, type Violation,
 } from "./planner";
 import { getPanelSettings, getPlanningRules } from "./settings";
 import type {
-  LevelOption, Meal, MealSlot, Offer, Plan, PlanChange, PlanMeal, PlanNotice, PlanningRules, Preferences, Priority, SearchConditions,
+  LevelOption, Meal, MealSlot, Offer, Plan, PlanChange, PlanMeal, PlanNotice, PlanningRules, Preferences, SearchConditions,
 } from "./types";
 
 // Meal plan proposals. Every change makes a new version, and old versions can no longer change.
@@ -141,7 +141,7 @@ export async function addVersion(
 }
 
 async function addEvent(
-  tx: TransactionSql, proposalId: string, action: PlanNotice["action"] | "dismiss", now: Date, result: object = {},
+  tx: TransactionSql, proposalId: string, action: PlanNotice["action"], now: Date, result: object = {},
 ): Promise<void> {
   await tx`insert into proposal_events (proposal_id, action, result, created_at)
     values (${proposalId}, ${action}, ${tx.json({ ...result })}, ${now})`;
@@ -173,15 +173,13 @@ async function keepReports(
       and eat_date::text || ' ' || meal_time <> all(${old.meals.map((m) => `${m.date} ${m.mealTime}`)}::text[])`;
 }
 
-/** Changes the meals and makes a new version. If decide returns null, only records the attempt */
+/** Changes the meals and makes a new version */
 async function revise(
   userId: string,
   proposalId: string,
-  action: Priority | "edit" | "remove",
+  action: "edit" | "remove",
   now: Date,
-  decide: (plan: Plan) => Promise<Revision | ReviseFailure | null>,
-  /** Runs in the same transaction. change is null if nothing could change */
-  log?: (tx: TransactionSql, plan: Plan, change: PlanChange | null) => Promise<void>,
+  decide: (plan: Plan) => Promise<Revision | ReviseFailure>,
 ): Promise<ReviseFailure | null> {
   const plan = await getCurrentPlan(userId, proposalId, DEFAULT_LOCALE);
   if (!plan) return "stale";
@@ -194,11 +192,6 @@ async function revise(
       select version, saved_at from proposals
       where id = ${proposalId} and user_id = ${userId} and status = 'proposed' for update`;
     if (!locked) return "stale";
-    if (!revision) {
-      await addEvent(tx, proposalId, action, now, { found: false });
-      await log?.(tx, plan, null);
-      return null;
-    }
     const { slot, meals, note } = revision;
     // Only what this change does, at the current prices. What the shops changed is left for the order review
     const totalOf = (of: Meal[]) => of.reduce((sum, m) => sum + mealPrice(m), 0) + shippingOf(of);
@@ -215,31 +208,12 @@ async function revise(
     });
     await keepReports(tx, plan, created!, note && "movedFrom" in note ? { from: note.movedFrom, to: slot } : null);
     await addEvent(tx, created!, action, now, { found: true, ...change, ...note });
-    await log?.(tx, plan, change);
     return null;
   });
 }
 
 const minutesOf = (meals: Meal[]) => meals.reduce((sum, meal) => sum + mealMinutes(meal), 0);
 const limitsOf = (plan: Plan, rules: PlanningRules) => ({ ...rules, budget: plan.conditions.budget });
-
-/** Makes the whole week cheaper, better or less work by replacing the one meal that helps the most */
-export async function tunePlan(
-  userId: string, prefs: Preferences, proposalId: string, by: Priority, now = new Date(),
-  log?: Parameters<typeof revise>[5],
-): Promise<ReviseFailure | null> {
-  return revise(userId, proposalId, by, now, async (plan) => {
-    const rules = await getPlanningRules();
-    const { conditions, meals, weekStart } = plan;
-    const stock = weekStock(await findWeekOffers(prefs, conditions, weekStart, now, DEFAULT_LOCALE), weekStart);
-    // Every meal, even those that stay, must be orderable now and match the current preferences
-    const available = new Set(stock.map((o) => o.id));
-    if (!meals.every((m) => m.dishes.every((d) => available.has(d.id)))) return "unavailable";
-    const { bySlot } = findCandidates(conditions, stock, meals, rules);
-    const found = tuneWeek(meals, bySlot, by, conditions, rules);
-    return found && { slot: found.meal, meals: meals.with(found.index, found.meal) };
-  }, log);
-}
 
 /** Replaces a meal with the dishes the user chose */
 export async function replaceMeal(
@@ -352,7 +326,7 @@ export async function movePlan(guestId: string, memberId: string, proposalId: st
   });
 }
 
-/** Removes a meal. The last one cannot be removed (skip the plan instead) */
+/** Removes a meal. The last one cannot be removed */
 export async function removeMeal(
   userId: string, proposalId: string, slot: MealSlot, now = new Date(),
 ): Promise<ReviseFailure | null> {
@@ -374,20 +348,6 @@ export async function savePlan(
       where id = ${proposalId} and user_id = ${userId} and status = 'proposed' returning id`;
     if (!row) return "stale";
     await addEvent(tx, proposalId, saved ? "save" : "unsave", now);
-    return null;
-  });
-}
-
-/** Skips this week. Only changes the user's own valid proposal */
-export async function dismissPlan(
-  userId: string, proposalId: string, now = new Date(),
-): Promise<ReviseFailure | null> {
-  return db().begin(async (tx) => {
-    const [row] = await tx`
-      update proposals set status = 'dismissed'
-      where id = ${proposalId} and user_id = ${userId} and status = 'proposed' returning id`;
-    if (!row) return "stale";
-    await addEvent(tx, proposalId, "dismiss", now);
     return null;
   });
 }

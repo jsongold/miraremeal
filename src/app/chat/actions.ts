@@ -2,21 +2,19 @@
 
 import { refresh } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
+import { amountsOf } from "@/lib/budget";
 import { getUser, startGuest } from "@/lib/auth";
-import { addToCart, followPreferences, searchByPanel, searchWeek, sendText, tuneSuggestion, weeklyConditions } from "@/lib/chat";
+import { addToCart, buildSuggestion, followPreferences, getItem, weeklyConditions } from "@/lib/chat";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
-import { PRIORITIES, QUICK_WEEKS } from "@/lib/options";
-import { getPreferences, listAllergens, listAreas, listEfforts, savePreferences } from "@/lib/preferences";
+import { getPreferences, getTaps, listAllergens, listAreas, listEfforts, savePreferences, saveTaps } from "@/lib/preferences";
 import { needsRegistration } from "@/lib/registration";
-import {
-  dismissPlan, removeMeal, replaceMeal, type ReviseFailure, savePlan,
-} from "@/lib/proposals";
+import { sameSlot } from "@/lib/planner";
+import { getCurrentPlan, removeMeal, replaceMeal, type ReviseFailure, savePlan } from "@/lib/proposals";
 import { getPanelSettings, getStrategies } from "@/lib/settings";
-import type { MealSlot, PanelConditions, Preferences, Priority, QuickWeek } from "@/lib/types";
+import type { CardName, Level, MealSlot, Preferences, Taps } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 import { isId, parseSlot } from "./ids";
-import { amountsOf, parseConditions, TEXT_MAX } from "./conditions";
 import { parsePreferences } from "./parse-preferences";
 
 // Every action returns a message to show only when it fails.
@@ -59,16 +57,79 @@ export async function changePreferences(change: Partial<Preferences>): Promise<s
   const m = (await getMessages()).preferences;
   const prefs = await readPreferences({ ...saved, ...change });
   if (typeof prefs === "string") return m[prefs];
-  return (await run(savePreferences(userId, prefs), m.failed))
-    ?? run(followPreferences(userId, prefs, change), m.followFailed);
+  const taps = await getTaps(userId);
+  if (change.excludedAllergens) taps.allergensAnswered = prefs.excludedAllergens.length > 0;
+  return (await run(savePreferences(userId, prefs).then(() => saveTaps(userId, taps)), m.failed))
+    ?? run(followPreferences(userId, prefs, taps, change), m.followFailed);
 }
 
-export async function search(input: PanelConditions): Promise<string | null> {
-  const { userId, prefs } = await requireUser({ create: true });
+/** What one tap changes. none answers that there is nothing to leave out */
+export type TapChange =
+  | { dish: string; mark: "like" | "avoid" | null }
+  | { levels: Level[] }
+  | { fat: Taps["fat"] }
+  | { budget: number }
+  | { allergens: string[]; none?: boolean };
+
+const CARDS: readonly CardName[] = ["dishes", "more", "types", "fat", "budget", "allergens"];
+/** More liked or avoided dishes than this push out the oldest */
+const MAX_DISHES = 50;
+
+/** The dish moves to the end of the list for the mark, and out of the other one */
+function mark(taps: Taps, menuId: string, as: "like" | "avoid" | null): Taps {
+  const without = (list: string[]) => list.filter((id) => id !== menuId);
+  const withIt = (list: string[]) => [...without(list), menuId].slice(-MAX_DISHES);
+  return {
+    ...taps,
+    likes: as === "like" ? withIt(taps.likes) : without(taps.likes),
+    avoids: as === "avoid" ? withIt(taps.avoids) : without(taps.avoids),
+  };
+}
+
+/** Applies a tap that was sent from the browser. null if anything is wrong */
+function applyTap(taps: Taps, input: TapChange): { taps: Taps; prefs: Partial<Preferences> } | null {
+  if ("dish" in input) {
+    return isId(input.dish) && ["like", "avoid", null].includes(input.mark) ? { taps: mark(taps, input.dish, input.mark), prefs: {} } : null;
+  }
+  if ("levels" in input) {
+    if (!Array.isArray(input.levels)) return null;
+    const levels = ([1, 2, 3, 4] as const).filter((level) => input.levels.includes(level));
+    return levels.length === input.levels.length ? { taps: { ...taps, levels }, prefs: {} } : null;
+  }
+  if ("fat" in input) return ["light", "rich", null].includes(input.fat) ? { taps: { ...taps, fat: input.fat }, prefs: {} } : null;
+  if ("budget" in input) return { taps, prefs: { mealBudget: input.budget } };
+  if (!Array.isArray(input.allergens)) return null;
+  return {
+    taps: { ...taps, allergensAnswered: input.allergens.length > 0 || input.none === true },
+    prefs: { excludedAllergens: input.allergens },
+  };
+}
+
+/**
+ * Stores a tap and builds the suggestion again. done is the card that is finished with it, or skipped when there is no change.
+ * review opens the order review afterwards: of that plan, or of the new suggestion when empty.
+ */
+export async function tap(input: TapChange | null, done: CardName | null, review: string | null): Promise<string | null> {
+  const { userId, prefs: saved } = await requireUser({ create: true });
   const m = (await getMessages()).chat;
-  const conditions = parseConditions(input, await getPanelSettings());
-  if (!conditions) return m.invalidConditions;
-  return run(searchByPanel(userId, prefs, conditions), m.searchFailed);
+  const before = await getTaps(userId);
+  const next = input ? applyTap(before, input) : { taps: before, prefs: {} };
+  if (!next || (done !== null && !CARDS.includes(done))) return m.changeFailed;
+  const prefs = await readPreferences({ ...saved, ...next.prefs });
+  if (typeof prefs === "string") return m.changeFailed;
+  const taps = { ...next.taps, done: CARDS.filter((card) => card === done || before.done.includes(card)) };
+  let proposalId: string | null = null;
+  try {
+    if (Object.keys(next.prefs).length > 0) await savePreferences(userId, prefs);
+    await saveTaps(userId, taps);
+    if (input) proposalId = await buildSuggestion(userId, prefs, weeklyConditions(prefs, taps));
+  } catch (error) {
+    console.error(error);
+    return m.changeFailed;
+  }
+  if (review !== null && proposalId) redirect(`/checkout/${isId(review) ? review : proposalId}`);
+  refresh();
+  return null;
 }
 
 /** Stores the week shown before anything was stored, and opens its review */
@@ -77,7 +138,7 @@ export async function reviewPreview(): Promise<string | null> {
   const failed = (await getMessages()).chat.changeFailed;
   let proposalId: string | null;
   try {
-    proposalId = await searchByPanel(userId, prefs, weeklyConditions(prefs));
+    proposalId = await buildSuggestion(userId, prefs, weeklyConditions(prefs, await getTaps(userId)));
   } catch (error) {
     console.error(error);
     return failed;
@@ -85,33 +146,26 @@ export async function reviewPreview(): Promise<string | null> {
   return proposalId ? redirect(`/checkout/${proposalId}`) : failed;
 }
 
-/** One tap for a kind of week */
-export async function quickSearch(week: QuickWeek): Promise<string | null> {
-  const { userId, prefs } = await requireUser({ create: true });
-  const m = (await getMessages()).chat;
-  if (!QUICK_WEEKS.includes(week)) return m.invalidConditions;
-  return run(searchWeek(userId, prefs, week), m.searchFailed);
-}
-
-/** Puts an item in the current suggestion and shows the result in Chat. inChat keeps the sheet out of the history */
+/** Puts an item in the current suggestion and shows it in Plan. inChat keeps the sheet out of the history */
 export async function putInCart(inChat: boolean, offerId: string): Promise<string | null> {
   const { userId, prefs } = await requireUser({ create: true });
-  const failed = (await getMessages()).chat.changeFailed;
+  const { chat: m, talk, cards } = await getMessages();
   try {
-    if (!isId(offerId) || !(await addToCart(userId, prefs, offerId))) return failed;
+    const item = isId(offerId) ? await getItem(offerId) : null;
+    if (!item) return m.changeFailed;
+    const taps = mark(await getTaps(userId), item.menuId, "like");
+    const problem = await addToCart(userId, prefs, taps, item);
+    if (problem && problem !== "already") {
+      const reason = problem in talk.cartProblems
+        ? talk.cartProblems[problem as keyof typeof talk.cartProblems] : cards.failures[problem as ReviseFailure];
+      return `${talk.notPlaced(item.name)}${reason}`;
+    }
+    await saveTaps(userId, taps);
   } catch (error) {
     console.error(error);
-    return failed;
+    return m.changeFailed;
   }
   redirect("/chat", inChat ? RedirectType.replace : RedirectType.push);
-}
-
-export async function send(input: string): Promise<string | null> {
-  const { userId } = await requireUser({ create: true });
-  const m = (await getMessages()).chat;
-  const text = typeof input === "string" ? input.trim() : "";
-  if (text.length < 1 || text.length > TEXT_MAX) return m.textLength(TEXT_MAX);
-  return run(sendText(userId, text), m.sendFailed);
 }
 
 /** Changes a proposal. Returns the reason if it could not */
@@ -129,20 +183,6 @@ async function change(work: () => Promise<ReviseFailure | null>, failed: string)
   return null;
 }
 
-export async function dismiss(proposalId: string): Promise<string | null> {
-  const { userId } = await requireUser();
-  const m = (await getMessages()).chat;
-  if (!isId(proposalId)) return m.cannotDismiss;
-  return change(() => dismissPlan(userId, proposalId), m.dismissFailed);
-}
-
-export async function tune(proposalId: string, by: Priority): Promise<string | null> {
-  const { userId, prefs } = await requireUser();
-  const m = (await getMessages()).chat;
-  if (!isId(proposalId) || !PRIORITIES.includes(by)) return m.changeFailed;
-  return change(() => tuneSuggestion(userId, prefs, proposalId, by), m.changeFailed);
-}
-
 export async function save(proposalId: string, saved: boolean): Promise<string | null> {
   const { userId } = await requireUser();
   const m = (await getMessages()).chat;
@@ -153,7 +193,10 @@ export async function save(proposalId: string, saved: boolean): Promise<string |
   return change(() => savePlan(userId, proposalId, saved), m.changeFailed);
 }
 
-/** Replaces a meal with the chosen dishes and returns to the proposal in the chat. Removes the meal if offerIds is null */
+/**
+ * Replaces a meal with the chosen dishes and returns to the suggestion. Removes the meal if offerIds is null.
+ * A dish chosen by hand counts as liked and one taken out as avoided, so that the next tap does not undo it.
+ */
 export async function changeMeal(
   proposalId: string, groupId: string, slot: MealSlot, offerIds: string[] | null,
 ): Promise<string | null> {
@@ -163,9 +206,18 @@ export async function changeMeal(
   const validIds = offerIds === null || (Array.isArray(offerIds) && offerIds.length <= 3 && offerIds.every(isId));
   if (!isId(proposalId) || !isId(groupId) || !parsed || !validIds) return m.failed;
   const message = await change(
-    () => (offerIds
-      ? replaceMeal(userId, prefs, proposalId, parsed, offerIds)
-      : removeMeal(userId, proposalId, parsed)),
+    async () => {
+      const old = (await getCurrentPlan(userId, proposalId, DEFAULT_LOCALE))?.meals.find((meal) => sameSlot(meal, parsed));
+      const failure = await (offerIds
+        ? replaceMeal(userId, prefs, proposalId, parsed, offerIds)
+        : removeMeal(userId, proposalId, parsed));
+      const added = offerIds?.[0] ? await getItem(offerIds[0]) : null;
+      const removed = old?.dishes[0]?.menuId;
+      if (failure || !removed || removed === added?.menuId) return failure;
+      const taps = mark(await getTaps(userId), removed, "avoid");
+      await saveTaps(userId, added ? mark(taps, added.menuId, "like") : taps);
+      return null;
+    },
     m.failed,
   );
   return message ?? redirect(`/chat#${groupId}`);

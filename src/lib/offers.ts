@@ -85,7 +85,7 @@ export const findWeekOffers = (
 
 export async function listLevels(locale: Locale): Promise<LevelOption[]> {
   return db()<LevelOption[]>`
-    select id, coalesce(name_translations ->> ${locale}::text, name) as name,
+    select id, effort, coalesce(name_translations ->> ${locale}::text, name) as name,
       coalesce(description_translations ->> ${locale}::text, description) as description
     from levels order by id`;
 }

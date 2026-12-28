@@ -1,5 +1,5 @@
 import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
-import type { DateString, Effort, MealTime, PanelConditions, Weekday } from "../types";
+import type { DateString, MealTime, PanelConditions, Weekday } from "../types";
 import type { Messages } from "./ja";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -8,21 +8,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const kinds = {
   any: "Any", meat: "Meat", fish: "Fish", vegetable: "Veggie", japanese: "Japanese", western: "Western",
 };
-/** For use within a sentence. Only words from country names keep their capital */
-const kindWord = (kind: PanelConditions["kind"]) =>
-  kind === "japanese" || kind === "western" ? kinds[kind] : kinds[kind].toLowerCase();
-const priorityNames = { price: "Price", quality: "Quality", ease: "Ease" };
-const conditionDetails = ({ priorities, maxEffort, method }: PanelConditions, efforts: Record<Effort, string>) => [
-  ...(priorities.length ? [`priority: ${priorities.map((p) => priorityNames[p].toLowerCase()).join(" and ")}`] : []),
-  `effort up to “${efforts[maxEffort]}”`,
-  ...(method === "pickup" ? ["pickup at the shop"] : method === "delivery" ? ["delivery"] : []),
-];
 const storages = { ambient: "room temperature", chilled: "refrigerated", frozen: "frozen" };
 const goals = { balance: "Balanced", protein: "Protein", salt: "Low salt", kcal: "Low cal" };
-const goalPhrases = {
-  balance: "well balanced", protein: "high in protein", salt: "low in salt", kcal: "low in calories",
-};
-
 const yen = (amount: number) => `¥${amount.toLocaleString("en-US")}`;
 const monthDay = (day: DateString) => {
   const [month, date] = monthAndDay(day);
@@ -114,6 +101,8 @@ export const en: Messages = {
     pickerTitles: { days: "Days you eat, every week" },
     done: "Done",
     noAllergens: "Nothing to exclude",
+    notAnswered: "Not chosen yet",
+    daysFor: (meal) => (meal === "lunch" ? "Lunch days" : "Dinner days"),
     noPriorities: "Nothing in particular",
     upTo: (amount) => `Up to ${yen(amount)}`,
     atMost: (meals, total) => `At most ${yen(total)} for ${count(meals, "meal")}, plus delivery.`,
@@ -139,53 +128,51 @@ export const en: Messages = {
 
   chat: {
     title: "Plan",
-    chooseConditions: "Set conditions",
-    log: "Conversation",
-    you: "You",
     nothing: "No meals can be ordered with these conditions",
-    fromDefaults: "Built from the standard settings",
-    fromPreferences: "Built from your preferences",
-    empty: "Open the search panel and choose days and a budget to find meals.",
-    editConditions: "Edit conditions",
-    openPanel: "Open search panel",
-    placeholder: "What would you like?",
-    send: "Send",
-    privacy: "Please do not write your name or address.",
-    searching: "Searching…",
-    sending: "Sending…",
-    quick: "Quick hints",
     networkError: "Could not connect. Please try again.",
-    invalidConditions: "We cannot search with these conditions. Choose again in the search panel.",
-    searchFailed: "The search failed. Please try again.",
-    textLength: (max) => `Write between 1 and ${max} characters.`,
-    sendFailed: "Your message was not sent. Please try again.",
-    cannotDismiss: "This suggestion cannot be skipped.",
-    dismissFailed: "Could not skip this week. Please try again.",
-    tuning: "Adjusting…",
     changeFailed: "Could not make the change. Please try again.",
   },
 
-  panel: {
-    title: "Search panel",
-    close: "Close search panel",
-    mode: "Find",
-    modes: { plan: "Week plan", items: "Single" },
-    daysFor: (meal) => (meal === "lunch" ? "Lunch days" : "Dinner days"),
-    budgets: { plan: "Per meal", items: "Per item" },
-    priorities: "Priority",
-    priorityNames,
-    effort: "Effort limit",
-    kind: "Food",
-    goal: "Nutrition",
-    method: "Receive",
-    methods: { any: "Either", pickup: "Pickup", delivery: "Delivery" },
-    more: (names) => `More: ${names.join(", ")}`,
-    less: (names) => `Hide: ${names.join(", ")}`,
-    excluded: (names) => `Excluded allergens: ${names.join(", ") || "none"} `,
-    changeExcluded: "(change)",
-    changePreferences: "Change preferences",
-    reset: "Reset",
-    submit: "Search",
+  plan: {
+    suggestion: "Suggested order",
+    learned: "What we know",
+    settings: "Settings",
+    count: (n) => count(n, "meal"),
+    details: (name) => `Details: ${name}`,
+    like: (name) => `Like: ${name}`,
+    avoid: (name) => `Not this: ${name}`,
+    likes: (name) => `Likes ${name}`,
+    avoids: (name) => `No ${name}`,
+    unmark: (label) => `${label}. Press to undo`,
+    correct: (label) => `${label}. Press to change`,
+    light: "Light",
+    rich: "Rich",
+    upTo: (amount) => `Up to ${yen(amount)} a meal`,
+    one: "Meal",
+    limit: "max",
+    leaveOut: "Cannot eat",
+    nothing: "None",
+    others: "More",
+    withoutNames: (names) => `Without ${names.join(", ")}`,
+    withoutNone: "Nothing left out",
+    leftOut: (names) =>
+      names === null ? "You have not chosen what you cannot eat yet."
+      : names.length > 0 ? `Dishes with ${names.join(", ")} are left out, based on what shops registered.` : "No dishes are left out for allergens.",
+    notFitting: (names) => `Not included because it does not fit: ${names.join(", ")}.`,
+    effortRaised: "The types you chose need more work than your effort limit, so those are included too.",
+    raise: (amount) => `Allow up to ${yen(amount)} a meal`,
+    askFirst: "First choose what you cannot eat. If there is nothing, press “None”.",
+    types: "Type of food",
+    fat: "Taste",
+    budget: "Budget per meal",
+    dishes: "Dishes you like",
+    skip: "Next",
+    decide: "Review and order",
+    changed: (n, total) => `Changed ${count(n, "meal")}. The total is ${yen(total)}.`,
+    resized: (n, total) => `Now ${count(n, "meal")}. The total is ${yen(total)}.`,
+    unchanged: "The current meals fit.",
+    toCurrent: "See the current suggestion",
+    save: "Save",
   },
 
   cards: {
@@ -230,24 +217,12 @@ export const en: Messages = {
       frozen: "This goes over the weekly limit for frozen meals.",
       stock: "There is not enough stock.",
     },
-    items: "Items found",
-    itemCount: (n) => count(n, "item"),
     planSummary: (n, total) => `${count(n, "meal")}, ${yen(total)}`,
     orderUntil: (at) => `Reserve by ${at} (Japan time).`,
     orderClosed: "Reservations are closed.",
     confirm: "Review order",
-    itemsLater: "Tap a price to put the item in your meal plan. You cannot order a single item yet.",
-    toCart: (name, price) => `Add ${name} (${price}) to cart`,
-    dismiss: "Skip this suggestion",
     dismissed: "Skipped",
     superseded: "Replaced by a newer suggestion",
-    conditions: (c, efforts) =>
-      [
-        `up to ${yen(c.budget)} ${c.mode === "plan" ? "per meal" : "per item"}`,
-        ...conditionDetails(c, efforts),
-        `food: ${kindWord(c.kind)}`,
-        `nutrition: ${goals[c.goal].toLowerCase()}`,
-      ].join(", "),
   },
 
   meal: {
@@ -466,21 +441,6 @@ export const en: Messages = {
   },
 
   talk: {
-    request: (c, efforts) =>
-      `Find ${c.mode === "plan" ? "a meal plan" : "single items"}: ` +
-      [
-        `up to ${yen(c.budget)} ${c.mode === "plan" ? "per meal" : "per item"}`,
-        ...conditionDetails(c, efforts),
-        ...(c.kind === "any" ? [] : [kindWord(c.kind)]),
-        goalPhrases[c.goal],
-      ].join(", "),
-    plan: (n, budget) => `Here ${n === 1 ? "is" : "are"} ${count(n, "meal")}, each up to ${yen(budget)}.`,
-    weeks: { busy: "Busy week", save: "Save money", light: "Eat lighter" },
-    cart: (name) => `Add ${name} to cart`,
-    placed: (name) => `Added ${name}.`,
-    updated: ({ count: n, ...change }) =>
-      n === 0 && change.priceDiff === 0 ? "The suggestion stays the same." : `Changed ${count(n, "meal")}. ${difference(change)}`,
-    leftOut: (names) => `No longer fits and was left out: ${names.join(", ")}.`,
     notPlaced: (name) => `Could not add ${name} to the suggestion.`,
     cartProblems: {
       excluded: "It contains an allergen you exclude.",
@@ -490,9 +450,6 @@ export const en: Messages = {
       main: "No day has a main dish to go with it.",
       already: "It is already in the suggestion.",
     },
-    items: (n) => `${count(n, "item")} ${n === 1 ? "fits" : "fit"} your conditions.`,
-    noResult: "No meals fit your conditions.",
-    excluded: (names) => `Excluded allergens: ${names.join(", ")}.`,
     shortage: ({ missing, overBudget, raise, noOffer, noVariety, maxProviders }) => [
       `${count(missing, "meal")} could not be filled.`,
       ...(overBudget === 0 ? []
@@ -503,15 +460,5 @@ export const en: Messages = {
         ? [`For ${noVariety}, there are not enough different dishes (each dish once a week, up to ${maxProviders} shops a week).`]
         : []),
     ],
-    loosening: (hint, efforts, unit) => {
-      const gain = count(hint.count, unit);
-      return hint.type === "effort" ? `Raising the effort limit to “${efforts[hint.effort]}” adds ${gain}.`
-        : `Setting receive to “Either” adds ${gain}.`;
-    },
-    itemsHint: (hint) =>
-      hint.type === "budget" ? `Items are available from ${yen(hint.price)} each.`
-      : hint.type === "kind" ? `Setting food to “${kinds.any}” finds ${count(hint.count, "item")}.`
-      : "No matching item can be eaten on the days you chose.",
-    guide: "We cannot read written requests yet. Choose conditions in the search panel to find meals.",
   },
 };

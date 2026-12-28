@@ -1,8 +1,8 @@
 import "server-only";
+import { amountsOf } from "@/lib/budget";
 import { getLocale } from "@/lib/i18n/server";
 import { listAllergens, listAreas, listEfforts } from "@/lib/preferences";
 import { getPanelSettings } from "@/lib/settings";
-import { amountsOf } from "./conditions";
 
 /** What each preference can be set to */
 export async function loadPreferenceChoices() {
