@@ -76,7 +76,15 @@ export const ja = {
   kinds,
   goals,
 
-  app: { description: "近くのお店の食事を、1週間分まとめて予約できます。", language: "言語" },
+  app: {
+    notFound: "ページが見つかりません",
+    notFoundLead: "リンクが古いか、商品の提供が終わっています。",
+    toChat: "Chat を開く",
+    broken: "表示できませんでした",
+    brokenLead: "少し待ってから、もう一度試してください。",
+    retry: "もう一度試す",
+    description: "近くのお店の食事を、1週間分まとめて予約できます。", language: "言語",
+  },
   // メニューの日本語での名前は、まだ決まっていない
   nav: { label: "メイン", chat: "Chat", search: "Search", orders: "Orders", me: "My page" },
 

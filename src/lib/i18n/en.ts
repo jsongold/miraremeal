@@ -68,7 +68,15 @@ export const en: Messages = {
   kinds,
   goals,
 
-  app: { description: "Reserve a week of meals from shops near you.", language: "Language" },
+  app: {
+    notFound: "Page not found",
+    notFoundLead: "The link is old, or the item is no longer offered.",
+    toChat: "Open Chat",
+    broken: "This page could not be shown",
+    brokenLead: "Please wait a moment and try again.",
+    retry: "Try again",
+    description: "Reserve a week of meals from shops near you.", language: "Language",
+  },
   nav: { label: "Main", chat: "Chat", search: "Search", orders: "Orders", me: "My page" },
 
   login: {

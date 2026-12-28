@@ -133,3 +133,5 @@ button:disabled { cursor: default; }
 .languages { display: flex; justify-content: flex-end; gap: 8px; }
 
 .back { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; min-height: 44px; font-size: 15px; }
+
+.notice { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 16px; padding: 24px 16px; }

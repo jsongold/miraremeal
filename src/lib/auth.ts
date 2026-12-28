@@ -27,18 +27,19 @@ export function isDevLogin(): boolean {
 // 登録前と登録後で、署名を分ける。登録前の Cookie を、登録したあとのログインに使えないようにするため
 type SessionKind = "guest" | "member";
 
-function sign(userId: string, kind: SessionKind): string {
+/** expires は、使える最後の時刻（1970年からの秒）。Cookie を写し取られても、いつまでも使われないように署名に含める */
+function sign(userId: string, expires: string, kind: SessionKind): string {
   const secret = process.env.AUTH_SECRET;
   if (!secret) throw new Error("AUTH_SECRET が設定されていません");
-  return createHmac("sha256", secret).update(kind === "guest" ? `guest:${userId}` : userId).digest("hex");
+  return createHmac("sha256", secret).update(`${kind}:${userId}:${expires}`).digest("hex");
 }
 
 function verify(value: string): { userId: string; kind: SessionKind } | null {
-  const [userId, signature] = value.split(".");
-  if (!userId || !signature) return null;
+  const [userId, expires, signature] = value.split(".");
+  if (!userId || !expires || !signature || !(Number(expires) * 1000 > Date.now())) return null;
   const actual = Buffer.from(signature);
   for (const kind of ["member", "guest"] as const) {
-    const expected = Buffer.from(sign(userId, kind));
+    const expected = Buffer.from(sign(userId, expires, kind));
     if (expected.length === actual.length && timingSafeEqual(expected, actual)) return { userId, kind };
   }
   return null;
@@ -62,7 +63,8 @@ function cookieOptions(maxAge: number) {
 }
 
 async function setSession(userId: string, kind: SessionKind): Promise<void> {
-  (await cookies()).set(SESSION_COOKIE, `${userId}.${sign(userId, kind)}`, cookieOptions(SESSION_SECONDS));
+  const expires = String(Math.floor(Date.now() / 1000) + SESSION_SECONDS);
+  (await cookies()).set(SESSION_COOKIE, `${userId}.${expires}.${sign(userId, expires, kind)}`, cookieOptions(SESSION_SECONDS));
 }
 
 /** 会員登録の前の利用者を作る。好みと会話を、登録するまでこのブラウザーで続けられるようにする */
