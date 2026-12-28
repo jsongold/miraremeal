@@ -11,7 +11,7 @@ import styles from "./orders.module.css";
 
 function Entry({ entry, now, m }: { entry: CalendarEntry; now: Date; m: Messages }) {
   const { right, deadline } = entry;
-  const href = right ? `/items/${right.offerId}` : `/chat/${entry.proposalId}/${entry.date}-${entry.mealTime}`;
+  const href = right ? `/items/${right.offerId}` : "/orders";
   return (
     <li className={styles.right}>
       <MealImage src={entry.image} width={72} />

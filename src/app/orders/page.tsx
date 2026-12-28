@@ -5,21 +5,23 @@ import { addMonths, isOpen, parseMonth } from "@/lib/order-views";
 import { jstDate } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { getRights } from "@/lib/orders";
-import { getSavedPlans } from "@/lib/proposals";
-import { getSavedItems } from "@/lib/saved";
+import { getDraft } from "@/lib/order-draft";
+import { getTaps, listAllergens } from "@/lib/preferences";
+import { getCurrentPlan, getSavedPlans } from "@/lib/proposals";
 import { getViewer } from "@/lib/viewer";
 import { CalendarView } from "./calendar-view";
 import { OrderedView } from "./ordered-view";
+import { DecideFooter, DecideView } from "./decide-view";
 import styles from "./orders.module.css";
-import { SavedView } from "./saved-view";
 
-const VIEWS = ["ordered", "saved", "calendar"] as const;
+/** Older links open the first one with ?view=saved, and so does anything unknown */
+const VIEWS = ["decide", "ordered", "calendar"] as const;
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).orders.title };
 }
 
-/** Ordered, saved and calendar */
+/** Choosing days for what is picked, what is ordered, and a calendar of both */
 export default async function OrdersPage({ searchParams }: PageProps<"/orders">) {
   const [{ userId, prefs }, locale, messages, params] = await Promise.all([
     getViewer(), getLocale(), getMessages(), searchParams,
@@ -28,16 +30,16 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const now = new Date();
   const today = jstDate(now);
   const month = parseMonth(params.month, today);
-  const chosen = VIEWS.find((view) => view === params.view);
-  const calendar = chosen === "calendar";
+  const view = VIEWS.find((id) => id === params.view) ?? "decide";
+  const calendar = view === "calendar";
 
-  const [rights, plans] = userId === null ? [[], []] : await Promise.all([
-    calendar ? getRights(userId, `${month}-01`, `${addMonths(month, 1)}-01`, locale) : getRights(userId, today, null, locale),
-    getSavedPlans(userId, locale),
+  const [rights, plans, draft, taps, allergens] = userId === null ? [[], [], null, null, []] : await Promise.all([
+    calendar ? getRights(userId, `${month}-01`, `${addMonths(month, 1)}-01`, locale)
+      : view === "ordered" ? getRights(userId, today, null, locale) : [],
+    getSavedPlans(userId, locale), getDraft(userId, prefs, locale, now), getTaps(userId), listAllergens(locale),
   ]);
-  const open = rights.filter(isOpen);
-  // If none is chosen, show ordered meals when there are any, or else saved ones
-  const view = chosen ?? (open.length > 0 ? "ordered" : "saved");
+  const order = calendar && userId && draft?.proposalId ? await getCurrentPlan(userId, draft.proposalId, locale) : null;
+  const excluded = allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name);
 
   return (
     <>
@@ -45,19 +47,19 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
         <h1>{m.title}</h1>
         <nav className={styles.views} aria-label={m.view}>
           {VIEWS.map((id) => (
-            <Link key={id} href={`/orders?view=${id}`} aria-current={id === view ? "page" : undefined}>{m.views[id]}</Link>
+            <Link key={id} href={id === "decide" ? "/orders" : `/orders?view=${id}`} aria-current={id === view ? "page" : undefined}>{m.views[id]}</Link>
           ))}
         </nav>
-        {view === "ordered" && <OrderedView rights={open} receiving={params.by === "receive"} m={messages} />}
-        {view === "saved" && (
-          <SavedView plans={plans} items={userId ? await getSavedItems(userId, prefs, locale, now) : []}
-            excludedAllergens={prefs.excludedAllergens} now={now} m={messages} />
-        )}
+        {view === "ordered" && <OrderedView rights={rights.filter(isOpen)} receiving={params.by === "receive"} m={messages} />}
+        {view === "decide" && <DecideView draft={draft} plans={plans} m={messages} />}
         {view === "calendar" && (
           <CalendarView month={month} day={typeof params.day === "string" ? params.day : null} today={today} now={now}
-            rights={rights} plans={plans} m={messages} />
+            rights={rights} plans={order ? [order, ...plans] : plans} m={messages} />
         )}
       </main>
+      {view === "decide" && draft && (draft.meals.length > 0 || draft.undecided.length > 0) && (
+        <DecideFooter draft={draft} allergens={taps?.allergensAnswered ? excluded : null} m={messages} />
+      )}
       <TabBar current="orders" />
     </>
   );

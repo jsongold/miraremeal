@@ -4,10 +4,12 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { isId, parseSlot } from "@/app/chat/ids";
 import { getUser } from "@/lib/auth";
+import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
 import { getPreferences } from "@/lib/preferences";
 import type { MealSlot, Preferences } from "@/lib/types";
-import { moveMeal, replaceMeal, repricePlan, type ReviseFailure } from "@/lib/proposals";
+import { repriceDraft } from "@/lib/order-draft";
+import { getCurrentPlan, replaceMeal, repricePlan, type ReviseFailure } from "@/lib/proposals";
 
 // Every change makes a new version, and the review at the same address shows the newest one.
 // Each action returns a message to show only when it fails.
@@ -15,7 +17,12 @@ import { moveMeal, replaceMeal, repricePlan, type ReviseFailure } from "@/lib/pr
 /** Makes a new version with the current prices and dishes and reviews that one */
 export async function reprice(proposalId: string): Promise<string | null> {
   const m = (await getMessages()).checkout;
-  return change(proposalId, async (userId) => ((await repricePlan(userId, proposalId)) ? null : m.stale));
+  return change(proposalId, async (userId) => {
+    const plan = await getCurrentPlan(userId, proposalId, DEFAULT_LOCALE);
+    // In the order, dishes that are gone go back to those without a day
+    if (plan?.conditions.draft) return (await repriceDraft(userId)) && m.stale;
+    return (await repricePlan(userId, proposalId)) ? null : m.stale;
+  });
 }
 
 /** Replaces a meal that cannot be ordered */
@@ -23,12 +30,6 @@ export async function replace(proposalId: string, slot: MealSlot, offerIds: stri
   const parsed = readSlot(slot);
   const valid = parsed && Array.isArray(offerIds) && offerIds.length <= 3 && offerIds.every(isId);
   return change(proposalId, async (userId, prefs) => (valid ? replaceMeal(userId, prefs, proposalId, parsed, offerIds) : "stale"));
-}
-
-/** Moves a meal to another day */
-export async function move(proposalId: string, from: MealSlot, to: MealSlot): Promise<string | null> {
-  const [start, end] = [readSlot(from), readSlot(to)];
-  return change(proposalId, async (userId, prefs) => (start && end ? moveMeal(userId, prefs, proposalId, start, end) : "stale"));
 }
 
 const readSlot = (slot: MealSlot) => parseSlot(`${slot?.date}-${slot?.mealTime}`);

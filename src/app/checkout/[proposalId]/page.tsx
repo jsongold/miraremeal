@@ -2,24 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { isId } from "@/app/chat/ids";
-import cards from "@/components/cards/cards.module.css";
 import { MealImage } from "@/components/cards/meal-row";
-import { type PlanRow, PlanRows } from "@/components/cards/plan-rows";
 import { Icon } from "@/components/icon";
 import { getAddress } from "@/lib/addresses";
 import { getUser } from "@/lib/auth";
 import { type Review, reviewPlan } from "@/lib/checkout";
-import { jstDate, weekdayOf } from "@/lib/dates";
+import { jstDate } from "@/lib/dates";
 import type { Messages } from "@/lib/i18n/messages";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOutOfArea } from "@/lib/offers";
+import { getPickedMenus } from "@/lib/order-draft";
 import { getRights } from "@/lib/orders";
 import { getPreferences, getTaps, listAllergens } from "@/lib/preferences";
 import { sameSlot } from "@/lib/planner";
-import { findReplacements, getCurrentPlan, getNewestId, slotsOf } from "@/lib/proposals";
+import { findReplacements, getCurrentPlan, getNewestId } from "@/lib/proposals";
 import { getCheckoutSettings } from "@/lib/settings";
-import type { Plan } from "@/lib/types";
-import { move } from "../actions";
+import { allergenGate } from "../allergen-gate";
 import { ReplaceButton } from "../replace-button";
 import { RepriceButton } from "../reprice-button";
 import styles from "../checkout.module.css";
@@ -64,29 +62,12 @@ function Groups({ review, names, m }: { review: Review; names: Map<string, strin
   ));
 }
 
-/** The meals on their days, with a row for every day a meal can move to */
-function dayRows(plan: Plan, m: Messages): PlanRow[] {
-  const { notice } = plan;
-  return slotsOf(plan).map((slot) => {
-    const meal = plan.meals.find((other) => sameSlot(other, slot));
-    const [main, ...rest] = meal?.dishes ?? [];
-    return {
-      slot, changed: notice?.action === "edit" && notice.movedFrom !== undefined && sameSlot(notice, slot),
-      day: <span className={cards.day}><b>{m.weekdays[weekdayOf(slot.date)]}</b><span>{m.dayAndMeal(slot.date, slot.mealTime)}</span></span>,
-      meal: main ? {
-        name: main.name, picture: <MealImage src={main.image} width={72} />,
-        text: <span className={cards.name}>{main.name}{rest.length > 0 && <span className={cards.line}>＋{m.list(rest.map((d) => d.name))}</span>}</span>,
-      } : null,
-    };
-  });
-}
-
 /** Order review. Orders cannot be placed until payments exist */
 export default async function CheckoutPage({ params }: PageProps<"/checkout/[proposalId]">) {
   const { proposalId: opened } = await params;
   if (!isId(opened)) notFound();
   const [user, locale, m] = await Promise.all([getUser(), getLocale(), getMessages()]);
-  // Moving a meal makes a new version. The address keeps the one that was opened, and shows the newest
+  // A replaced meal makes a new version. The address keeps the one that was opened, and shows the newest
   const proposalId = (user && (await getNewestId(user.id, opened))) ?? opened;
   // Ordering needs signup in every setting
   if (!user?.email) redirect(`/login?plan=${proposalId}`);
@@ -98,21 +79,20 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
       {plan && <span>{m.checkout.count(plan.meals.length)}</span>}
     </header>
   );
+  // The allergens are always answered before the review, even when nothing is left out
+  if (plan && !(await getTaps(user.id)).allergensAnswered) redirect(allergenGate(proposalId));
   // Without preferences the allergens cannot be checked, so stop here
   if (!plan || !prefs) {
     return (
       <>
-        {back("/chat")}
+        {back("/orders")}
         <main className={styles.page}>
           <p>{plan ? m.checkout.noPreferences : m.checkout.stale}</p>
-          <Link className="button" href="/chat">{m.item.openChat}</Link>
+          <Link className="button" href="/orders">{m.checkout.toOrders}</Link>
         </main>
       </>
     );
   }
-
-  // The allergens are always answered before the review, even when nothing is left out
-  if (!(await getTaps(user.id)).allergensAnswered) redirect(`/chat?ask=${proposalId}`);
 
   const offerIds = plan.meals.flatMap((meal) => meal.dishes.map((d) => d.id));
   const [outOfArea, rights, address, allergens, { creditDays }] = await Promise.all([
@@ -123,10 +103,11 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
   const wrong = plan.meals.filter((meal) =>
     review.groups.some((g) => g.lines.some((l) => l.problem !== null && sameSlot(l, meal))));
   const replacements = await findReplacements(prefs, plan, wrong, locale, now);
-  const { notice } = plan;
-  const moved = notice?.action === "edit" && notice.movedFrom ? m.cards.moved(notice, notice.movedFrom) : null;
   const names = new Map(allergens.map(({ id, name }) => [id, name]));
-  const chat = `/chat#${plan.groupId}`;
+  const from = plan.conditions.draft ? "/orders" : `/chat#${plan.groupId}`;
+  // Picked, but not in this order because no day is chosen
+  const picked = plan.conditions.draft ? (await getPickedMenus(user.id)).length : 0;
+  const waiting = Math.max(0, picked - offerIds.length - plan.gone);
   const status = review.blocked || plan.meals.length === 0 ? "blocked"
     : review.changed ? "changed"
     : review.needsAddress && !address ? "address"
@@ -134,7 +115,7 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
 
   return (
     <>
-      {back(chat)}
+      {back(from)}
       <main className={styles.page}>
         {status === "blocked" && <p className={styles.warning} role="status">{m.checkout.blocked}</p>}
         {wrong.length > 0 && (
@@ -166,12 +147,7 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
         {review.duplicates.map(({ date, mealTime }) => (
           <p key={`${date} ${mealTime}`} className={styles.warning}>{m.checkout.duplicate(date, mealTime)}</p>
         ))}
-        {plan.meals.length > 0 && (
-          <section className="card" aria-labelledby="days">
-            <h2 id="days" className={styles.head}>{m.cards.eatOn}</h2>
-            <PlanRows proposalId={proposalId} status={moved ?? m.cards.moveHint} move={move} rows={dayRows(plan, m)} />
-          </section>
-        )}
+        {waiting > 0 && <p className={styles.warning}>{m.orders.notIncluded(waiting)}</p>}
         <Groups review={review} names={names} m={m} />
         {review.needsAddress && (
           <section className="card">
@@ -196,7 +172,7 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
         <div className={styles.terms}><b>{m.checkout.noCancel}</b><p className="muted">{m.checkout.resale(creditDays)}</p></div>
       </main>
       <footer className={styles.footer}>
-        {status === "blocked" && <Link className="button" href={chat}>{m.checkout.fix}</Link>}
+        {status === "blocked" && <Link className="button" href={from}>{m.checkout.fix}</Link>}
         {status === "changed" && <RepriceButton proposalId={proposalId} />}
         {status === "address" && <Link className="button" href={`/me/address?plan=${proposalId}`}>{m.address.enter}</Link>}
         {status === "ready" && (

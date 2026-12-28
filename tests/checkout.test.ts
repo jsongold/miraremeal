@@ -162,126 +162,18 @@ describe("order review", () => {
     }
   });
 
-  describe("moving meals", () => {
-    const FRESH = { ...PREFS, maxEffort: "none", freshMethod: "pickup" } as const;
-    const current = async () => (await plansOf(userId)).at(-1)!;
-    const slotOf = ({ date, mealTime }: Plan["meals"][number]) => ({ date, mealTime });
-    const menus = (of: Plan) => of.meals.map((m) => m.dishes.map((d) => d.menuId).join());
-    const move = (from: Plan["meals"][number], to: { date: string; mealTime: "lunch" | "dinner" }, id = plan.proposalId, who = userId) =>
-      proposals.moveMeal(who, FRESH, id, slotOf(from), to, EARLY);
-    /** Runs with no offers of the menu on the day */
-    const without = async (menuId: string, date: string, work: () => Promise<void>) => {
-      await db()`update offers set status = 'stopped' where menu_id = ${menuId} and (pickup_start at time zone 'Asia/Tokyo')::date = ${date}::date`;
-      try {
-        await work();
-      } finally {
-        await db()`update offers set status = 'open'`;
-      }
-    };
-
-    beforeEach(async () => {
-      await chat.buildSuggestion(userId, FRESH, { ...CONDITIONS, freshMethod: FRESH.freshMethod, maxEffort: "none", method: "pickup" }, EARLY);
-      plan = await current();
-      expect(plan.meals.map((m) => m.dishes[0]!.level)).toEqual([4, 4, 4]);
-    });
-
-    it("swaps two days in a new version, with the offers of the new days", async () => {
-      const [first, second, third] = plan.meals;
-      expect(await move(first!, slotOf(third!))).toBeNull();
-      const next = await current();
-      expect(next.groupId).toBe(plan.groupId);
-      expect(next.proposalId).not.toBe(plan.proposalId);
-      expect(menus(next)).toEqual(menus(plan).reverse());
-      expect(next.meals.map((m) => m.dishes[0]!.pickupDate)).toEqual(plan.meals.map((m) => m.date));
-      expect(next.meals[1]).toEqual(second);
-      expect(next.notice).toMatchObject({ action: "edit", movedFrom: slotOf(first!), swapped: true, date: third!.date });
-      expect(check({}, next)).toMatchObject({ blocked: false, changed: false });
-      // The old version can no longer change
-      expect(await move(first!, slotOf(third!))).toBe("stale");
-    });
-
-    it("moves to an empty day, but not outside the week, onto itself or in another person's plan", async () => {
-      const [first, second] = plan.meals;
-      const other = await auth.startGuest();
-      expect(await move(first!, slotOf(second!), plan.proposalId, other.id)).toBe("stale");
-      expect(await move(first!, slotOf(first!))).toBe("stale");
-      expect(await move(first!, { date: addDays(MONDAY, 7), mealTime: "lunch" })).toBe("stale");
-      expect(await proposals.removeMeal(userId, plan.proposalId, slotOf(first!), EARLY)).toBeNull();
-      expect(await move(second!, slotOf(first!), (await current()).proposalId)).toBeNull();
-      const next = await current();
-      expect(next.meals.map((m) => m.date)).toEqual([plan.meals[0]!.date, plan.meals[2]!.date]);
-      expect(next.notice).toMatchObject({ swapped: false });
-    });
-
-    it("accepts a day without an offer, and the review blocks it and has a replacement", async () => {
-      const [first, , third] = plan.meals;
-      const dish = first!.dishes[0]!;
-      await without(dish.menuId, third!.date, async () => {
-        expect(await move(first!, slotOf(third!))).toBeNull();
-        const next = await current();
-        expect(menus(next)).toEqual(menus(plan).reverse());
-        // It keeps its own offer, so the review can tell the day it is really for
-        expect(next.meals[2]!.dishes[0]).toMatchObject({ id: dish.id, pickupDate: first!.date });
-        const review = check({}, next);
-        expect(review.blocked).toBe(true);
-        expect(review.groups.flatMap((g) => g.lines).filter((l) => l.problem).map((l) => [l.date, l.problem])).toEqual([[third!.date, "day"]]);
-
-        const slot = slotOf(third!);
-        const [other] = await proposals.findReplacements(FRESH, next, [slot], "ja", EARLY);
-        expect(menus(next)).not.toContain(other!.dishes[0]!.menuId);
-        expect(await proposals.replaceMeal(userId, FRESH, next.proposalId, slot, other!.dishes.map((d) => d.id), EARLY)).toBeNull();
-        const fixed = await current();
-        expect(await proposals.getNewestId(userId, plan.proposalId)).toBe(fixed.proposalId);
-        expect(check({}, fixed).blocked).toBe(false);
-        // The other moved meal stays where it was put
-        expect(menus(fixed)[0]).toBe(menus(plan)[2]);
-      });
-    });
-
-    it("still reports a price change and a dish that is gone after a move", async () => {
-      const [first, second, third] = plan.meals;
-      const kept = second!.dishes[0]!;
-      await db()`update menus set price = price + 50 where id = ${kept.menuId}`;
-      try {
-        await move(first!, slotOf(third!));
-        const next = await current();
-        // The move itself costs nothing. The shop's change waits for the user to accept it
-        expect(next.notice).toMatchObject({ movedFrom: slotOf(first!), priceDiff: 0 });
-        expect(check({}, next)).toMatchObject({ changed: true, proposedTotal: plan.total, total: plan.total + 50 });
-        const accepted = await proposals.repricePlan(userId, next.proposalId, EARLY);
-        expect(check({}, (await proposals.getCurrentPlan(userId, accepted!, "ja"))!).changed).toBe(false);
-      } finally {
-        await db()`update menus set price = price - 50 where id = ${kept.menuId}`;
-      }
-    });
-
-    it("keeps a stopped meal in the count, also when a meal moves to its day", async () => {
-      const [first, second] = plan.meals;
-      await db()`update offers set status = 'stopped' where id = ${second!.dishes[0]!.id}`;
-      try {
-        const [before] = await proposals.getPlans(userId, [plan.groupId], "ja");
-        expect(before!.gone).toBe(1);
-        expect(await move(first!, slotOf(second!))).toBeNull();
-        const next = await current();
-        expect(next.gone).toBe(1);
-        expect(next.meals.map((m) => m.date)).toEqual([second!.date, plan.meals[2]!.date]);
-        expect(menus(next)[0]).toBe(menus(plan)[0]);
-        expect(check({}, next).changed).toBe(true);
-      } finally {
-        await db()`update offers set status = 'open'`;
-      }
-    });
-
-    it("gets the right offer back when a meal returns to its day", async () => {
-      const [first, , third] = plan.meals;
-      await without(first!.dishes[0]!.menuId, third!.date, async () => {
-        await move(first!, slotOf(third!));
-        await move(third!, slotOf(first!), (await current()).proposalId);
-        const back = await current();
-        expect(back.meals.map((m) => m.dishes[0]!.id)).toEqual(plan.meals.map((m) => m.dishes[0]!.id));
-        expect(check({}, back).blocked).toBe(false);
-      });
-    });
+  it("keeps a stopped meal in the count after another change", async () => {
+    const [first, second] = plan.meals;
+    const slot = ({ date, mealTime }: Plan["meals"][number]) => ({ date, mealTime });
+    await db()`update offers set status = 'stopped' where id = ${second!.dishes[0]!.id}`;
+    try {
+      expect(await proposals.removeMeal(userId, plan.proposalId, slot(first!), EARLY)).toBeNull();
+      const next = (await plansOf(userId)).at(-1)!;
+      expect(next.gone).toBeGreaterThan(0);
+      expect(check({}, next).changed).toBe(true);
+    } finally {
+      await db()`update offers set status = 'open'`;
+    }
   });
 
   it("keeps the chosen plan when signing up with a new address", async () => {

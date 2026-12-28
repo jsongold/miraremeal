@@ -151,24 +151,20 @@ async function addEvent(
 export type ReviseFailure = "stale" | "unavailable" | "last" | Violation;
 
 /** slot is the meal that changed. note is stored with the event */
-type Revision = { slot: MealSlot; meals: PlanMeal[]; note?: { movedFrom: MealSlot; swapped: boolean } | { offerId: string } };
+type Revision = { slot: MealSlot; meals: PlanMeal[]; note?: { offerId: string } };
 
 /**
  * Keeps the proposed prices of unchanged dishes and the meals the shop stopped offering in the new version,
- * so that the order review still reports them. A meal moved to the day of a stopped one swaps with it.
+ * so that the order review still reports them.
  */
-async function keepReports(
-  tx: TransactionSql, old: Plan, created: string, move: { from: MealSlot; to: MealSlot } | null,
-): Promise<void> {
+async function keepReports(tx: TransactionSql, old: Plan, created: string): Promise<void> {
   await tx`
     update proposal_lines n set price = o.price from proposal_lines o
     where n.proposal_id = ${created} and o.proposal_id = ${old.proposalId} and o.offer_id = n.offer_id`;
   if (old.gone === 0) return;
-  const moved = tx`(${move !== null} and eat_date = ${move?.to.date ?? null}::date and meal_time = ${move?.to.mealTime ?? null})`;
   await tx`
     insert into proposal_lines (proposal_id, offer_id, eat_date, meal_time, position, price, score, reason)
-    select ${created}, offer_id, case when ${moved} then ${move?.from.date ?? null}::date else eat_date end,
-      case when ${moved} then ${move?.from.mealTime ?? null} else meal_time end, position, price, score, reason
+    select ${created}, offer_id, eat_date, meal_time, position, price, score, reason
     from proposal_lines where proposal_id = ${old.proposalId}
       and eat_date::text || ' ' || meal_time <> all(${old.meals.map((m) => `${m.date} ${m.mealTime}`)}::text[])`;
 }
@@ -206,7 +202,7 @@ async function revise(
     const created = await insertProposal(tx, userId, now, {
       ...plan, meals, shipping, version: locked.version + 1, savedAt: locked.savedAt,
     });
-    await keepReports(tx, plan, created!, note && "movedFrom" in note ? { from: note.movedFrom, to: slot } : null);
+    await keepReports(tx, plan, created!);
     await addEvent(tx, created!, action, now, { found: true, ...change, ...note });
     return null;
   });
@@ -233,37 +229,6 @@ export async function replaceMeal(
     const meal = rate({ ...slot, dishes });
     const week = checkChange(plan.meals, index, meal, limitsOf(plan, rules));
     return typeof week === "string" ? week : { slot, meals: plan.meals.with(index, meal) };
-  });
-}
-
-/** The days and mealtimes a meal of the plan can move to, earliest first */
-export function slotsOf(plan: Pick<Plan, "conditions" | "weekStart" | "meals">): MealSlot[] {
-  const wanted = wantedSlots(plan.conditions, plan.weekStart);
-  const others = plan.meals.filter((meal) => !wanted.some((slot) => sameSlot(slot, meal)));
-  const key = ({ date, mealTime }: MealSlot) => `${date} ${mealTime === "lunch" ? 0 : 1}`;
-  return [...wanted, ...others.map(({ date, mealTime }) => ({ date, mealTime }))].sort((a, b) => (key(a) < key(b) ? -1 : 1));
-}
-
-/**
- * Moves a meal to another day, and swaps it with the meal there if there is one. The dishes stay the same.
- * Each dish switches to its offer for the new day. Without one it keeps its offer, and the order review reports it.
- */
-export async function moveMeal(
-  userId: string, prefs: Preferences, proposalId: string, from: MealSlot, to: MealSlot, now = new Date(),
-): Promise<ReviseFailure | null> {
-  return revise(userId, proposalId, "edit", now, async (plan) => {
-    const moved = plan.meals.find((m) => sameSlot(m, from));
-    if (!moved || sameSlot(from, to) || !slotsOf(plan).some((slot) => sameSlot(slot, to))) return "stale";
-    const other = plan.meals.find((m) => sameSlot(m, to));
-    const stock = weekStock(await findWeekOffers(prefs, plan.conditions, plan.weekStart, now, DEFAULT_LOCALE), plan.weekStart);
-    const put = (meal: PlanMeal, { date, mealTime }: MealSlot): PlanMeal => {
-      const slot = { date, mealTime };
-      const dishes = meal.dishes.map((dish) =>
-        canEat(dish, slot) ? dish : stock.find((o) => o.menuId === dish.menuId && canEat(o, slot)) ?? dish);
-      return { ...meal, ...slot, dishes, price: mealPrice({ dishes }) };
-    };
-    const meals = plan.meals.map((meal) => (meal === moved ? put(meal, to) : meal === other ? put(meal, from) : meal));
-    return { slot: to, meals, note: { movedFrom: from, swapped: other !== undefined } };
   });
 }
 

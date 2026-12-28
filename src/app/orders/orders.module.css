@@ -15,8 +15,7 @@
 
 .rows { margin: 0; padding: 0; list-style: none; }
 .right { display: grid; grid-template-columns: 72px minmax(0, 1fr); }
-.item { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; }
-.right, .item { align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.right { align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
 .rows:global(.card) > li:first-child { border-top: 0; }
 .text { min-width: 0; line-height: 20px; overflow-wrap: anywhere; }
 .text a { font-weight: 700; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
@@ -31,11 +30,52 @@
 .pictures { display: flex; flex-wrap: wrap; gap: 4px; }
 .closed { padding: 8px 12px; border-radius: 8px; background: var(--highlight); font-size: 13px; line-height: 20px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.itemActions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-.itemActions button { width: 100%; }
+
+.board { display: flex; flex-direction: column; gap: 8px; }
+.board[data-dragging] { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+/* Stays in sight, so that a dish can be dragged to any day. Only its row scrolls sideways */
+.waiting { position: sticky; top: -16px; z-index: 2; margin: 0 -16px; padding: 4px 16px 8px; border-bottom: 1px solid var(--line); background: #fff; }
+.waiting .between { align-items: center; }
+.waiting ul { display: flex; gap: 8px; margin: 4px -16px 0; padding: 0 16px; overflow-x: auto; list-style: none; }
+.waiting li { flex: none; }
+/* A finger moving sideways scrolls the row, and up or down starts a drag */
+.tile { display: block; width: 80px; padding: 4px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; touch-action: pan-x; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tile[data-grip] { cursor: grab; }
+.tile img, .grip img { display: block; pointer-events: none; }
+.tile span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: 32px; font-size: 12px; line-height: 16px; text-align: left; overflow-wrap: anywhere; }
+.tile small { display: block; font-size: 11px; line-height: 16px; text-align: left; }
+.tile[data-closed] { background: var(--highlight); }
+[data-held] { opacity: 0.4; }
+.quiet:empty { display: none; }
+
+.days { margin: 0; padding: 0; list-style: none; }
+.days li { display: grid; grid-template-columns: 44px 72px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 64px; padding: 4px 12px; }
+.days li + li { border-top: 1px solid var(--line); }
+.days li[data-over] { box-shadow: inset 0 0 0 3px var(--yellow); }
+.days .text a { display: block; padding: 2px 0; }
+.day { color: var(--muted); font-size: 12px; line-height: 20px; white-space: pre; }
+.day b { display: block; color: var(--ink); font-size: 16px; }
+.empty { grid-column: 2 / -1; color: var(--muted); }
+/* Dragging starts here, so a finger on it does not scroll the page */
+.grip { position: relative; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.grip > span:last-child { position: absolute; bottom: -4px; left: -4px; display: flex; padding: 3px; border: 1px solid var(--line-strong); border-radius: 50%; background: #fff; }
+.ghost { position: fixed; z-index: 3; overflow: hidden; border-radius: 10px; background: #fff; box-shadow: 0 4px 16px rgb(22 24 22 / 0.25); pointer-events: none; transform: translate(-50%, -80%); }
+
+.picker { display: flex; flex-direction: column; gap: 12px; padding: 0 16px max(24px, env(safe-area-inset-bottom)); overflow-y: auto; }
+.picker ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.picker li { display: flex; align-items: center; gap: 8px; }
+.picker li b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pickerDays { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; }
+.pickerDays button { min-height: 52px; padding: 4px 0; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; font-size: 12px; line-height: 18px; white-space: pre; }
+.pickerDays b { display: block; font-size: 14px; }
+.pickerDays button[data-taken] { background: var(--surface); }
+.pickerDays button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+
+.footer { display: grid; gap: 4px; flex: none; padding: 8px 16px; border-top: 1px solid var(--line); }
+.footer :global(.button) { min-height: 48px; }
 
 .month { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
-.month a { display: flex; align-items: center; justify-content: center; height: 44px; }
+.month a, .month button { padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; height: 44px; }
 .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; }
 .calendar a { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 76px; padding: 2px 0; border: 1px solid transparent; border-radius: 8px; }
 .calendar a > span:first-child { min-width: 24px; border-radius: 12px; line-height: 24px; }

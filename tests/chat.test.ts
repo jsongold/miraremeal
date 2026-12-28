@@ -367,16 +367,12 @@ describe("taps", () => {
     expect(cheap!.meals.every((m) => m.price < wanted.price)).toBe(true);
   });
 
-  it("changes nothing when the dishes stay the same, so moved days stay too", async () => {
+  it("changes nothing when the dishes stay the same", async () => {
     const plan = (await build({}))!;
-    const { mealTime } = plan.meals[0]!;
-    await proposals.moveMeal(userId, HOME, plan.proposalId, plan.meals[0]!, { date: plan.meals[1]!.date, mealTime }, EARLY);
-    const moved = (await chat.getCurrentSuggestion(userId, "ja", EARLY))!.plan;
-    expect(moved.proposalId).not.toBe(plan.proposalId);
     const same = (await build({ avoids: [crypto.randomUUID()] }))!;
-    expect(same.proposalId).toBe(moved.proposalId);
+    expect(same.proposalId).toBe(plan.proposalId);
     expect(same.conditions.taste!.avoids).toHaveLength(1);
-    expect(same.meals).toEqual(moved.meals);
+    expect(same.meals).toEqual(plan.meals);
   });
 
   it("puts a chosen type above the effort limit, with only the work that type needs", async () => {

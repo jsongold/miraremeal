@@ -52,14 +52,6 @@ export function byReceiving(rights: Right[]): Right[][] {
     .sort((a, b) => a[0]!.item.pickupStart.getTime() - b[0]!.item.pickupStart.getTime());
 }
 
-// Saved --------------------------------------------------------------------
-
-/** How many meals cannot be ordered now, including those with a dish the shop no longer offers */
-export function closedMeals(plan: Plan, excludedAllergens: string[], now: Date): number {
-  return plan.gone + plan.meals.filter((meal) => meal.dishes.some((d) =>
-    d.orderDeadline <= now || d.remaining <= 0 || d.allergens.some((id) => excludedAllergens.includes(id)))).length;
-}
-
 // Calendar -----------------------------------------------------------------
 
 /** In the form "2027-01" */

@@ -37,18 +37,6 @@ export function CartButton({ offerId, action, className, label, children }: {
 /** Saves or unsaves a plan or item */
 export type SaveAction = (id: string, saved: boolean) => Promise<string | null>;
 
-/** Removes it from the saved list */
-export function UnsaveButton({ id, name, action }: { id: string; name: string; action: SaveAction }) {
-  const m = useMessages().orders;
-  const [error, run, pending] = useCardAction();
-  return (
-    <form action={() => run(() => action(id, false))}>
-      <button className="chip" disabled={pending} aria-label={m.removeNamed(name)}>{m.remove}</button>
-      <Failed message={error} />
-    </form>
-  );
-}
-
 export function SaveButton({ id, saved, action }: { id: string; saved: boolean; action: SaveAction }) {
   const m = useMessages().cards;
   const [error, run, pending] = useCardAction();

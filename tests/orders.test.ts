@@ -4,7 +4,7 @@ import type * as Chat from "@/lib/chat";
 import type { db as Db } from "@/lib/db";
 import { addDays, jstDate, mondayOf } from "@/lib/dates";
 import {
-  addMonths, byEatingDay, byReceiving, calendarEntries, closedMeals, monthDays, parseMonth, type Right,
+  addMonths, byEatingDay, byReceiving, calendarEntries, monthDays, parseMonth, type Right,
 } from "@/lib/order-views";
 import type * as Orders from "@/lib/orders";
 import type * as Proposals from "@/lib/proposals";
@@ -116,17 +116,13 @@ describe("saved items and rights", () => {
     expect(await saved.saveItem(userId, crypto.randomUUID(), true)).toBe(false);
   });
 
-  it("lists only saved plans and counts meals that cannot be ordered", async () => {
+  it("lists only saved plans", async () => {
     await chat.buildSuggestion(userId, PREFS, { ...CONDITIONS, freshMethod: PREFS.freshMethod }, EARLY);
     expect(await proposals.getSavedPlans(userId, "ja")).toEqual([]);
     const [entry] = await storedPlans(userId);
     expect(await proposals.savePlan(userId, entry!.proposalId, true, EARLY)).toBeNull();
     const [plan] = await proposals.getSavedPlans(userId, "ja");
     expect(plan!.meals).toHaveLength(3);
-    expect(closedMeals(plan!, [], EARLY)).toBe(0);
-    expect(closedMeals(plan!, [], new Date(`${addDays(MONDAY, 6)}T09:00:00+09:00`))).toBe(3);
-    expect(closedMeals(plan!, plan!.meals[0]!.dishes[0]!.allergens, EARLY)).toBeGreaterThan(0);
-    expect(closedMeals({ ...plan!, gone: 1 }, [], EARLY)).toBe(1);
 
     // Only upcoming days are shown, with ordered dishes first
     const first = plan!.meals[0]!.date;

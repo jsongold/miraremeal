@@ -2,6 +2,7 @@ import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../date
 import type { PreferenceName } from "@/app/chat/preference-form";
 import type { Address, AddressField } from "../address-fields";
 import type { DishProblem } from "../checkout";
+import type { DraftFailure } from "../order-draft";
 import type { RightStatus } from "../order-views";
 import type { ReviseFailure } from "../proposals";
 import type { SearchQuery } from "../search";
@@ -193,19 +194,8 @@ export const ja = {
     withShipping: (fee: number) => (fee === 0 ? "送料はかかりません。" : `送料${yen(fee)}を含みます。`),
     editMeal: (name: string) => `${name}を変える`,
     changeDay: (name: string) => `${name}の食べる日を変える`,
-    moveHint: "写真を押すかドラッグすると、食べる日を変えられます。",
-    moved: (to: { swapped?: boolean; priceDiff: number } & MealSlot, from: MealSlot) => {
-      const name = (slot: MealSlot) => `${WEEKDAYS[weekdayOf(slot.date)]}曜の${mealTimes[slot.mealTime]}`;
-      const price = to.priceDiff === 0 ? "" : `合計は${yen(Math.abs(to.priceDiff))}${to.priceDiff < 0 ? "安く" : "高く"}なります。`;
-      return `${name(from)}${to.swapped ? `と${name(to)}を入れ替えました。` : `から${name(to)}へ動かしました。`}${price}`;
-    },
     empty: "空いています",
     eatOn: "食べる日",
-    /** dish is the one to swap with. null for the current day or an empty one */
-    moveTo: (day: DateString, meal: MealTime, dish: string | null) =>
-      `${date(day)}の${mealTimes[meal]}${dish ? `、${dish}と入れ替える` : ""}`,
-    earlier: "前へ",
-    later: "後へ",
     fresh: "できたて",
     /** Total work for one meal */
     work: (minutes: number, cooking: boolean) => (cooking ? `加熱が必要、${minutes}分` : `温める、${minutes}分`),
@@ -344,7 +334,7 @@ export const ja = {
 
   orders: {
     title: "Orders",
-    views: { ordered: "注文済み", saved: "保存中", calendar: "カレンダー" },
+    views: { decide: "日を決める", ordered: "注文済み", calendar: "カレンダー" },
     view: "表示",
     byEating: "食べる日で見る",
     byReceiving: "受け取る日で見る",
@@ -363,28 +353,45 @@ export const ja = {
     work: (minutes: number) => (minutes === 0 ? "なし" : `${minutes}分`),
     status: {
       valid: "注文済み", shipped: "発送済み", on_sale: "リセール中", received: "受け取り済み", sold: "リセール済み",
-      expired: "失効", refunded: "返金済み", saved: "保存中",
+      expired: "失効", refunded: "返金済み", saved: "注文前",
     } as Record<RightStatus | "saved", string>,
     /** Short enough for a calendar day */
     shortStatus: {
       valid: "注文済", shipped: "発送済", on_sale: "出品中", received: "済み", sold: "売れた", expired: "失効",
-      refunded: "返金", saved: "保存中",
+      refunded: "返金", saved: "注文前",
     } as Record<RightStatus | "saved", string>,
-    savedNote: "まだ注文していないものです。価格と在庫は確保されていません。",
-    plans: "献立",
-    items: "商品",
-    noPlans: "保存した献立はありません。Plan の献立から保存できます。",
-    noItems: "保存した商品はありません。商品の詳細から保存できます。",
+    waiting: (count: number) => `日が決まっていない${count}品`,
+    placeAll: "自動で並べる",
+    chooseDay: (name: string) => `${name}を食べる日を選ぶ`,
+    dayWith: (day: DateString, meal: MealTime, names: string) => `${date(day)}の${mealTimes[meal]}${names ? `、今は${names}` : ""}`,
+    noDay: "日を外す",
+    noDayNamed: (name: string) => `${name}の日を外す`,
+    takeOut: (name: string) => `${name}を注文から外す`,
+    cannotOrder: "注文できません",
+    previousWeek: "前の週にする",
+    nextWeek: "次の週にする",
+    placed: (count: number, total: number) => `${count}品 ${yen(total)}`,
+    shipping: (fee: number) => (fee === 0 ? "送料なし" : `送料 ${yen(fee)}`),
+    /** null if never answered */
+    allergens: (names: string[] | null) =>
+      names === null ? "アレルゲン: 未設定" : names.length === 0 ? "除くアレルゲン: なし" : `除外: ${names.join("、")}`,
+    notIncluded: (count: number) => `日が決まっていない${count}品は、注文に入りません。`,
+    noDayFor: (count: number) => `${count}品は、この週に合う日がありません。日を選ぶか、週を変えてください。`,
+    failures: {
+      stale: "内容が変わっていました。もう一度試してください。",
+      unavailable: "今は注文できない品があります。",
+    } as Record<DraftFailure, string>,
+    changeFailed: "変えられませんでした。もう一度試してください。",
+    nothingPicked: "選んだ品がここに並びます。",
+    toSearch: "Search で選ぶ",
+    toPlan: "Plan のおまかせを見る",
+    plans: "保存した献立",
+    usePlan: "この献立を入れる",
     planTitle: (from: DateString, to: DateString, count: number) =>
       from === to ? `${date(from)}、${count}食` : `${date(from)}〜${date(to)}、${count}食`,
-    planNote: (work: string, until: string) => `家での手間 ${work}。${until}まで注文できます。`,
-    closedMeals: (count: number) => `${count}食は、今は注文できません。食事を替えるか、外してください。`,
-    closedPlan: "この献立は、今は注文できません。",
     closedItem: "今は注文できません。締め切り、売り切れ、除くアレルゲンのどれかに当たります。",
     remove: "外す",
     removeNamed: (name: string) => `${name}を保存から外す`,
-    seePlan: "献立を見る",
-    addToPlan: "献立へ",
     saveFailed: "保存を変えられませんでした。もう一度試してください。",
     month: (year: number, month: number) => `${year}年${month}月`,
     previous: "前の月",
@@ -397,7 +404,8 @@ export const ja = {
 
   checkout: {
     title: "購入の確認",
-    back: "献立に戻る",
+    back: "戻る",
+    toOrders: "Orders を開く",
     count: (count: number) => `${count}食`,
     seller: (name: string) => `販売者 ${name}`,
     receive: (method: Method, span: string) => (method === "delivery" ? `${span}に配送` : `${span}にお店で受け取り`),
@@ -421,7 +429,7 @@ export const ja = {
     noReplacement: "代わりに選べる食事がありません。",
     replace: "これにする",
     replaceWith: (name: string) => `代わりに${name}にする`,
-    fix: "献立に戻って変える",
+    fix: "戻って変える",
     gone: (count: number) => `お店が提供をやめたため、${count}食が献立から外れます。`,
     changed: (before: string, after: string) => `献立を組んだあとに、内容が変わりました。合計は${before}から${after}になります。`,
     reprice: "今の内容で確認し直す",
@@ -435,7 +443,7 @@ export const ja = {
       `店で受け取る前か、発送の準備が始まる前なら、リセールに出せます。売れると、手数料を引いた額が${days}日使える残高になります。お店で受け取らなかった食事は、自動でリセールに出し、売れなければ失効します。`,
     pay: (total: string) => `同意して支払う ${total}`,
     payLater: "支払いは、まだ使えません。注文は確定していません。",
-    stale: "この献立は、新しくなったか、見送り済みです。Plan で今の献立を確かめてください。",
+    stale: "この献立は、新しくなったか、見送り済みです。Orders で今の内容を確かめてください。",
     noPreferences: "除くアレルゲンを確かめるため、先に Plan で好みを選んでください。",
     failed: "確認し直せませんでした。もう一度試してください。",
   },
