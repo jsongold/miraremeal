@@ -51,10 +51,9 @@ export const en: Messages = {
 
   login: {
     pageTitle: "Get started",
-    tape: "Reserve a week at once",
-    lead: "Tell us what you like once, and we build a weekly meal plan from shops near you.",
+    headline: "A week of meals\nfrom shops near you.",
     email: "Email address",
-    submit: "Continue with email",
+    submit: "Send login link",
     returning: "Already registered? Use the same button to log in.",
     devNote: "This is a temporary login for development. No email is sent.",
     sent: (email) => `We sent an email to ${email}. Open its link in this browser to log in.`,

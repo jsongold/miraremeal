@@ -23,6 +23,7 @@ export function LoginForm({ linkFailed }: { linkFailed: boolean }) {
           name="email"
           type="email"
           autoComplete="email"
+          placeholder="name@example.com"
           required
           defaultValue={state.email}
           aria-invalid={state.error !== null}

@@ -51,10 +51,9 @@ export const ja = {
 
   login: {
     pageTitle: "はじめる",
-    tape: "1週間分をまとめて予約",
-    lead: "好みを一度教えると、近くのお店の食事から毎週の献立を組みます。",
+    headline: "近くのお店のごはんを、\n1週間分まとめて。",
     email: "メールアドレス",
-    submit: "メールアドレスではじめる",
+    submit: "ログイン用リンクを送る",
     returning: "登録済みの方も、同じボタンからログインできます。",
     devNote: "開発用の仮ログインです。メールは届きません。",
     sent: (email: string) =>
