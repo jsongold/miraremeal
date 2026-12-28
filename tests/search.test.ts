@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { parsePreferences } from "@/app/chat/parse-preferences";
+import { NO_CONDITIONS, parseQuery, queryString, searchDates, searchOffers, type SearchSettings } from "@/lib/search";
+import type { Offer, Preferences } from "@/lib/types";
+
+const SETTINGS: SearchSettings = {
+  days: 3, prices: [300, 500], minutes: [0, 5], kcals: [300], proteins: [20], salts: [1],
+};
+const TODAY = "2027-01-03";
+const DATES = searchDates(TODAY, SETTINGS);
+
+function offer(id: string, over: Partial<Offer> = {}): Offer {
+  const pickupStart = new Date("2027-01-04T11:00:00+09:00");
+  return {
+    id, menuId: id, name: id, kind: "meat", cuisine: null, level: 4, role: "set", method: "pickup", homeMinutes: 0,
+    needsCooking: false, cookingSteps: [], storageId: "chilled", remaining: 1, shippingFee: 0, price: 800, image: null,
+    kcal: 500, protein: 20, fat: 10, carbs: 60, salt: 2, allergens: [], providerId: "p", providerName: "まるやま食堂",
+    pickupDate: "2027-01-04", mealTime: "lunch", pickupStart, pickupEnd: pickupStart,
+    consumeBy: new Date("2027-01-04T16:00:00+09:00"), orderDeadline: pickupStart, ...over,
+  };
+}
+const delivered = (id: string, over: Partial<Offer> = {}) => offer(id, {
+  level: 2, role: "main", method: "delivery", homeMinutes: 5, price: 400, pickupDate: "2027-01-03", mealTime: "dinner",
+  pickupStart: new Date("2027-01-03T18:00:00+09:00"), consumeBy: new Date("2027-01-05T18:00:00+09:00"), ...over,
+});
+const ids = (over: Partial<typeof NO_CONDITIONS>, offers: Offer[]) =>
+  searchOffers({ ...NO_CONDITIONS, ...over }, offers, DATES).map((o) => o.id);
+
+describe("Search", () => {
+  it("URL の条件を読み書きし、選べない値は使わない", () => {
+    const query = parseQuery({ text: " さば ", level: "2", date: "2027-01-05", price: "300", sort: "price" }, SETTINGS, TODAY);
+    expect(query).toEqual({ ...NO_CONDITIONS, text: "さば", level: 2, date: "2027-01-05", price: 300, sort: "price" });
+    expect(parseQuery(Object.fromEntries(new URLSearchParams(queryString(query))), SETTINGS, TODAY)).toEqual(query);
+    expect(parseQuery({ level: "9", date: "2027-02-01", price: "301", sort: "x", meal: ["lunch"] }, SETTINGS, TODAY))
+      .toEqual(NO_CONDITIONS);
+    expect(queryString(NO_CONDITIONS)).toBe("");
+  });
+
+  it("料理名とお店の名前でさがす。全角と半角、大文字と小文字は区別しない", () => {
+    const offers = [offer("Soba"), offer("カレー", { providerName: "北町キッチン" })];
+    expect(ids({ text: "ｓｏｂａ" }, offers)).toEqual(["Soba"]);
+    expect(ids({ text: "北町 カレー" }, offers)).toEqual(["カレー"]);
+  });
+
+  it("選んだ日に食べられる品だけを出す", () => {
+    const offers = [offer("bento"), delivered("fish")];
+    expect(ids({ date: "2027-01-04", meal: "lunch" }, offers)).toEqual(["bento", "fish"]);
+    expect(ids({ date: "2027-01-04", meal: "dinner" }, offers)).toEqual(["fish"]);
+    expect(ids({ date: "2027-01-06" }, offers)).toEqual([]);
+  });
+
+  it("上限と下限で絞り、同じ料理は早く受け取れる1つにする", () => {
+    const later = delivered("later", { menuId: "fish", pickupDate: "2027-01-04", pickupStart: new Date("2027-01-04T18:00:00+09:00") });
+    const offers = [later, delivered("fish"), delivered("light", { protein: 8, salt: 0.5, price: 200 }), offer("bento")];
+    expect(ids({}, offers)).toEqual(["bento", "light", "fish"]);
+    expect(ids({ price: 300 }, offers)).toEqual(["light"]);
+    expect(ids({ protein: 20, minutes: 0 }, offers)).toEqual(["bento"]);
+    expect(ids({ salt: 1 }, offers)).toEqual(["light"]);
+    expect(ids({ sort: "price" }, offers)).toEqual(["light", "fish", "bento"]);
+  });
+});
+
+describe("好みの確認", () => {
+  const PREFS: Preferences = {
+    areaId: "sample", lunchDays: [0, 1], dinnerDays: [], weeklyBudget: 6000, maxEffort: "heat", priorities: [],
+    excludedAllergens: ["egg"], nutritionGoal: "balance", freshMethod: "pickup", suggestionsEnabled: false,
+  };
+  const allowed = { budgets: [6000], areaIds: ["sample"], allergenIds: ["egg", "milk"], efforts: ["none", "heat"] as const };
+  const parse = (over: object) => parsePreferences({ ...PREFS, ...over }, { ...allowed, efforts: [...allowed.efforts] });
+
+  it("選べる値だけを受け取る", () => {
+    expect(parse({})).toEqual(PREFS);
+    expect(parse({ lunchDays: [1, 0, 1] })).toEqual(PREFS);
+    expect(parse({ lunchDays: [] })).toBe("noDays");
+    for (const wrong of [
+      { excludedAllergens: ["unknown"] }, { excludedAllergens: null }, { weeklyBudget: 1 }, { weeklyBudget: "6000" },
+      { suggestionsEnabled: "on" }, { maxEffort: "cook" }, { areaId: undefined },
+    ]) expect(parse(wrong)).toBe("invalid");
+  });
+});

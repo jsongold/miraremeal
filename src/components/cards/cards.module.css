@@ -32,13 +32,25 @@
 .planRow { grid-template-columns: 44px 72px minmax(0, 1fr) auto; column-gap: 8px; }
 .itemRow { grid-template-columns: 72px minmax(0, 1fr) auto; padding-block: 8px; }
 
+.rows > li[data-changed] { background: var(--highlight); }
+a.planRow:hover { background: var(--line); }
+a.planRow:focus-visible { outline-offset: -3px; box-shadow: none; }
+.planRow { min-height: 72px; font-size: 14px; }
+
 .day { line-height: 20px; white-space: pre; }
 .day b { display: block; font-size: 16px; }
 .day span { color: var(--muted); font-size: 12px; }
 
 .name { font-weight: 700; line-height: 20px; overflow-wrap: anywhere; text-wrap: balance; }
+/* 画像も含めて、行の左側を押せるようにする */
+.itemRow { position: relative; }
+.nameLink { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.nameLink::after { content: ""; position: absolute; inset: 0; }
+.itemActions { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .details { color: var(--muted); font-size: 13px; font-weight: 400; line-height: 20px; text-wrap: balance; }
 .details span { display: inline-block; margin-right: 4px; }
+
+.line { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
 
 .price {
   min-height: 44px;
@@ -57,6 +69,41 @@
   padding: 16px;
   border-top: 1px solid var(--line);
 }
+.facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: 0; }
+.facts div { display: flex; gap: 8px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-weight: 700; }
+
+.tunings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tuning {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: #fff;
+}
+.tuning[aria-disabled="true"] { color: var(--muted); }
+.notice { padding: 8px 12px; border-radius: 8px; background: var(--highlight); font-size: 13px; line-height: 20px; }
+
+.steps { font-size: 13px; line-height: 20px; }
+.steps summary { min-height: 44px; padding: 12px 0; cursor: pointer; }
+.steps ol { margin: 0 0 8px; padding-left: 20px; }
+
+.buttons { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px; }
+.save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+}
+.saveSmall { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; }
+.save[aria-pressed="true"], .saveSmall[aria-pressed="true"] { background: var(--yellow); }
+
 .confirm { justify-content: space-between; }
 
 .dismiss {

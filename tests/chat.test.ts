@@ -6,7 +6,8 @@ import { en } from "@/lib/i18n/en";
 import { entryText } from "@/lib/i18n/entry-text";
 import { ja } from "@/lib/i18n/ja";
 import type { db as Db } from "@/lib/db";
-import type { ChatEntry, Plan, Preferences, SearchConditions } from "@/lib/types";
+import type * as Proposals from "@/lib/proposals";
+import type { ChatEntry, PanelConditions, Plan, Preferences, Priority } from "@/lib/types";
 import { resetDatabase } from "../scripts/reset";
 
 // 見本の食事は今日から5週間分なので、日付は今日から計算する
@@ -17,13 +18,19 @@ const NOW = new Date(DEADLINE.getTime() - 60_000);
 
 const PREFS: Preferences = {
   areaId: "sample", lunchDays: [0, 1, 2, 3, 4], dinnerDays: [], weeklyBudget: 4500,
-  excludedAllergens: ["shrimp"], nutritionGoal: "protein", suggestionsEnabled: true,
+  maxEffort: "heat", priorities: [],
+  excludedAllergens: ["shrimp"], nutritionGoal: "protein", freshMethod: "pickup", suggestionsEnabled: true,
 };
-const CONDITIONS: SearchConditions = {
+const CONDITIONS: PanelConditions = {
   mode: "plan", lunchDays: [0, 1, 2, 3, 4], dinnerDays: [], budget: 4500, kind: "fish", goal: "salt",
+  maxEffort: "none", priorities: [], method: "any",
 };
 
+/** 日曜に届く品の期限より前 */
+const EARLY = new Date(`${addDays(MONDAY, -5)}T09:00:00+09:00`);
+
 let chat: typeof Chat;
+let proposals: typeof Proposals;
 let db: typeof Db;
 let userId: string;
 
@@ -35,7 +42,8 @@ async function newUser(): Promise<string> {
 const plansOf = (entries: ChatEntry[]): Plan[] =>
   entries.flatMap((e) => (e.kind === "proposal" ? [e.plan] : []));
 
-const textOf = (entry: ChatEntry) => entryText(entry, ja);
+const EFFORT_NAMES = { none: "そのまま食べる", heat: "温めるだけ", cook: "加熱もする" };
+const textOf = (entry: ChatEntry) => entryText(entry, ja, EFFORT_NAMES);
 
 beforeAll(async () => {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
@@ -44,6 +52,7 @@ beforeAll(async () => {
   await resetDatabase(url);
   process.env.DATABASE_URL = url;
   chat = await import("@/lib/chat");
+  proposals = await import("@/lib/proposals");
   ({ db } = await import("@/lib/db"));
 });
 beforeEach(async () => {
@@ -60,10 +69,10 @@ describe("週1回のおすすめ", () => {
     expect(entries).toHaveLength(1);
     const [plan] = plansOf(entries);
     expect(plan).toMatchObject({ source: "suggestion", status: "proposed", weekStart: MONDAY, missing: 0 });
-    expect(plan!.lines.map((l) => l.offer.pickupDate)).toEqual([0, 1, 2, 3, 4].map((d) => addDays(MONDAY, d)));
-    expect(plan!.lines.every((l) => !l.offer.allergens.includes("shrimp"))).toBe(true);
+    expect(plan!.meals.map((m) => m.date)).toEqual([0, 1, 2, 3, 4].map((d) => addDays(MONDAY, d)));
+    expect(plan!.meals.every((m) => m.dishes.every((d) => !d.allergens.includes("shrimp")))).toBe(true);
     expect(plan!.total).toBeLessThanOrEqual(4500);
-    expect(textOf(entries[0]!)).toContain("昼ごはんを5食選びました。予算の4,500円以内です。えびを除いています。");
+    expect(textOf(entries[0]!)).toContain("昼ごはんを5食選びました。送料を入れて、予算の4,500円以内です。えびを除いています。");
     expect(textOf(entries[0]!)).not.toMatch(/[!！]/);
   });
 
@@ -77,7 +86,7 @@ describe("週1回のおすすめ", () => {
   it("見送った週は、もう一度すすめない", async () => {
     await chat.ensureWeeklySuggestion(userId, PREFS, NOW);
     const [plan] = plansOf(await chat.getChat(userId, "ja"));
-    await chat.dismissProposal(userId, plan!.proposalId);
+    await proposals.dismissPlan(userId, plan!.proposalId);
     await chat.ensureWeeklySuggestion(userId, PREFS, NOW);
     expect(plansOf(await chat.getChat(userId, "ja")).map((p) => p.status)).toEqual(["dismissed"]);
   });
@@ -86,12 +95,26 @@ describe("週1回のおすすめ", () => {
     await chat.ensureWeeklySuggestion(userId, PREFS, DEADLINE);
     const [plan] = plansOf(await chat.getChat(userId, "ja"));
     expect(plan!.weekStart).toBe(addDays(MONDAY, 7));
-    expect(plan!.lines.every((l) => l.offer.orderDeadline > DEADLINE)).toBe(true);
+    expect(plan!.meals.every((m) => m.dishes.every((d) => d.orderDeadline > DEADLINE))).toBe(true);
+  });
+
+  it("prefers a later complete week over an earlier one that only looks full slot by slot", async () => {
+    // Every day of the first week has a candidate, but all share one main dish, which is allowed once a week
+    await db()`update offers set status = 'stopped'
+      where (pickup_start at time zone 'Asia/Tokyo')::date between ${MONDAY}::date and ${addDays(MONDAY, 6)}::date
+        and menu_id <> (select id from menus where name = 'そぼろ三色弁当')`;
+    try {
+      await chat.ensureWeeklySuggestion(userId, { ...PREFS, maxEffort: "none" }, NOW);
+      const [plan] = plansOf(await chat.getChat(userId, "ja"));
+      expect(plan).toMatchObject({ weekStart: addDays(MONDAY, 7), missing: 0 });
+    } finally {
+      await db()`update offers set status = 'open'`;
+    }
   });
 
   it("希望していない人や、合う食事がない人には作らない", async () => {
     await chat.ensureWeeklySuggestion(userId, { ...PREFS, suggestionsEnabled: false }, NOW);
-    await chat.ensureWeeklySuggestion(userId, { ...PREFS, excludedAllergens: ["soy"] }, NOW);
+    await chat.ensureWeeklySuggestion(userId, { ...PREFS, excludedAllergens: ["soy", "milk"] }, NOW);
     await chat.ensureWeeklySuggestion(userId, { ...PREFS, areaId: "elsewhere" }, NOW);
     expect(await chat.getChat(userId, "ja")).toEqual([]);
   });
@@ -99,7 +122,7 @@ describe("週1回のおすすめ", () => {
   it("本人の提案だけを見送れる", async () => {
     await chat.ensureWeeklySuggestion(userId, PREFS, NOW);
     const [plan] = plansOf(await chat.getChat(userId, "ja"));
-    await chat.dismissProposal(await newUser(), plan!.proposalId);
+    await proposals.dismissPlan(await newUser(), plan!.proposalId);
     expect(plansOf(await chat.getChat(userId, "ja"))[0]!.status).toBe("proposed");
   });
 });
@@ -114,14 +137,14 @@ describe("操作パネル", () => {
     expect(after.map((e) => [e.role, e.kind])).toEqual([
       ["system", "proposal"], ["user", "request"], ["system", "proposal"],
     ]);
-    expect(textOf(after[1]!)).toBe("月〜金の昼、1週間4,500円まで、魚、塩分少なめで献立をさがす");
+    expect(textOf(after[1]!)).toBe("月〜金の昼、1週間4,500円まで、手間は「そのまま食べる」まで、魚、塩分少なめで献立をさがす");
     expect(plansOf(after)[1]).toMatchObject({ source: "panel", conditions: CONDITIONS });
   });
 
   it("商品は、条件に合うものを料理ごとに1件出す", async () => {
     await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, mode: "items", budget: 890 }, NOW);
     const [request, result] = await chat.getChat(userId, "ja");
-    expect(textOf(request!)).toBe("月〜金の昼、1食890円まで、魚、塩分少なめで商品をさがす");
+    expect(textOf(request!)).toBe("月〜金の昼、1品890円まで、手間は「そのまま食べる」まで、魚、塩分少なめで商品をさがす");
     if (result?.kind !== "items") throw new Error("商品のカードが出ていません");
     // さばは900円、えびはアレルギーで外れる
     expect(result.results.offers.map((o) => o.name)).toEqual(["鮭と雑穀ごはん弁当"]);
@@ -157,10 +180,10 @@ describe("操作パネル", () => {
     await chat.searchByPanel(userId, PREFS, everyMeal, NOW);
     const [request, result] = await chat.getChat(userId, "ja");
     expect(textOf(request!)).toContain("月〜金の昼と月〜金の夜、");
-    expect(textOf(result!)).toContain("昼ごはんと夜ごはんを7食選びました。");
-    // えびを除くと7品しかない
-    expect(plansOf([result!])[0]!.missing).toBe(3);
-    expect(textOf(result!)).toContain("3食分は、料理の種類が足りません");
+    expect(textOf(result!)).toContain("昼ごはんと夜ごはんを6食選びました。");
+    // お店は3つまで。えびを除くと、2品のお店3つで6品
+    expect(plansOf([result!])[0]!.missing).toBe(4);
+    expect(textOf(result!)).toContain("4食分は、料理の種類が足りません");
     expect(textOf(result!)).not.toContain("増やせます");
   });
 
@@ -169,7 +192,92 @@ describe("操作パネル", () => {
     await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, budget: 500 }, NOW);
     const entries = await chat.getChat(userId, "ja");
     expect(entries.map((e) => e.kind)).toEqual(["request", "no-result", "request", "no-result"]);
-    expect(textOf(entries[1]!)).toContain("1食の予算を880円にすると見つかります。");
+    expect(textOf(entries[1]!)).toContain("1品の予算を880円にすると見つかります。");
+  });
+});
+
+describe("操作パネルの8つの条件", () => {
+  const PLAIN: Preferences = { ...PREFS, excludedAllergens: [] };
+  const ITEMS: PanelConditions = {
+    ...CONDITIONS, mode: "items", budget: 1200, kind: "any", goal: "balance", maxEffort: "cook",
+  };
+  const search = async (panel: Partial<PanelConditions>, prefs = PLAIN) => {
+    await chat.searchByPanel(userId, prefs, { ...ITEMS, ...panel }, EARLY);
+    return (await chat.getChat(userId, "ja")).at(-1)!;
+  };
+  const found = (entry: ChatEntry) => (entry.kind === "items" ? entry.results.offers : []);
+
+  it("手間の上限を超える品を除き、上限の中なら4つの Level を出す", async () => {
+    const levels = async (maxEffort: PanelConditions["maxEffort"]) =>
+      [...new Set(found(await search({ maxEffort })).map((o) => o.level))].sort();
+    expect(await levels("none")).toEqual([4]);
+    expect(await levels("heat")).toEqual([2, 3, 4]);
+    expect(await levels("cook")).toEqual([1, 2, 3, 4]);
+  });
+
+  it("受け取り方で絞る。どちらでもなら、できたては登録した受け取り方を先にし、同じ料理を2度出さない", async () => {
+    const pickup = found(await search({ method: "pickup" }));
+    expect(pickup.length).toBeGreaterThan(0);
+    expect(pickup.every((o) => o.method === "pickup" && o.level === 4)).toBe(true);
+    const delivery = found(await search({ method: "delivery" }));
+    expect(delivery.every((o) => o.method === "delivery")).toBe(true);
+    // 北町キッチンは配送しない
+    expect(delivery.some((o) => o.providerName === "北町キッチン")).toBe(false);
+
+    const either = found(await search({ method: "any" }, { ...PLAIN, freshMethod: "delivery" }));
+    expect(new Set(either.map((o) => o.menuId)).size).toBe(either.length);
+    const fresh = either.filter((o) => o.level === 4);
+    expect(fresh.every((o) => (o.method === "pickup") === (o.providerName === "北町キッチン"))).toBe(true);
+  });
+
+  it("献立の候補にも、受け取り方と手間の上限が効く。調整しても外れない", async () => {
+    const entry = await search({ mode: "plan", budget: 6000, method: "pickup", maxEffort: "cook" });
+    const [plan] = plansOf([entry]);
+    expect(await proposals.tunePlan(userId, PLAIN, plan!.proposalId, "price", EARLY)).toBeNull();
+    const [tuned] = plansOf([(await chat.getChat(userId, "ja")).at(-1)!]);
+    for (const p of [plan!, tuned!]) {
+      expect(p.meals.flatMap((m) => m.dishes).every((d) => d.method === "pickup")).toBe(true);
+    }
+  });
+
+  it("おすすめは、登録した受け取り方だけを使う", async () => {
+    await db()`update offers set status = 'stopped' where method = 'pickup' and pickup_start::date = ${MONDAY}::date`;
+    try {
+      await chat.ensureWeeklySuggestion(userId, { ...PLAIN, maxEffort: "none" }, EARLY);
+      const [plan] = plansOf(await chat.getChat(userId, "ja"));
+      expect(plan!.meals.flatMap((m) => m.dishes).every((d) => d.method === "pickup")).toBe(true);
+    } finally {
+      await db()`update offers set status = 'open'`;
+    }
+  });
+
+  it.each([
+    ["手間の上限", { maxEffort: "none", method: "any" }, { type: "effort", effort: "heat" }],
+    ["受け取り方", { maxEffort: "cook", method: "pickup" }, { type: "method" }],
+  ] as const)("足りないときは、%s をゆるめると増える数を示し、その通りに増える", async (_, tight, expected) => {
+    const strict = { mode: "plan", budget: 10000, lunchDays: [0, 1, 2, 3, 4], dinnerDays: [0, 1, 2, 3, 4], ...tight,
+    } satisfies Partial<PanelConditions>;
+    const entry = await search(strict);
+    if (entry.kind !== "proposal") throw new Error("献立が出ていません");
+    const { loosenings } = entry.shortage!;
+    expect(loosenings).toMatchObject([expected]);
+    const change = expected.type === "effort" ? { maxEffort: expected.effort } : { method: "any" as const };
+    const [more] = plansOf([await search({ ...strict, ...change })]);
+    expect(entry.plan.missing - more!.missing).toBe(loosenings![0]!.count);
+  });
+
+  it("商品が見つからないときは、ゆるめる条件を1つ示す", async () => {
+    // 700円までで、できたては店でも750円から。セットの白身魚なら合う
+    const entry = await search({ kind: "western", budget: 700, maxEffort: "none", method: "pickup" });
+    expect(entry.kind).toBe("no-result");
+    expect(textOf(entry)).toContain("1品の予算を780円にすると見つかります。");
+    await db()`update menus set status = 'stopped' where name = '豆腐ハンバーグ弁当'`;
+    try {
+      const again = await search({ kind: "western", budget: 700, maxEffort: "none" });
+      expect(textOf(again)).toContain("手間の上限を「温めるだけ」にすると、1件増やせます。");
+    } finally {
+      await db()`update menus set status = 'published' where name = '豆腐ハンバーグ弁当'`;
+    }
   });
 });
 
@@ -177,14 +285,14 @@ describe("getChat", () => {
   it("最新の版だけを、提案したときの価格で見せる", async () => {
     await chat.ensureWeeklySuggestion(userId, PREFS, NOW);
     const [first] = plansOf(await chat.getChat(userId, "ja"));
-    const kept = first!.lines[0]!;
+    const kept = first!.meals[0]!;
     await db()`update proposals set status = 'superseded' where id = ${first!.proposalId}`;
     const [second] = await db()<{ id: string }[]>`
       insert into proposals (group_id, version, user_id, source, week_start, conditions)
       select group_id, 2, user_id, source, week_start, conditions
       from proposals where id = ${first!.proposalId} returning id`;
-    await db()`insert into proposal_lines (proposal_id, offer_id, price, score)
-      values (${second!.id}, ${kept.offer.id}, 123, 50)`;
+    await db()`insert into proposal_lines (proposal_id, offer_id, eat_date, meal_time, price, score)
+      values (${second!.id}, ${kept.dishes[0]!.id}, ${kept.date}::date, ${kept.mealTime}, 123, 50)`;
     const plans = plansOf(await chat.getChat(userId, "ja"));
     expect(plans).toHaveLength(1);
     expect(plans[0]).toMatchObject({ proposalId: second!.id, status: "proposed", total: 123, missing: 4 });
@@ -206,11 +314,11 @@ describe("getChat", () => {
     await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, mode: "items", budget: 500 }, NOW);
     await chat.sendText(userId, "I want fish");
     const entries = await chat.getChat(userId, "en");
-    const texts = entries.map((entry) => entryText(entry, en));
+    const texts = entries.map((entry) => entryText(entry, en, { none: "Ready to eat", heat: "Just reheat", cook: "Cook at home" }));
     expect(texts[0]).toContain("Here are 5 meals (lunch) for the week of");
-    expect(texts[0]).toContain("within your ¥4,500 budget. Excluded allergens: Shrimp.");
-    expect(texts[1]).toBe("Find a meal plan: Mon–Fri lunch, up to ¥3,500 a week, fish, low in salt");
-    const names = plansOf(entries).flatMap((plan) => plan.lines.map((l) => l.offer.name));
+    expect(texts[0]).toContain("within your ¥4,500 budget including delivery. Excluded allergens: Shrimp.");
+    expect(texts[1]).toBe("Find a meal plan: Mon–Fri lunch, up to ¥3,500 a week, effort up to “Ready to eat”, fish, low in salt");
+    const names = plansOf(entries).flatMap((plan) => plan.meals.flatMap((m) => m.dishes.map((d) => d.name)));
     expect([...texts, ...names].join()).not.toMatch(/[ぁ-んァ-ヶ一-龠]/);
   });
 
@@ -222,5 +330,169 @@ describe("getChat", () => {
     expect(result.results.offers.map((o) => o.name).sort()).toEqual([
       "Salmon and mixed grain bento", "さばの塩焼き弁当",
     ]);
+  });
+});
+
+describe("複数の品の献立と調整", () => {
+  const HOME: Preferences = { ...PREFS, excludedAllergens: [], maxEffort: "cook", weeklyBudget: 6000 };
+  const suggest = async (prefs: Preferences = HOME) => {
+    await chat.ensureWeeklySuggestion(userId, prefs, EARLY);
+    return (await current())!;
+  };
+  const current = async (user = userId) => plansOf(await chat.getChat(user, "ja"))[0];
+  const tune = (plan: Plan, by: Priority, prefs = HOME) => proposals.tunePlan(userId, prefs, plan.proposalId, by, EARLY);
+  const minutes = (plan: Plan) =>
+    plan.meals.flatMap((m) => m.dishes).reduce((sum, d) => sum + d.homeMinutes, 0);
+
+  it("送料を1回ずつ数え、合計を予算に収める", async () => {
+    const plan = await suggest();
+    const fees = new Map(plan.meals.flatMap((m) => m.dishes).filter((d) => d.method === "delivery")
+      .map((d) => [d.providerId, d.shippingFee]));
+    expect(fees.size).toBeGreaterThan(0);
+    expect(plan.shipping).toBe([...fees.values()].reduce((a, b) => a + b, 0));
+    expect(plan.total).toBe(plan.meals.reduce((sum, m) => sum + m.price, 0) + plan.shipping);
+    expect(plan.total).toBeLessThanOrEqual(6000);
+    expect(plan.missing).toBe(0);
+  });
+
+  it("手間の上限を超える品は、候補にも出さない", async () => {
+    const plan = await suggest({ ...HOME, maxEffort: "none" });
+    expect(plan.meals.every((m) => m.dishes.every((d) => d.level === 4))).toBe(true);
+    const [meal] = plan.meals;
+    const editor = await proposals.getMealEditor(userId, HOME, plan.proposalId, meal!, "ja", EARLY);
+    expect(editor!.offers.every((o) => o.level === 4)).toBe(true);
+  });
+
+  it.each(["price", "ease", "quality"] as const)("%s は新しい版を作り、最後には「これ以上ない」になる", async (by) => {
+    let plan = await suggest();
+    for (let i = 0; i < 30; i++) {
+      expect(await tune(plan, by)).toBeNull();
+      const next = (await current())!;
+      if (next.proposalId === plan.proposalId) break;
+      expect(next.notice).toMatchObject({ action: by, found: true, priceDiff: next.total - plan.total, minutesDiff: minutes(next) - minutes(plan) });
+      if (by === "price") expect(next.total).toBeLessThan(plan.total);
+      if (by === "ease") expect(minutes(next)).toBeLessThan(minutes(plan));
+      expect(next.total).toBeLessThanOrEqual(6000);
+      expect(next.meals).toHaveLength(plan.meals.length);
+      plan = next;
+    }
+    expect((await current())!.notice).toEqual({ action: by, found: false });
+    expect(await chat.getChat(userId, "ja")).toHaveLength(1);
+  });
+
+  it("古い版、ほかの人の提案、見送った提案は変えられない", async () => {
+    const plan = await suggest();
+    const slot = plan.meals[0]!;
+    const other = await newUser();
+    expect(await proposals.tunePlan(other, HOME, plan.proposalId, "price", EARLY)).toBe("stale");
+    expect(await proposals.savePlan(other, plan.proposalId, true)).toBe("stale");
+    expect(await proposals.removeMeal(other, plan.proposalId, slot)).toBe("stale");
+    expect(await proposals.getMealEditor(other, HOME, plan.proposalId, slot, "ja", EARLY)).toBeNull();
+    expect((await current())!.proposalId).toBe(plan.proposalId);
+
+    expect(await proposals.removeMeal(userId, plan.proposalId, slot)).toBeNull();
+    expect(await tune(plan, "price")).toBe("stale");
+    const next = (await current())!;
+    expect([next.meals.length, next.missing, next.notice]).toMatchObject([4, 1, { action: "remove", found: true }]);
+    await proposals.dismissPlan(userId, next.proposalId);
+    expect(await proposals.savePlan(userId, next.proposalId, true)).toBe("stale");
+  });
+
+  it("同時に2回押しても、版は1つだけ進む", async () => {
+    const plan = await suggest();
+    const results = await Promise.all([1, 2].map(() => proposals.removeMeal(userId, plan.proposalId, plan.meals[0]!)));
+    expect(results.toSorted()).toEqual([null, "stale"].toSorted());
+    expect((await current())!.meals).toHaveLength(4);
+  });
+
+  it("選んだ品に替えられる。選べない品、除くアレルゲン、予算超えは断る", async () => {
+    const plan = await suggest();
+    const slot = plan.meals[0]!;
+    const { offers } = (await proposals.getMealEditor(userId, HOME, plan.proposalId, slot, "ja", EARLY))!;
+    const id = (name: string) => offers.find((o) => o.name === name)!.id;
+    const replace = (ids: string[], prefs = HOME, p = plan) =>
+      proposals.replaceMeal(userId, prefs, p.proposalId, slot, ids, EARLY);
+    const black = id("銀だらの西京漬け");
+    expect(await replace([id("五目ひじき煮")])).toBe("unavailable");
+    expect(await replace([plan.meals[1]!.dishes[0]!.id, crypto.randomUUID()])).toBe("unavailable");
+    expect(await replace([black], { ...HOME, excludedAllergens: ["soy"] })).toBe("unavailable");
+    expect((await current())!.proposalId).toBe(plan.proposalId);
+
+    expect(await replace([black, id("雑穀ごはん")])).toBeNull();
+    const next = (await current())!;
+    expect(next.meals[0]).toMatchObject({ date: slot.date, price: 1120 });
+    expect(next.meals[0]!.dishes.map((d) => d.name)).toEqual(["銀だらの西京漬け", "雑穀ごはん"]);
+    expect(next.meals[0]!.dishes[0]!.cookingSteps).toHaveLength(3);
+    expect(next.meals.slice(1)).toEqual(plan.meals.slice(1));
+
+    await db()`update proposals set conditions = conditions || '{"budget": 2000}' where id = ${next.proposalId}`;
+    expect(await replace([black], HOME, next)).toBe("budget");
+  });
+
+  it("除くアレルゲンを足したあとは、合わない食事が残ったまま調整しない", async () => {
+    const plan = await suggest();
+    expect(await tune(plan, "price", { ...HOME, excludedAllergens: ["soy"] })).toBe("unavailable");
+  });
+
+  it("保存は新しい版にも引き継ぎ、操作は記録に残す", async () => {
+    const plan = await suggest();
+    await proposals.savePlan(userId, plan.proposalId, true);
+    expect(await current()).toMatchObject({ saved: true, notice: { action: "save" } });
+    await proposals.removeMeal(userId, plan.proposalId, plan.meals[0]!);
+    const next = (await current())!;
+    expect(next.saved).toBe(true);
+    await proposals.savePlan(userId, next.proposalId, false);
+    expect((await current())!.saved).toBe(false);
+    const events = await db()<{ action: string }[]>`
+      select action from proposal_events e join proposals p on p.id = e.proposal_id
+      where p.user_id = ${userId} order by e.id`;
+    expect(events.map((e) => e.action)).toEqual(["save", "remove", "unsave"]);
+    await expect(db()`update proposal_events set action = 'edit'`).rejects.toThrow("追記だけ");
+  });
+});
+
+describe("商品を献立に入れる", () => {
+  it("条件に合う日だけを示し、そこに入れられる", async () => {
+    const prefs = { ...PREFS, weeklyBudget: 8000 };
+    await chat.searchByPanel(userId, prefs, { ...CONDITIONS, budget: 8000, maxEffort: "heat", kind: "any" }, EARLY);
+    const [plan] = plansOf(await chat.getChat(userId, "ja"));
+    const offers = await import("@/lib/offers");
+    const all = await offers.findWeekOffers(prefs, { maxEffort: "cook", method: "any", freshMethod: "pickup" }, MONDAY, EARLY, "ja");
+    const inPlan = new Set(plan!.meals.flatMap((m) => m.dishes.map((d) => d.menuId)));
+
+    // 手間の上限を超える品は、どの日にも入れられない
+    const raw = all.find((o) => o.needsCooking)!;
+    expect(await proposals.getPlacements(userId, prefs, raw.menuId, "ja", EARLY)).toEqual([]);
+
+    const bento = all.find((o) => o.level === 4 && !inPlan.has(o.menuId))!;
+    const [placement] = await proposals.getPlacements(userId, prefs, bento.menuId, "ja", EARLY);
+    expect(placement!.plan.proposalId).toBe(plan!.proposalId);
+
+    // 除くアレルゲンを含む品と、ほかの人の提案は出さない
+    const excluded = { ...prefs, excludedAllergens: bento.allergens };
+    expect(bento.allergens.length).toBeGreaterThan(0);
+    expect(await proposals.getPlacements(userId, excluded, bento.menuId, "ja", EARLY)).toEqual([]);
+    expect(await proposals.getPlacements(await newUser(), prefs, bento.menuId, "ja", EARLY)).toEqual([]);
+
+    // 示した理由は、実際に入れたときの結果と同じ
+    for (const menuId of new Set(all.filter((o) => o.role === "set").map((o) => o.menuId))) {
+      const user = await newUser();
+      await chat.searchByPanel(user, prefs, { ...CONDITIONS, budget: 8000, maxEffort: "heat", kind: "any" }, EARLY);
+      const [found] = await proposals.getPlacements(user, prefs, menuId, "ja", EARLY);
+      if (!found) continue;
+      const { meal, offerId, problem } = found.meals[0]!;
+      expect(await proposals.replaceMeal(user, prefs, found.plan.proposalId, meal, [offerId], EARLY)).toBe(problem);
+    }
+  });
+
+  it("商品の詳細に、アレルゲンの名前、原材料、調理方法を出す", async () => {
+    const offers = await import("@/lib/offers");
+    const all = await offers.findWeekOffers(PREFS, { maxEffort: "cook", method: "any", freshMethod: "pickup" }, MONDAY, EARLY, "en");
+    const raw = all.find((o) => o.needsCooking)!;
+    const details = await offers.getOfferDetails(raw.id, "en");
+    expect(details!.cookingSteps.length).toBeGreaterThan(0);
+    expect(details!.allergenNames).toHaveLength(raw.allergens.length);
+    expect(details).toMatchObject({ ingredients: expect.any(String), providerAddress: expect.any(String) });
+    expect(await offers.getOfferDetails(crypto.randomUUID(), "en")).toBeNull();
   });
 });

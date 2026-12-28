@@ -5,7 +5,7 @@ import { useMessages } from "@/lib/i18n/client";
 import { login, type LoginState } from "./actions";
 import styles from "./login.module.css";
 
-export function LoginForm({ linkFailed }: { linkFailed: boolean }) {
+export function LoginForm({ linkFailed, plan }: { linkFailed: boolean; plan: string | null }) {
   const m = useMessages().login;
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {
     email: "",
@@ -15,6 +15,7 @@ export function LoginForm({ linkFailed }: { linkFailed: boolean }) {
   return (
     // ブラウザの吹き出しではなく、サーバーで確かめた結果を欄の下に出す
     <form className={styles.form} action={action} noValidate>
+      {plan && <input type="hidden" name="plan" value={plan} />}
       <div className={styles.field}>
         <label className="muted" htmlFor="email">{m.email}</label>
         <input
@@ -31,7 +32,7 @@ export function LoginForm({ linkFailed }: { linkFailed: boolean }) {
         {state.error && <p className="error" id="email-error" role="alert">{m[state.error]}</p>}
       </div>
       {state.sent && <p role="status">{m.sent(state.email)}</p>}
-      <button className="button" disabled={pending}>{state.sent ? m.resend : m.submit}</button>
+      <button className="button" disabled={pending}>{state.sent ? m.resend : plan ? m.submitOrder : m.submit}</button>
     </form>
   );
 }
