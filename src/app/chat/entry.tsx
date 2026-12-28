@@ -5,7 +5,7 @@ import { getLocale, getMessages } from "@/lib/i18n/server";
 import { getEffortNames } from "@/lib/preferences";
 import type { ChatEntry, PanelConditions } from "@/lib/types";
 import { saveItem } from "@/app/items/actions";
-import { dismiss, save, tune } from "./actions";
+import { dismiss, putInCart, save, tune } from "./actions";
 import styles from "./chat.module.css";
 import { OpenPanelButton } from "./chat-screen";
 
@@ -23,8 +23,8 @@ export async function Entry({ entry, now, searched, savedMenus }: {
         {entry.role === "user" && <span className={styles.hidden}>{m.chat.you}: </span>}
         {entryText(entry, m, await getEffortNames(await getLocale()))}
       </p>
-      {entry.kind === "proposal" && <PlanCard plan={entry.plan} now={now} actions={{ dismiss, save, tune }} />}
-      {entry.kind === "items" && <ItemsCard results={entry.results} saved={savedMenus} save={saveItem} />}
+      {entry.kind === "proposal" && entry.latest && <PlanCard plan={entry.plan} now={now} actions={{ dismiss, save, tune }} />}
+      {entry.kind === "items" && <ItemsCard results={entry.results} saved={savedMenus} save={saveItem} toCart={putInCart} />}
       {entry.kind === "guide" && <OpenPanelButton />}
       {searched && <OpenPanelButton conditions={searched} />}
     </div>
