@@ -6,7 +6,6 @@ import { TabBar } from "@/components/tab-bar";
 import { getAddress } from "@/lib/addresses";
 import { getUser } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n/server";
-import { getPreferences } from "@/lib/preferences";
 import { getSupport } from "@/lib/settings";
 import { logOut } from "./actions";
 import { loadExcludedNames } from "./allergens/load";
@@ -19,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function MyPage() {
   const [user, messages, support, excluded] = await Promise.all([getUser(), getMessages(), getSupport(), loadExcludedNames()]);
-  const [prefs, address] = user ? await Promise.all([getPreferences(user.id), getAddress(user.id)]) : [null, null];
+  const address = user && (await getAddress(user.id));
   const m = messages.me;
   return (
     <>
@@ -45,12 +44,6 @@ export default async function MyPage() {
             <span>{m.allergens}</span>
             <span className={styles.value}>{excluded ? messages.list(excluded) || m.none : m.notSet}<Icon name="next" /></span>
           </Link>
-          {prefs && (
-            <Link className={styles.row} href="/chat?change=weekly">
-              <span>{m.weekly}</span>
-              <span className={styles.value}>{prefs.suggestionsEnabled ? m.weeklyOn : m.weeklyOff}<Icon name="next" /></span>
-            </Link>
-          )}
           <Link className={styles.row} href="/chat?change"><span>{m.change}</span><Icon name="next" /></Link>
         </section>
         {user?.email && (
