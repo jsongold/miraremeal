@@ -5,11 +5,12 @@ import type { db as Db } from "@/lib/db";
 import { addDays, jstDate, mondayOf } from "@/lib/dates";
 import {
   addMonths, byEatingDay, byReceiving, calendarEntries, closedMeals, monthDays, parseMonth, type Right,
+  sortIdeas, sortPlans,
 } from "@/lib/order-views";
 import type * as Orders from "@/lib/orders";
 import type * as Proposals from "@/lib/proposals";
 import type * as Saved from "@/lib/saved";
-import type { PanelConditions, Preferences } from "@/lib/types";
+import type { Offer, PanelConditions, Plan, Preferences } from "@/lib/types";
 import { resetDatabase } from "../scripts/reset";
 
 const SUNDAY = new Date("2027-01-03T18:00:00+09:00");
@@ -56,6 +57,26 @@ describe("calendar", () => {
     expect(addMonths("2027-01", -1)).toBe("2026-12");
     expect(parseMonth("2026-12", "2027-01-03")).toBe("2026-12");
     for (const wrong of ["2029-01", "2027-13", "x", undefined]) expect(parseMonth(wrong, "2027-01-03")).toBe("2027-01");
+  });
+});
+
+describe("saved order", () => {
+  const NOW = new Date("2027-01-01T00:00:00+09:00");
+  const dish = (day: number, homeMinutes = 0) =>
+    ({ orderDeadline: new Date(`2027-01-0${day}T18:00:00+09:00`), remaining: 1, allergens: day === 9 ? ["egg"] : [], homeMinutes }) as unknown as Offer;
+
+  it("puts plans with the nearest open deadline first and closed plans last", () => {
+    const plan = (groupId: string, ...days: number[]) =>
+      ({ groupId, meals: days.map((day) => ({ dishes: [dish(day)] })) }) as unknown as Plan;
+    const plans = [plan("closed", 9), plan("empty"), plan("later", 5), plan("partly closed", 9, 3), plan("soon", 2)];
+    expect(sortPlans(plans, ["egg"], NOW).map((p) => p.groupId)).toEqual(["soon", "partly closed", "later", "closed", "empty"]);
+  });
+
+  it("sorts ideas by deadline, price or work and keeps closed ones last", () => {
+    const idea = (menuId: string, price: number, offer: Offer | null) => ({ menuId, name: menuId, image: null, price, offer });
+    const items = [idea("closed", 100, null), idea("a", 900, dish(4, 0)), idea("b", 300, dish(3, 10)), idea("c", 500, dish(2, 5))];
+    const order = (by: Parameters<typeof sortIdeas>[1]) => sortIdeas(items, by).map((i) => i.menuId).join();
+    expect([order("deadline"), order("price"), order("ease")]).toEqual(["c,b,a,closed", "b,c,a,closed", "a,c,b,closed"]);
   });
 });
 
