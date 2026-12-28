@@ -537,7 +537,6 @@ export const en: Messages = {
       hint.type === "budget" ? `Items are available from ${yen(hint.price)} each.`
       : hint.type === "kind" ? `Setting food to “${kinds.any}” finds ${count(hint.count, "item")}.`
       : "No matching item can be eaten on the days you chose.",
-    seeMore: (names) => `See more in Search (${names.join(", ")})`,
     guide: "We cannot read written requests yet. Choose conditions in the search panel to find meals.",
   },
 };
