@@ -15,6 +15,8 @@ Local development uses a temporary login that only asks for an email address. Th
 
 `make setup` does not update a database that already has tables. After pulling new migrations, run `make db-reset` (this deletes your local data).
 
+To add the test products, or extend their offers to 5 weeks from today, without deleting anything: `docker compose exec -T db psql -U postgres -d miraremeal -1 -v ON_ERROR_STOP=1 < scripts/test-products.sql`
+
 ## Check
 
 ```sh
