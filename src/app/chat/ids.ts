@@ -1,3 +1,4 @@
+export { isId } from "@/lib/ids";
 import { addDays } from "@/lib/dates";
 import type { MealSlot } from "@/lib/types";
 
@@ -7,6 +8,3 @@ export function parseSlot(text: string): MealSlot | null {
   if (!date || Number.isNaN(Date.parse(date)) || addDays(date, 0) !== date) return null;
   return { date, mealTime: mealTime as MealSlot["mealTime"] };
 }
-
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-export const isId = (value: unknown): value is string => typeof value === "string" && UUID.test(value);

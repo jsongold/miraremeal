@@ -1,0 +1,21 @@
+.top { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; flex: none; padding: 8px 16px 8px 4px; border-bottom: 1px solid var(--line); }
+.top a { display: flex; align-items: center; justify-content: center; height: 44px; }
+.top h1 { font-size: 20px; line-height: 28px; }
+.page { display: flex; flex: 1; flex-direction: column; gap: 16px; min-height: 0; padding: 16px 16px 24px; overflow-y: auto; }
+.page > * { flex: none; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; padding: 12px 16px; }
+.rows { margin: 0; padding: 0; list-style: none; }
+.rows li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.text { min-width: 0; line-height: 20px; overflow-wrap: anywhere; }
+.text a { font-weight: 700; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.warning { padding: 8px 12px; border-radius: 8px; background: var(--highlight); font-size: 13px; line-height: 20px; }
+.fee { display: flex; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--line); }
+.address { padding: 0 16px 16px; font-style: normal; line-height: 24px; overflow-wrap: anywhere; }
+.address span { display: block; }
+.totals { display: grid; gap: 8px; margin: 0; }
+.totals div { display: flex; justify-content: space-between; gap: 16px; }
+.totals dd { margin: 0; }
+.totals div:last-child { font-size: 17px; font-weight: 700; }
+.terms { padding: 16px; border: 1px solid var(--line); border-radius: 12px; line-height: 20px; }
+.footer { display: grid; gap: 8px; flex: none; padding: 12px 16px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.footer .muted { text-align: center; }

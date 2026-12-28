@@ -141,12 +141,11 @@ export async function PlanCard({ plan, now, actions }: { plan: Plan; now: Date; 
             <>
               <div className={actions ? styles.buttons : undefined}>
                 {actions && <SaveButton id={proposalId} saved={plan.saved} action={actions.save} />}
-                <button type="button" className={`button ${styles.confirm}`} disabled>
+                <Link className={`button ${styles.confirm}`} href={`/checkout/${proposalId}`}>
                   <span>{m.cards.confirm}</span>
                   <span>{summary}</span>
-                </button>
+                </Link>
               </div>
-              <p className="muted">{m.cards.confirmLater}</p>
               {suggestion && actions && <DismissButton proposalId={proposalId} action={actions.dismiss} />}
             </>
           )}

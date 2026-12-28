@@ -30,6 +30,15 @@ export async function getOffers(ids: string[], locale: Locale): Promise<Offer[]>
   return rows.map(toOffer);
 }
 
+/** 受取エリアが違い、受け取れない品 */
+export async function findOutOfArea(ids: string[], areaId: string): Promise<Set<string>> {
+  const rows = await db()<{ id: string }[]>`
+    select id from offer_details o where id = any(${ids}::uuid[]) and (area_id <> ${areaId}
+      or (method = 'delivery' and not exists (select from shipping_fees f
+        where f.provider_id = o.provider_id and f.area_id = ${areaId})))`;
+  return new Set(rows.map((row) => row.id));
+}
+
 /**
  * from から until の前日までに受け取れて、今注文できる品。
  * 除くアレルゲン、手間の上限、期限、在庫、配送できる地域は、どの設定でもここで必ず守る。
