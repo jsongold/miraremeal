@@ -1,6 +1,5 @@
 import { addDays, mondayOf } from "./dates";
-import type { SavedItem } from "./saved";
-import type { DateString, Meal, MealSlot, Offer, Plan } from "./types";
+import type { DateString, MealSlot, Offer, Plan } from "./types";
 
 // How Orders is shown: by day to eat, by day to receive, and as a calendar.
 
@@ -57,29 +56,8 @@ export function byReceiving(rights: Right[]): Right[][] {
 
 /** How many meals cannot be ordered now, including those with a dish the shop no longer offers */
 export function closedMeals(plan: Plan, excludedAllergens: string[], now: Date): number {
-  return plan.gone + plan.meals.filter((meal) => isClosed(meal, excludedAllergens, now)).length;
-}
-
-export const isClosed = ({ dishes }: Meal, excludedAllergens: string[], now: Date): boolean =>
-  dishes.some((d) =>
-    d.orderDeadline <= now || d.remaining <= 0 || d.allergens.some((id) => excludedAllergens.includes(id)));
-
-/** Nearest order deadline first. Plans with nothing left to order come last */
-export function sortPlans(plans: Plan[], excludedAllergens: string[], now: Date): Plan[] {
-  const deadline = (plan: Plan) => Math.min(...plan.meals.filter((meal) => !isClosed(meal, excludedAllergens, now))
-    .flatMap((meal) => meal.dishes.map((d) => d.orderDeadline.getTime())));
-  const at = new Map(plans.map((plan) => [plan, deadline(plan)]));
-  return plans.toSorted((a, b) => (at.get(a) === at.get(b) ? 0 : at.get(a)! - at.get(b)!));
-}
-
-export const IDEA_SORTS = ["deadline", "price", "ease"] as const;
-export type IdeaSort = (typeof IDEA_SORTS)[number];
-
-/** Items that cannot be ordered now come last */
-export function sortIdeas(items: SavedItem[], by: IdeaSort): SavedItem[] {
-  const value = ({ price, offer }: SavedItem) =>
-    by === "price" ? price : !offer ? 0 : by === "ease" ? offer.homeMinutes : offer.orderDeadline.getTime();
-  return items.toSorted((a, b) => Number(!a.offer) - Number(!b.offer) || value(a) - value(b));
+  return plan.gone + plan.meals.filter((meal) => meal.dishes.some((d) =>
+    d.orderDeadline <= now || d.remaining <= 0 || d.allergens.some((id) => excludedAllergens.includes(id)))).length;
 }
 
 // Calendar -----------------------------------------------------------------

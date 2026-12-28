@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { TabBar } from "@/components/tab-bar";
-import { addMonths, IDEA_SORTS, isOpen, parseMonth } from "@/lib/order-views";
+import { addMonths, isOpen, parseMonth } from "@/lib/order-views";
 import { jstDate } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { getRights } from "@/lib/orders";
@@ -51,7 +51,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
         {view === "ordered" && <OrderedView rights={open} receiving={params.by === "receive"} m={messages} />}
         {view === "saved" && (
           <SavedView plans={plans} items={userId ? await getSavedItems(userId, prefs, locale, now) : []}
-            sort={IDEA_SORTS.find((sort) => sort === params.sort) ?? "deadline"} excludedAllergens={prefs.excludedAllergens} now={now} m={messages} />
+            excludedAllergens={prefs.excludedAllergens} now={now} m={messages} />
         )}
         {view === "calendar" && (
           <CalendarView month={month} day={typeof params.day === "string" ? params.day : null} today={today} now={now}

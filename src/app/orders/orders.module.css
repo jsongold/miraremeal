@@ -15,7 +15,8 @@
 
 .rows { margin: 0; padding: 0; list-style: none; }
 .right { display: grid; grid-template-columns: 72px minmax(0, 1fr); }
-.right { align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.item { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; }
+.right, .item { align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
 .rows:global(.card) > li:first-child { border-top: 0; }
 .text { min-width: 0; line-height: 20px; overflow-wrap: anywhere; }
 .text a { font-weight: 700; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
@@ -30,17 +31,8 @@
 .pictures { display: flex; flex-wrap: wrap; gap: 4px; }
 .closed { padding: 8px 12px; border-radius: 8px; background: var(--highlight); font-size: 13px; line-height: 20px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.actions a[aria-current] { border-color: var(--ink); background: var(--ink); color: #fff; }
-
-.ideas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.idea { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
-.idea img { width: 100%; height: auto; }
-.idea > span { max-width: 100%; }
-.idea[data-closed] img { opacity: 0.4; }
-.idea[data-closed] b { color: var(--muted); }
-.idea > div { padding: 0 12px; }
-.ideaActions { display: grid; gap: 8px; margin-top: auto; }
-.ideaActions :global(.chip) { width: 100%; }
+.itemActions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.itemActions button { width: 100%; }
 
 .month { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
 .month a { display: flex; align-items: center; justify-content: center; height: 44px; }

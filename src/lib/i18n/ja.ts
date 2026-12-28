@@ -2,7 +2,7 @@ import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../date
 import type { Step } from "@/app/chat/question";
 import type { Address, AddressField } from "../address-fields";
 import type { DishProblem } from "../checkout";
-import type { IdeaSort, RightStatus } from "../order-views";
+import type { RightStatus } from "../order-views";
 import type { ReviseFailure } from "../proposals";
 import type { SearchQuery } from "../search";
 import type {
@@ -412,23 +412,18 @@ export const ja = {
     work: (minutes: number) => (minutes === 0 ? "なし" : `${minutes}分`),
     status: {
       valid: "注文済み", shipped: "発送済み", on_sale: "リセール中", received: "受け取り済み", sold: "リセール済み",
-      expired: "失効", refunded: "返金済み", saved: "注文前",
+      expired: "失効", refunded: "返金済み", saved: "保存中",
     } as Record<RightStatus | "saved", string>,
     /** Short enough for a calendar day */
     shortStatus: {
       valid: "注文済", shipped: "発送済", on_sale: "出品中", received: "済み", sold: "売れた", expired: "失効",
-      refunded: "返金", saved: "注文前",
+      refunded: "返金", saved: "保存中",
     } as Record<RightStatus | "saved", string>,
     savedNote: "まだ注文していないものです。価格と在庫は確保されていません。",
-    plans: "注文前",
-    items: "候補",
-    noPlans: "注文を待っている献立はありません。Chat で献立を保存すると、ここに並びます。",
-    noItems: "候補はまだありません。気になる商品を保存しておくと、献立を変えるときに選べます。",
-    review: "確認して注文へ",
-    fixPlan: "食事を直す",
-    sortIdeas: "候補の並べ方",
-    ideaSorts: { deadline: "締め切りが近い", price: "安い", ease: "手間が少ない" } as Record<IdeaSort, string>,
-    orderBy: (at: string) => `${at}まで`,
+    plans: "献立",
+    items: "商品",
+    noPlans: "保存した献立はありません。Chat の献立から保存できます。",
+    noItems: "保存した商品はありません。商品の詳細から保存できます。",
     planTitle: (from: DateString, to: DateString, count: number) =>
       from === to ? `${date(from)}、${count}食` : `${date(from)}〜${date(to)}、${count}食`,
     planNote: (work: string, until: string) => `家での手間 ${work}。${until}まで注文できます。`,
