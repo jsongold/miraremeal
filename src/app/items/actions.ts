@@ -9,7 +9,7 @@ import { needsRegistration } from "@/lib/registration";
 import * as saved from "@/lib/saved";
 import { getStrategies } from "@/lib/settings";
 
-/** 商品を保存する、または外す。失敗したときだけ、画面に出す文を返す */
+/** Saves or unsaves an item. Returns a message to show only when it fails */
 export async function saveItem(menuId: string, save: boolean): Promise<string | null> {
   const failed = (await getMessages()).orders.saveFailed;
   if (!isId(menuId) || typeof save !== "boolean") return failed;

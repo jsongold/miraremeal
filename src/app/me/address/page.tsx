@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).address.title };
 }
 
-/** 届け先の登録と変更。購入の確認から来た人は、保存すると確認に戻る */
+/** Adds or changes the delivery address. People who came from the order review return to it after saving */
 export default async function AddressPage({ searchParams }: PageProps<"/me/address">) {
   const [user, m, params] = await Promise.all([getUser(), getMessages(), searchParams]);
   const plan = isId(params.plan) ? params.plan : null;

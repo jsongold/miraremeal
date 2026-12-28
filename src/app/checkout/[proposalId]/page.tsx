@@ -54,12 +54,12 @@ function Groups({ review, names, m }: { review: Review; names: Map<string, strin
   ));
 }
 
-/** 購入の確認。決済ができるまで、注文は確定できない */
+/** Order review. Orders cannot be placed until payments exist */
 export default async function CheckoutPage({ params }: PageProps<"/checkout/[proposalId]">) {
   const { proposalId } = await params;
   if (!isId(proposalId)) notFound();
   const [user, locale, m] = await Promise.all([getUser(), getLocale(), getMessages()]);
-  // 注文には、どの設定でも会員登録が要る
+  // Ordering needs signup in every setting
   if (!user?.email) redirect(`/login?plan=${proposalId}`);
   const now = new Date();
   const [plan, prefs] = await Promise.all([getCurrentPlan(user.id, proposalId, locale), getPreferences(user.id)]);
@@ -69,7 +69,7 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
       {plan && <span>{m.checkout.count(plan.meals.length)}</span>}
     </header>
   );
-  // 好みがなければアレルゲンを確かめられないので、先に進めない
+  // Without preferences the allergens cannot be checked, so stop here
   if (!plan || !prefs) {
     return (
       <>

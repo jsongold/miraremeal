@@ -4,7 +4,7 @@ import { db } from "./db";
 import type { SearchSettings } from "./search";
 import type { PanelConditions, PlanningRules, Preferences } from "./types";
 
-// 設定は settings の表に持つ。変更は行を足して行うので、変えた人と日時が残る。
+// Settings live in the settings table. Changes add a row, so who changed what and when is kept.
 
 async function findSetting<T>(key: string): Promise<T | null> {
   const [row] = await db()<{ value: T }[]>`
@@ -16,26 +16,26 @@ async function findSetting<T>(key: string): Promise<T | null> {
 
 async function readSetting<T>(key: string): Promise<T> {
   const value = await findSetting<T>(key);
-  if (value === null) throw new Error(`設定がありません: ${key}`);
+  if (value === null) throw new Error(`Missing setting: ${key}`);
   return value;
 }
 
-/** 運営者への問い合わせ先（FR-52）。決まるまでは設定がなく、画面にも出さない */
+/** Contact for the operator (FR-52). Until it is decided there is no setting, and nothing is shown */
 export const getSupport = cache(() => findSetting<{ email: string }>("support"));
 
-/** 今の Mode で、それぞれの決まりごとに使う戦略の名前 */
+/** The strategy each rule uses in the current Mode */
 export type Strategies = { registration: string; planning: string };
 
 export const getStrategies = cache(async (): Promise<Strategies> =>
   readSetting<Strategies>(`mode:${await readSetting<string>("mode")}`),
 );
 
-/** 今の Mode での、献立の組み方 */
+/** How plans are built in the current Mode */
 export const getPlanningRules = cache(async () =>
   readSetting<PlanningRules>(`planning:${(await getStrategies()).planning}`),
 );
 
-/** 好みの質問に出す予算の選択肢と、最初の値 */
+/** Budget choices for the preference questions, and the initial values */
 export type PreferenceSettings = { budgets: number[]; initial: Omit<Preferences, "areaId"> };
 
 export const getPreferenceSettings = cache(() => readSetting<PreferenceSettings>("preferences"));
@@ -43,7 +43,7 @@ export const getPreferenceSettings = cache(() => readSetting<PreferenceSettings>
 type PanelField = "days" | "budget" | "priorities" | "effort" | "kind" | "goal" | "method";
 export type BudgetRange = { min: number; max: number; step: number };
 
-/** 操作パネルに出す条件。fields は最初から見せ、moreFields は開いて選ぶ */
+/** Conditions in the search panel. fields always show, moreFields are behind a toggle */
 export type PanelSettings = {
   fields: PanelField[];
   moreFields: PanelField[];
@@ -51,7 +51,7 @@ export type PanelSettings = {
   budgets: Record<PanelConditions["mode"], BudgetRange>;
 };
 
-/** 購入の確認で示す条件 */
+/** Terms shown in the order review */
 export const getCheckoutSettings = cache(() => readSetting<{ creditDays: number }>("checkout"));
 
 export const getSearchSettings = cache(() => readSetting<SearchSettings>("search"));

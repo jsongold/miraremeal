@@ -6,7 +6,7 @@ import { getUser } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n/server";
 import { repricePlan } from "@/lib/proposals";
 
-/** 今の価格と品で新しい版を作り、その版で確認し直す。失敗したときだけ、画面に出す文を返す */
+/** Makes a new version with the current prices and dishes and reviews that one. Returns a message to show only when it fails */
 export async function reprice(proposalId: string): Promise<string | null> {
   const m = (await getMessages()).checkout;
   const user = await getUser();

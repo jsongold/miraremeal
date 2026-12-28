@@ -1,21 +1,21 @@
--- 複数の品で1食を組む。提案の版ごとに、送料、変えた内容、保存の状態を持つ。
+-- Meals made of several dishes. Each proposal version keeps its delivery fee, its changes and whether it is saved.
 
--- 提案 ------------------------------------------------------------------
+-- Proposals ----------------------------------------------------------------
 
 alter table proposals
-  -- 提案したときの送料の合計（円）
+  -- Total delivery fees when proposed (yen)
   add column shipping integer not null default 0 check (shipping >= 0),
-  -- 利用者が保存した日時。価格と在庫は確保しない。新しい版にも引き継ぐ
+  -- When the user saved it. Does not reserve prices or stock. New versions inherit it
   add column saved_at timestamptz;
 
--- 1食は、食べる日と昼夜で決まる。同じ品を、別の日にも使える
+-- A meal is a day and a mealtime. The same dish can be used on several days
 alter table proposal_lines
   add column eat_date date,
   add column meal_time text check (meal_time in ('lunch', 'dinner')),
-  -- 1食の中での並び。0 が主菜か、1食分の品
+  -- Order within the meal. 0 is the main or the full meal
   add column position smallint not null default 0 check (position >= 0);
 
--- これまでの1食は、受け取った日に食べる弁当1つ
+-- Every meal so far is one bento eaten on the day it is received
 update proposal_lines l set
   eat_date = (o.pickup_start at time zone 'Asia/Tokyo')::date,
   meal_time = case when extract(hour from o.pickup_start at time zone 'Asia/Tokyo') < 15
@@ -31,14 +31,14 @@ alter table proposal_lines
   add constraint proposal_lines_reason_check
     check (reason in ('kind', 'nutrition', 'price', 'quality', 'ease'));
 
--- これまでの条件に、手間の上限、重視するもの、受け取り方を足す
+-- Add the effort limit, priorities and receiving method to existing conditions
 update proposals set conditions =
   '{"maxEffort": "none", "priorities": [], "freshMethod": "pickup"}' || conditions;
 
--- 提案に対して利用者がしたことと、その結果。追記だけできる
+-- What users did to proposals and the result. Append-only
 create table proposal_events (
   id bigint generated always as identity primary key,
-  -- 操作のあとに見せている版
+  -- The version shown after the action
   proposal_id uuid not null references proposals (id) on delete cascade,
   action text not null
     check (action in ('price', 'quality', 'ease', 'edit', 'remove', 'save', 'unsave', 'dismiss')),
@@ -51,9 +51,9 @@ alter table proposal_events enable row level security;
 create trigger proposal_events_append_only before update on proposal_events
   for each row execute function reject_change();
 
--- 設定 ------------------------------------------------------------------
+-- Settings -----------------------------------------------------------------
 
--- 献立の組み方。weights の合計は100点。tradeoff は、価格、品質、手間に分ける
+-- How plans are built. weights add up to 100. tradeoff is split into price, quality and ease
 insert into settings (key, value) values
   ('mode:standard', '{"registration": "first-order", "planning": "standard"}'),
   ('planning:standard', '{

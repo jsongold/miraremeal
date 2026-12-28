@@ -1,13 +1,13 @@
 import type { ChatEntry, Effort, ItemsHint, Shortage } from "../types";
 import type { Messages } from "./messages";
 
-/** チャットの1件の文章を、選んだ言語で作る。利用者が書いた文章は、そのまま返す */
+/** Writes the text of a chat entry in the chosen language. Text the user wrote is returned as is */
 export function entryText(entry: ChatEntry, m: Messages, efforts: Record<Effort, string>): string {
   const excluded = "excluded" in entry && entry.excluded.length > 0 ? [m.talk.excluded(entry.excluded)] : [];
   const shortage = (s: Shortage) =>
-    [...m.talk.shortage(s), ...(s.loosenings ?? []).map((l) => m.talk.loosening(l, efforts, "食"))];
+    [...m.talk.shortage(s), ...(s.loosenings ?? []).map((l) => m.talk.loosening(l, efforts, "meal"))];
   const hint = (h: ItemsHint) =>
-    h.type === "effort" || h.type === "method" ? m.talk.loosening(h, efforts, "件") : m.talk.itemsHint(h);
+    h.type === "effort" || h.type === "method" ? m.talk.loosening(h, efforts, "item") : m.talk.itemsHint(h);
   const sentences = (() => {
     switch (entry.kind) {
       case "text":

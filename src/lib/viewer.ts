@@ -7,7 +7,7 @@ import { needsRegistration } from "./registration";
 import { getPreferenceSettings, getStrategies } from "./settings";
 import type { Preferences } from "./types";
 
-/** 商品を見る人。好みを答える前でも、最初の値で見られる。answered は、答えてあるか */
+/** Someone looking at items. Initial values are used until the preferences are answered. answered tells which */
 export async function getViewer(): Promise<{ userId: string | null; prefs: Preferences; answered: boolean }> {
   const user = await getUser();
   if (!user?.email && needsRegistration((await getStrategies()).registration, "open")) redirect("/login");

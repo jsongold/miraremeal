@@ -5,9 +5,9 @@ type Sql = ReturnType<typeof connect>;
 
 function connect() {
   const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL が設定されていません");
+  if (!url) throw new Error("DATABASE_URL is not set");
   return postgres(url, {
-    // Supabase の接続プール（transaction モード）では、準備済みの文を使えない
+    // The Supabase connection pool (transaction mode) does not support prepared statements
     prepare: false,
     idle_timeout: 20,
     transform: postgres.camel,
@@ -16,7 +16,7 @@ function connect() {
 
 const store = globalThis as typeof globalThis & { __sql?: Sql };
 
-/** 開発中の再読み込みで接続が増えないように、プロセスごとに1つだけ作る */
+/** One per process, so that reloads in development do not pile up connections */
 export function db(): Sql {
   return (store.__sql ??= connect());
 }

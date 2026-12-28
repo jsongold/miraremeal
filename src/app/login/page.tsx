@@ -32,7 +32,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       {isDevLogin() && <p className={`muted ${styles.devNote}`}>{m.devNote}</p>}
     </>
   );
-  // 注文の途中なら、選んだ献立を見せて登録を求める
+  // While ordering, show the chosen plan and ask for signup
   if (plan) {
     const first = plan.meals[0]?.date ?? plan.weekStart;
     return (

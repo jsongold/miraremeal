@@ -12,14 +12,14 @@ import { ChatHeader } from "./header";
 import type { PreferenceChoices } from "./load-choices";
 import { Answers, answerTo, Bubble, type Step } from "./question";
 
-/** はじめて開いたとき。会話の中で、献立を組むのに要ることだけを1つずつ聞く */
+/** The first visit. Asks only what a meal plan needs, one question at a time */
 export function FirstChat({ initial, choices }: { initial: Preferences; choices: PreferenceChoices }) {
   const messages = useMessages();
   const m = messages.first;
   const steps: Step[] = ["days", "budget", ...(choices.areas.length > 1 ? ["area" as const] : []), "effort", "allergens", "weekly"];
   const [prefs, setPrefs] = useState(initial);
   const [aboutShown, setAboutShown] = useState(false);
-  /** 会話を始めた人の言葉。null の間は、まだ始めていない */
+  /** What the user said to start. null until the conversation starts */
   const [opening, setOpening] = useState<{ text: string; typed: boolean } | null>(null);
   const [index, setIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);

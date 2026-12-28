@@ -1,6 +1,6 @@
-// 会員登録を求める時点の決まりごと。どの戦略を使うかは、設定の Mode で選ぶ。
+// Rules for when to ask for signup. The Mode setting picks the strategy.
 
-/** open はアプリを使い始めるとき、save は献立や商品を保存するとき、order は注文するとき */
+/** open is starting to use the app, save is saving a plan or item, order is placing an order */
 export type Moment = "open" | "save" | "order";
 
 const STRATEGIES: Record<string, readonly Moment[]> = {
@@ -10,9 +10,9 @@ const STRATEGIES: Record<string, readonly Moment[]> = {
 };
 
 export function needsRegistration(strategy: string, moment: Moment): boolean {
-  // 注文には、どの Mode でも登録が要る
+  // Ordering needs signup in every Mode
   if (moment === "order") return true;
   const moments = STRATEGIES[strategy];
-  if (!moments) throw new Error(`会員登録の戦略がありません: ${strategy}`);
+  if (!moments) throw new Error(`Unknown registration strategy: ${strategy}`);
   return moments.includes(moment);
 }

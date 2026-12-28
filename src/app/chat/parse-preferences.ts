@@ -5,13 +5,13 @@ export type PreferencesError = "noDays" | "invalid";
 
 type Allowed = { budgets: number[]; areaIds: string[]; allergenIds: string[]; efforts: Preferences["maxEffort"][] };
 
-/** 送られた値がすべて選べる値なら、重なりを除いて決まった順で返す。そうでなければ null */
+/** If every value can be chosen, returns them without duplicates in a fixed order, or else null */
 function pickAll<T>(sent: unknown, allowed: readonly T[]): T[] | null {
   if (!Array.isArray(sent) || !sent.every((value) => allowed.includes(value))) return null;
   return allowed.filter((value) => sent.includes(value));
 }
 
-/** 画面から送られた好みを確かめる */
+/** Checks the preferences sent from the browser */
 export function parsePreferences(
   input: Partial<Record<keyof Preferences, unknown>>, allowed: Allowed,
 ): Preferences | PreferencesError {

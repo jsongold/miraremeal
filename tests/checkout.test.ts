@@ -27,19 +27,19 @@ const ADDRESS: Address = {
   name: "見本 太郎", postalCode: "1000001", address: "東京都見本区1-2-3", building: "", phone: "0312345678",
 };
 
-describe("届け先の入力", () => {
-  it("全角やハイフンの番号をそろえる", () => {
+describe("delivery address form", () => {
+  it("normalizes full-width and hyphenated numbers", () => {
     expect(parseAddress({ ...ADDRESS, name: " 見本 太郎\n", postalCode: "１００－０００１", phone: "03-1234-5678" }))
       .toEqual({ address: ADDRESS });
   });
 
-  it("直してほしい欄を返す。建物名は空でもよい", () => {
+  it("returns the fields to fix. The building may be empty", () => {
     expect(parseAddress({ name: "", postalCode: "123", address: "あ".repeat(201), building: null, phone: "abc" }))
       .toEqual({ wrong: ["name", "postalCode", "address", "phone"] });
   });
 });
 
-describe("購入の確認", () => {
+describe("order review", () => {
   const MONDAY = addDays(mondayOf(jstDate(new Date())), 7);
   const EARLY = new Date(`${addDays(MONDAY, -5)}T09:00:00+09:00`);
   const PREFS: Preferences = {
@@ -67,7 +67,7 @@ describe("購入の確認", () => {
   beforeAll(async () => {
     if (existsSync(".env.local")) process.loadEnvFile(".env.local");
     const url = process.env.TEST_DATABASE_URL;
-    if (!url) throw new Error("TEST_DATABASE_URL が設定されていません");
+    if (!url) throw new Error("TEST_DATABASE_URL is not set");
     await resetDatabase(url);
     Object.assign(process.env, { DATABASE_URL: url, AUTH_SECRET: "test", AUTH_MODE: "dev" });
     delete process.env.VERCEL;
@@ -90,14 +90,14 @@ describe("購入の確認", () => {
     await db?.().end();
   });
 
-  it("販売者と受け取りごとに分け、送料の合計が一致する", () => {
+  it("groups by seller and delivery, and the fees add up", () => {
     const review = check();
     expect(review).toMatchObject({ changed: false, blocked: false, needsAddress: true, total: plan.total, duplicates: [] });
     expect(review.groups.reduce((sum, g) => sum + g.shipping, 0)).toBe(review.shipping);
     expect(review.groups.flatMap((g) => g.lines)).toHaveLength(plan.meals.flatMap((m) => m.dishes).length);
   });
 
-  it("アレルゲン、締め切り、在庫、受取エリアに合わない品は、注文できないと示す", async () => {
+  it("marks dishes that conflict with allergens, deadlines, stock or area as not orderable", async () => {
     const dish = plan.meals.flatMap((m) => m.dishes).find((d) => d.allergens.length > 0)!;
     const problems = (review: ReturnType<typeof check>) =>
       review.groups.flatMap((g) => g.lines).filter((l) => l.dish.id === dish.id).map((l) => l.problem);
@@ -111,14 +111,14 @@ describe("購入の確認", () => {
     expect(check({ outOfArea }).blocked).toBe(true);
   });
 
-  it("同じ食事の注文がすでにあれば知らせる。終わった注文は数えない", () => {
+  it("warns about a meal that is already ordered, but not about finished orders", () => {
     const slot = { date: plan.meals[0]!.date, mealTime: plan.meals[0]!.mealTime };
     const right = { ...slot, id: "x", offerId: "x", status: "valid", item: {} } as Right;
     expect(check({ rights: [right] }).duplicates).toEqual([slot]);
     expect(check({ rights: [{ ...right, status: "sold" }] }).duplicates).toEqual([]);
   });
 
-  it("価格が変わると、新しい版で確認し直す。古い版は使えなくなる", async () => {
+  it("asks to review a new version when a price changes, and the old one stops working", async () => {
     const { menuId } = plan.meals[0]!.dishes[0]!;
     await db()`update menus set price = price + 50 where id = ${menuId}`;
     try {
@@ -161,13 +161,13 @@ describe("購入の確認", () => {
     }
   });
 
-  it("初めてのアドレスで登録しても、選んだ献立が残る", async () => {
+  it("keeps the chosen plan when signing up with a new address", async () => {
     await auth.requestLogin(`${crypto.randomUUID()}@example.com`, plan.proposalId);
     expect((await auth.getUser())!.id).toBe(userId);
     expect(await proposals.getCurrentPlan(userId, plan.proposalId, "ja")).not.toBeNull();
   });
 
-  it("登録済みの会員には、選んだ献立だけを移す。会員の好みとおすすめは変えない", async () => {
+  it("moves only the chosen plan to a known member and keeps the member's preferences and suggestion", async () => {
     const guestSession = jar.get("session")!;
     jar.clear();
     const email = `${crypto.randomUUID()}@example.com`;
@@ -190,7 +190,7 @@ describe("購入の確認", () => {
     expect((await plansOf(userId)).map((p) => p.proposalId)).toEqual([plan.proposalId]);
   });
 
-  it("好みのない会員には、登録前の好みを移す。ほかの人の献立は移せない", async () => {
+  it("moves guest preferences to a member who has none, but never another person's plan", async () => {
     const guestSession = jar.get("session")!;
     await prefs.savePreferences(userId, { ...PREFS, excludedAllergens: ["shrimp"] });
     jar.clear();
@@ -210,7 +210,7 @@ describe("購入の確認", () => {
     expect((await prefs.getPreferences(member.id))!.excludedAllergens).toEqual(["shrimp"]);
   });
 
-  it("届け先は、会員だけが保存でき、本人だけが読める", async () => {
+  it("lets only members save an address, and only the owner read it", async () => {
     expect(await addresses.saveAddress(userId, ADDRESS)).toBe(false);
     await auth.requestLogin(`${crypto.randomUUID()}@example.com`);
     expect(await addresses.saveAddress(userId, ADDRESS)).toBe(true);

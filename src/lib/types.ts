@@ -1,22 +1,22 @@
-// 画面、サービス、データベースの間で共有する型。
+// Types shared by the UI, the services and the database.
 
 export type NutritionGoal = "balance" | "protein" | "salt" | "kcal";
 export type MealKind = "meat" | "fish" | "vegetable";
 export type Cuisine = "japanese" | "western";
 export type MealTime = "lunch" | "dinner";
 
-/** 曜日。0 が月曜、6 が日曜 */
+/** Day of the week. 0 is Monday, 6 is Sunday */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
-/** 日本時間の日付。"2027-01-04" の形 */
+/** A date in Japan time, in the form "2027-01-04" */
 export type DateString = string;
 
-/** email が null の間は、まだ会員登録していない人 */
+/** email is null until the person signs up */
 export type User = { id: string; email: string | null };
 
-/** 家でかける手間。efforts の表の id */
+/** Work at home. An ID in the efforts table */
 export type Effort = "none" | "heat" | "cook";
-/** 重視するもの。ease は手間の少なさ */
+/** What to prioritize. ease means less work */
 export type Priority = "price" | "quality" | "ease";
 export type Method = "pickup" | "delivery";
 
@@ -25,13 +25,13 @@ export type Preferences = {
   lunchDays: Weekday[];
   dinnerDays: Weekday[];
   weeklyBudget: number;
-  /** 家でかける手間の上限 */
+  /** Upper limit for work at home */
   maxEffort: Effort;
-  /** 入っていないものは「ふつう」 */
+  /** Anything not listed is normal */
   priorities: Priority[];
   excludedAllergens: string[];
   nutritionGoal: NutritionGoal;
-  /** できたての食事の受け取り方 */
+  /** How to receive fresh meals */
   freshMethod: Method;
   suggestionsEnabled: boolean;
 };
@@ -40,26 +40,26 @@ export type Allergen = { id: string; name: string; required: boolean };
 export type Area = { id: string; name: string };
 export type EffortOption = { id: Effort; name: string };
 
-/** 加工の段階。1 が下ごしらえ、4 ができたて。画面には番号を出さない */
+/** Processing level, from 1 (prepped) to 4 (fresh). The UI never shows the number */
 export type Level = 1 | 2 | 3 | 4;
 export type LevelOption = { id: Level; name: string; description: string };
-/** 1食の中での役割。set は、それだけで1食になる品 */
+/** Role within a meal. A set is a full meal by itself */
 export type DishRole = "main" | "side" | "staple" | "set";
 
-/** 予約できる品。商品、受取日時、期限をまとめたもの（offer_details の1行） */
+/** Something that can be reserved: an item with its receiving time and deadlines (a row of offer_details) */
 export type Offer = {
   id: string;
   menuId: string;
   level: Level;
   role: DishRole;
   method: Method;
-  /** 家での作業時間（分） */
+  /** Work at home in minutes */
   homeMinutes: number;
   needsCooking: boolean;
   cookingSteps: string[];
   storageId: "ambient" | "chilled" | "frozen";
   remaining: number;
-  /** 1回の配送ごとの送料。店舗受取なら 0 */
+  /** Fee per delivery. 0 for pickup */
   shippingFee: number;
   name: string;
   kind: MealKind;
@@ -82,72 +82,72 @@ export type Offer = {
   orderDeadline: Date;
 };
 
-/** 操作パネルで選ぶ検索条件 */
+/** Search conditions chosen in the search panel */
 export type PanelConditions = {
   mode: "plan" | "items";
   lunchDays: Weekday[];
   dinnerDays: Weekday[];
-  /** 献立なら1週間の合計（送料を含む）、商品なら1品の上限（円） */
+  /** For a plan, the weekly total with delivery. For items, the limit per item (yen) */
   budget: number;
   kind: MealKind | Cuisine | "any";
   goal: NutritionGoal;
   maxEffort: Effort;
   priorities: Priority[];
-  /** any なら、できたては登録した受け取り方を先に使う。registered は、登録した受け取り方だけ（おすすめ用） */
+  /** any prefers the saved method for fresh meals. registered uses only the saved method (for suggestions) */
   method: Method | "any" | "registered";
 };
 
-/** ゆるめると増える条件と、増える数 */
+/** What to loosen, and how many more it finds */
 export type Loosening =
   | { type: "effort"; effort: Effort; count: number }
   | { type: "method"; count: number };
 
-/** 献立を組むときの条件。パネルにない分は、登録した好みから足す */
+/** Conditions for building a plan. Whatever the panel lacks comes from the preferences */
 export type SearchConditions = PanelConditions & Pick<Preferences, "freshMethod">;
 
-/** 献立の組み方の設定（settings の planning:<名前>） */
+/** Settings for building plans (planning:<name> in settings) */
 export type PlanningRules = {
-  /** 1食100点の配点 */
+  /** How the 100 points of a meal are split */
   weights: { kind: number; nutrition: number; history: number; novelty: number; tradeoff: number };
-  /** tradeoff を価格、品質、手間に分けるときの重み */
+  /** Weights for splitting tradeoff into price, quality and ease */
   normalWeight: number;
   priorityWeight: number;
-  /** 主菜、副菜などの分類ごとに、組み合わせに使う品の数 */
+  /** How many dishes per role to use in combinations */
   shortlist: number;
-  /** 1食の目安（週の予算 ÷ 食数）の何倍まで候補にするか */
+  /** Consider meals up to this many times the average (weekly budget / meals) */
   maxPriceRatio: number;
-  /** 1週間に使うお店の数の上限 */
+  /** Most shops in a week */
   maxProviders: number;
-  /** 冷凍の品を使う食事の、1週間の上限 */
+  /** Most meals with frozen dishes in a week */
   maxFrozen: number;
-  /** 候補の平均をこの点数以上うわまわる項目だけを、選んだ理由として見せる */
+  /** Only factors at least this many points above the average are shown as the reason */
   minReasonPoints: number;
 };
 
-/** いつの食事か */
+/** Which meal */
 export type MealSlot = { date: DateString; mealTime: MealTime };
-/** 1食分。dishes の先頭は、主菜か、1食分の品 */
+/** One meal. dishes starts with the main or the full meal */
 export type Meal = MealSlot & { dishes: Offer[] };
 
-/** 選んだ理由 */
+/** Why it was chosen */
 export type ReasonCode = "kind" | "nutrition" | Priority;
 
-/** 提案の中の1食。price は提案したときの価格 */
+/** A meal in a proposal. price is the price when proposed */
 export type PlanMeal = Meal & { price: number; score: number; reason: ReasonCode | null };
 
 export type PlanStatus = "proposed" | "superseded" | "dismissed";
 
-/** 利用者が提案を変えたこと。found が false なら、条件の中で変えられる食事がなかった */
+/** A change the user made. found is false if no meal could change within the conditions */
 export type PlanChange = MealSlot & { priceDiff: number; minutesDiff: number };
 export type PlanNotice =
   | { action: Priority; found: false }
   | ({ action: Priority | "edit" | "remove"; found: true } & PlanChange)
   | { action: "save" | "unsave" };
 
-/** 献立の提案。source が suggestion なら週1回のおすすめ、panel ならパネルで探した結果 */
+/** A proposed plan. suggestion is the weekly suggestion, panel is the result of a panel search */
 export type Plan = {
   proposalId: string;
-  /** 版が変わっても同じ、提案の番号 */
+  /** Stays the same across versions */
   groupId: string;
   source: "suggestion" | "panel";
   status: PlanStatus;
@@ -155,16 +155,16 @@ export type Plan = {
   conditions: SearchConditions;
   meals: PlanMeal[];
   shipping: number;
-  /** 送料を含む合計 */
+  /** Total with delivery */
   total: number;
-  /** 頼まれた食数のうち、入っていない数 */
+  /** How many of the wanted meals are missing */
   missing: number;
-  /** お店が提供をやめた品があり、見せられない食事の数 */
+  /** How many meals are hidden because the shop stopped offering a dish */
   gone: number;
   /** A dish now costs more or less than when it was proposed, even if the total is the same */
   repriced: boolean;
   saved: boolean;
-  /** 最後にした操作の結果 */
+  /** The result of the last action */
   notice: PlanNotice | null;
 };
 
@@ -174,25 +174,25 @@ export type ItemResults = {
   offers: Offer[];
 };
 
-/** 献立の食数が足りない理由。overBudget、noOffer、noVariety の合計が missing になる */
+/** Why meals are missing. overBudget, noOffer and noVariety add up to missing */
 export type Shortage = {
   missing: number;
   budget: number;
   overBudget: number;
-  /** この額だけ予算を増やすと overBudget の分が埋まる。おすすめでは増額をすすめないので null */
+  /** Adding this much to the budget fills overBudget. null for suggestions, which never push a bigger budget */
   extraBudget: number | null;
   noOffer: number;
   noVariety: number;
-  /** 予算のほかに、ゆるめると食数が増える条件。おすすめでは伝えない */
+  /** Other conditions that would add meals if loosened. Not used for suggestions */
   loosenings?: Loosening[];
-  /** 1週間に使うお店の数の上限 */
+  /** Most shops in a week */
   maxProviders: number;
 };
 
-/** 提案したときに選んだ食事。あとでお店が提供をやめても、文章は変えない */
+/** The meals chosen when proposed. The text stays the same even if a shop stops offering them */
 export type Picked = { count: number; meals: MealTime[] };
 
-/** 商品が見つからなかったとき、どうすれば見つかるか */
+/** When no item was found, how to find some */
 export type ItemsHint =
   | { type: "budget"; price: number }
   | { type: "kind"; count: number }
@@ -200,9 +200,9 @@ export type ItemsHint =
   | { type: "none" };
 
 /**
- * チャットの1件。文章とカードを時系列に並べる。
- * excluded は、選んだ言語でのアレルゲン名。
- * システムの文章は保存せず、中身だけを持つ。文章は表示のときに、選んだ言語で作る（entryText）。
+ * A chat entry. Text and cards in time order.
+ * excluded holds allergen names in the chosen language.
+ * System text is not stored, only its data. The text is written in the chosen language when shown (entryText).
  */
 export type ChatEntry = { id: string; createdAt: Date } & (
   | { role: "user"; kind: "text"; body: string }

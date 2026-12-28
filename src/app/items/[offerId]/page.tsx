@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: (await loadItem((await params).offerId)).name };
 }
 
-/** 主菜と同じ日に受け取れて、今注文できる副菜と主食 */
+/** Sides and staples that can be ordered now and received on the same day as the main */
 async function findExtras(item: Offer, prefs: Awaited<ReturnType<typeof getViewer>>["prefs"], now: Date): Promise<Offer[]> {
   if (item.role !== "main") return [];
   const until = new Date(item.pickupStart.getTime() + DAY);
@@ -30,7 +30,7 @@ async function findExtras(item: Offer, prefs: Awaited<ReturnType<typeof getViewe
   return [...extras.values()].slice(0, EXTRAS_SHOWN);
 }
 
-/** 商品の詳細 */
+/** Item details */
 export default async function ItemPage({ params }: Props) {
   const item = await loadItem((await params).offerId);
   const [{ userId, prefs }, messages] = await Promise.all([getViewer(), getMessages()]);

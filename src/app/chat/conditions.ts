@@ -6,18 +6,18 @@ type Mode = PanelConditions["mode"];
 
 export const TEXT_MAX = 500;
 
-/** パネルで選んでいる途中の条件。予算は献立と商品で別々に覚える */
+/** Conditions being chosen in the panel. Plans and items remember separate budgets */
 export type Draft = Omit<PanelConditions, "budget"> & { budgets: Record<Mode, number> };
 
 export function toConditions({ budgets, ...rest }: Draft): PanelConditions {
   return { ...rest, budget: budgets[rest.mode] };
 }
 
-/** スライダーで選べる、いちばん近い金額にする（端数は切り捨て） */
+/** The nearest amount the slider can take, rounded down */
 const fit = (budget: number, { min, max, step }: BudgetRange) =>
   Math.min(max, min + Math.max(0, Math.floor((budget - min) / step)) * step);
 
-/** 登録した好みから作る、最初の条件。1品の予算は、1週間の予算を食数で割って決める */
+/** The initial conditions, from the preferences. The budget per item is the weekly budget divided by the number of meals */
 export function registeredDraft(prefs: Preferences, { budgets }: PanelSettings): Draft {
   const perMeal = prefs.weeklyBudget / (prefs.lunchDays.length + prefs.dinnerDays.length);
   return {
@@ -33,7 +33,7 @@ export function registeredDraft(prefs: Preferences, { budgets }: PanelSettings):
   };
 }
 
-/** 前に使った条件で、パネルを開くときの条件 */
+/** Conditions for opening the panel from an earlier search */
 export function draftFrom(conditions: PanelConditions, base: Draft, { budgets }: PanelSettings): Draft {
   const { mode, lunchDays, dinnerDays, budget, kind, goal, maxEffort, priorities, method } = conditions;
   return {
@@ -43,7 +43,7 @@ export function draftFrom(conditions: PanelConditions, base: Draft, { budgets }:
   };
 }
 
-/** 前に探した条件。まだ探していなければ、登録した好み */
+/** The conditions of the last search, or the preferences if there is none */
 export function lastSearchedDraft(entries: ChatEntry[], registered: Draft, settings: PanelSettings): Draft {
   return entries.reduce(
     (draft, entry) => (entry.kind === "request" ? draftFrom(entry.conditions, draft, settings) : draft),
@@ -57,7 +57,7 @@ function parseDays(value: unknown): Weekday[] | null {
   return ([...new Set(value)] as Weekday[]).sort((a, b) => a - b);
 }
 
-/** 画面から届いた条件を確かめる。1つでもおかしければ null */
+/** Checks conditions sent from the browser. null if anything is wrong */
 export function parseConditions(input: unknown, { budgets, kinds }: PanelSettings): PanelConditions | null {
   if (typeof input !== "object" || input === null) return null;
   const { mode, budget, ...rest } = input as Record<string, unknown>;

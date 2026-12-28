@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: slot ? (await getMessages()).meal.title(slot.date, slot.mealTime) : undefined };
 }
 
-/** 1食の中身を変える */
+/** Change what is in a meal */
 export default async function MealPage({ params, searchParams }: Props) {
   const { proposalId, slot: slotText } = await params;
   const slot = parseSlot(slotText);
@@ -26,7 +26,7 @@ export default async function MealPage({ params, searchParams }: Props) {
   const prefs = user && (await getPreferences(user.id));
   if (!prefs) redirect("/chat");
   const editor = await getMealEditor(user.id, prefs, proposalId, slot, await getLocale());
-  // 版が新しくなったか、見送った提案
+  // There is a newer version, or the proposal was skipped
   if (!editor) redirect("/chat");
   const { dish } = await searchParams;
   return <MealEditor {...editor} adding={editor.offers.find((o) => o.id === dish)} />;

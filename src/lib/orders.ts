@@ -12,7 +12,7 @@ type StoredItem = Omit<RightItem, "pickupStart" | "pickupEnd" | "consumeBy"> & {
 };
 type Row = Omit<Right, "item"> & { item: StoredItem };
 
-/** 本人の受取権。食べる日が from から until の前日まで */
+/** The user's own rights, for days to eat from `from` until the day before `until` */
 export async function getRights(
   userId: string, from: DateString, until: DateString | null, locale: Locale,
 ): Promise<Right[]> {

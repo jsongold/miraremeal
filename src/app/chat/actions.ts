@@ -18,9 +18,9 @@ import { isId, parseSlot } from "./ids";
 import { parseConditions, TEXT_MAX } from "./conditions";
 import { parsePreferences } from "./parse-preferences";
 
-// どの操作も、失敗したときだけ、画面に出す文を返す。
+// Every action returns a message to show only when it fails.
 
-/** 好みを答えた人。会員登録の前でもよい */
+/** Someone who has answered the preferences, signed up or not */
 async function requireUser() {
   const user = await getUser();
   if (!user?.email && needsRegistration((await getStrategies()).registration, "open")) redirect("/login");
@@ -48,7 +48,7 @@ async function readPreferences(input: Partial<Preferences>) {
   return parsePreferences(input ?? {}, { budgets, areaIds: ids(areas), allergenIds: ids(allergens), efforts: ids(efforts) });
 }
 
-/** はじめての好みを保存し、1週間分の献立を組む */
+/** Saves the first preferences and builds a week of meals */
 export async function startWithPreferences(input: Preferences): Promise<string> {
   const user = await getUser();
   if (!user?.email && needsRegistration((await getStrategies()).registration, "open")) redirect("/login");
@@ -57,12 +57,12 @@ export async function startWithPreferences(input: Preferences): Promise<string> 
   const { id: userId } = user ?? (await startGuest());
   const first = !(await getPreferences(userId));
   await savePreferences(userId, prefs);
-  // 毎週のおすすめを希望しなかった人にも、今押したボタンの分だけは献立を組む
+  // Even people who declined weekly suggestions get a plan for the button they just pressed
   if (first && !prefs.suggestionsEnabled) await searchByPanel(userId, prefs, weeklyConditions(prefs));
   redirect("/chat");
 }
 
-/** 好みの一部を変える。すでにある提案は変えない */
+/** Changes some preferences. Existing proposals stay the same */
 export async function changePreferences(change: Partial<Preferences>): Promise<string | null> {
   const { userId, prefs: saved } = await requireUser();
   const m = (await getMessages()).preferences;
@@ -87,7 +87,7 @@ export async function send(input: string): Promise<string | null> {
   return run(sendText(userId, text), m.sendFailed);
 }
 
-/** 提案を変える。変えられなかったら、その理由を返す */
+/** Changes a proposal. Returns the reason if it could not */
 async function change(work: () => Promise<ReviseFailure | null>, failed: string): Promise<string | null> {
   const m = await getMessages();
   let failure: ReviseFailure | null;
@@ -126,7 +126,7 @@ export async function save(proposalId: string, saved: boolean): Promise<string |
   return change(() => savePlan(userId, proposalId, saved), m.changeFailed);
 }
 
-/** 1食を選んだ品に替えて、チャットの提案に戻る。offerIds が null なら、その食事を外す */
+/** Replaces a meal with the chosen dishes and returns to the proposal in the chat. Removes the meal if offerIds is null */
 export async function changeMeal(
   proposalId: string, groupId: string, slot: MealSlot, offerIds: string[] | null,
 ): Promise<string | null> {

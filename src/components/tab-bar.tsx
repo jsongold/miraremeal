@@ -11,7 +11,7 @@ const TABS = [
   { id: "me", icon: "person", href: "/me" },
 ] as const;
 
-/** 下のタブ */
+/** Tabs at the bottom */
 export function TabBar({ current }: { current: (typeof TABS)[number]["id"] }) {
   const m = useMessages().nav;
   return (

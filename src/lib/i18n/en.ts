@@ -8,7 +8,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const kinds = {
   any: "Any", meat: "Meat", fish: "Fish", vegetable: "Veggie", japanese: "Japanese", western: "Western",
 };
-/** 文の途中に書くとき。国の名前から来た語だけ、大文字のままにする */
+/** For use within a sentence. Only words from country names keep their capital */
 const kindWord = (kind: PanelConditions["kind"]) =>
   kind === "japanese" || kind === "western" ? kinds[kind] : kinds[kind].toLowerCase();
 const priorityNames = { price: "Price", quality: "Quality", ease: "Ease" };
@@ -58,7 +58,7 @@ export const en: Messages = {
   yen,
   date,
   dateTime,
-  // 幅の狭い列に出すので、2行に分ける
+  // Split into two lines to fit a narrow column
   dayAndMeal: (day, meal) => `${monthDay(day)}\n${meal}`,
   days: conditionDays,
   weekdays: WEEKDAYS,
@@ -511,7 +511,7 @@ export const en: Messages = {
         : []),
     ],
     loosening: (hint, efforts, unit) => {
-      const gain = count(hint.count, unit === "食" ? "meal" : "item");
+      const gain = count(hint.count, unit);
       return hint.type === "effort" ? `Raising the effort limit to “${efforts[hint.effort]}” adds ${gain}.`
         : `Setting receive to “Either” adds ${gain}.`;
     },

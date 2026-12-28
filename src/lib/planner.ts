@@ -4,17 +4,17 @@ import type {
   SearchConditions, Weekday,
 } from "./types";
 
-// 献立を組むルール。同じ入力なら、必ず同じ結果になる。データベースも画面も使わない。
+// The rules for building a meal plan. The same input always gives the same result. Uses no database and no UI.
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
 const average = (values: number[]) => sum(values) / values.length;
 
-// 食べる日 ----------------------------------------------------------------
+// Days to eat --------------------------------------------------------------
 
 type Days = Pick<SearchConditions, "lunchDays" | "dinnerDays">;
 
-/** その週の食べたい日と昼夜を、早い順に並べる */
+/** The wanted days and mealtimes of the week, earliest first */
 export function wantedSlots({ lunchDays, dinnerDays }: Days, weekStart: string): MealSlot[] {
   return ([0, 1, 2, 3, 4, 5, 6] as const).flatMap((day: Weekday) =>
     (["lunch", "dinner"] satisfies MealTime[])
@@ -28,8 +28,8 @@ export const sameSlot = (a: MealSlot, b: MealSlot) => a.date === b.date && a.mea
 const eatingAt = ({ date, mealTime }: MealSlot) =>
   new Date(`${date}T${mealTime === "lunch" ? "12" : "19"}:00:00+09:00`);
 
-/** その日に食べられるか。できたては当日、ほかは前の日までに受け取り、期限の中で食べる */
-/** 選んだ品を、食事に入れる。1食分の品なら全体を、主菜や副菜なら同じ役割の品を替える */
+/** Whether it can be eaten in the slot. Fresh meals on the day itself, others received by the day before and within their date */
+/** Puts the chosen dish into the meal. A full meal replaces everything, a main or side replaces the dish with the same role */
 export function withDish(dishes: Offer[], offer: Offer, candidates: Meal[]): Offer[] {
   if (offer.role === "set") return [offer];
   if (offer.role !== "main") {
@@ -44,7 +44,7 @@ export function canEat(offer: Offer, slot: MealSlot): boolean {
   return offer.pickupDate < slot.date && eatingAt(slot) <= offer.consumeBy;
 }
 
-/** その週に使える品。できたて以外は、同じお店の1週間分を、週の前の1回でまとめて受け取る */
+/** What can be used in the week. Except for fresh meals, each shop delivers the whole week once, before it starts */
 export function weekStock(offers: Offer[], weekStart: string): Offer[] {
   const stocked = offers.filter(
     (o) => o.level < 4 && o.pickupDate < weekStart && o.pickupDate >= addDays(weekStart, -7),
@@ -59,10 +59,10 @@ export function weekStock(offers: Offer[], weekStart: string): Offer[] {
   ];
 }
 
-// 1食の性質 ---------------------------------------------------------------
+// Properties of a meal -----------------------------------------------------
 
 export const mealPrice = ({ dishes }: Pick<Meal, "dishes">) => sum(dishes.map((d) => d.price));
-/** 家での作業時間の合計（分） */
+/** Total work at home in minutes */
 export const mealMinutes = ({ dishes }: Pick<Meal, "dishes">) => sum(dishes.map((d) => d.homeMinutes));
 
 export function mealNutrition({ dishes }: Pick<Meal, "dishes">) {
@@ -72,13 +72,13 @@ export function mealNutrition({ dishes }: Pick<Meal, "dishes">) {
   };
 }
 
-/** 栄養の目標からの遠さ。小さいほど目標に近い */
+/** Distance from the nutrition goal. Smaller is closer */
 function distanceFromGoal(meal: Pick<Meal, "dishes">, goal: NutritionGoal): number {
   const { kcal, protein, fat, carbs, salt } = mealNutrition(meal);
   if (goal === "protein") return -protein;
   if (goal === "salt") return salt;
   if (goal === "kcal") return kcal;
-  // 日本人の食事摂取基準のエネルギー比率（%）から外れた幅の合計
+  // How far the energy shares (%) fall outside the Dietary Reference Intakes for Japanese
   const energy = [protein * 4, fat * 9, carbs * 4] as const;
   const total = sum([...energy]);
   if (total === 0) return Infinity;
@@ -91,7 +91,7 @@ function distanceFromGoal(meal: Pick<Meal, "dishes">, goal: NutritionGoal): numb
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** 受け取った直後が 1、期限の日が 0 */
+/** 1 right after receiving, 0 on the last day */
 function freshness(offer: Offer, slot: MealSlot): number {
   const at = (date: string) => new Date(`${date}T00:00:00Z`).getTime();
   const held = (at(slot.date) - at(offer.pickupDate)) / DAY;
@@ -103,28 +103,28 @@ const isKind = (offer: Offer, kind: SearchConditions["kind"]) =>
   kind === "any" || offer.kind === kind || offer.cuisine === kind;
 const matchesKind = (meal: Meal, kind: SearchConditions["kind"]) => meal.dishes[0] !== undefined && isKind(meal.dishes[0], kind);
 
-/** 品質。味の評価はまだないので、食べる日の鮮度と、食べたいものとの一致で決める */
+/** Quality. There are no taste ratings yet, so it is freshness on the day plus a match with the wanted food */
 export function mealQuality(meal: Meal, { kind }: Pick<SearchConditions, "kind">): number {
   const fresh = Math.min(...meal.dishes.map((d) => freshness(d, meal)));
   return kind === "any" ? fresh : (fresh + Number(matchesKind(meal, kind))) / 2;
 }
 
-/** 主菜を選んだのに、主食がない */
+/** Has a main dish but no staple */
 export const lacksStaple = ({ dishes }: Pick<Meal, "dishes">) =>
   dishes[0]?.role === "main" && !dishes.some((d) => d.role === "staple");
 
-/** 1食として成り立つ品の組み合わせか。1食分の品は1つだけ、主菜には副菜と主食を1つずつ足せる */
+/** Whether the dishes make a meal: one full meal alone, or a main with at most one side and one staple */
 export function isMeal(dishes: Offer[]): boolean {
   const count = (role: Offer["role"]) => dishes.filter((d) => d.role === role).length;
   if (dishes[0]?.role === "set") return dishes.length === 1;
   return dishes[0]?.role === "main" && count("main") === 1 && count("set") === 0 && count("side") <= 1 && count("staple") <= 1;
 }
 
-// 採点 ------------------------------------------------------------------
+// Scoring ------------------------------------------------------------------
 
 export type RatedMeal = Meal & { price: number; score: number; reason: ReasonCode | null };
 
-/** 候補の中での位置を 0〜1 にする。1 がいちばんよい */
+/** Maps a value to its position among the candidates, from 0 to 1. 1 is the best */
 function closenessIn(values: number[]): (value: number) => number {
   const finite = values.filter(Number.isFinite);
   const min = Math.min(...finite);
@@ -133,11 +133,11 @@ function closenessIn(values: number[]): (value: number) => number {
     !Number.isFinite(value) ? 0 : range === 0 ? 1 : Math.min(1, Math.max(0, 1 - (value - min) / range));
 }
 
-/** 1食を100点で採点する関数を作る。点は、同じ週の候補（pool）の中での比べ方で決まる */
+/** Makes a function that scores a meal out of 100, relative to the candidates of the same week (pool) */
 function createRater(pool: Meal[], conditions: SearchConditions, rules: PlanningRules) {
   const { kind, goal, priorities } = conditions;
   const { weights } = rules;
-  // 小さいほどよい値
+  // Smaller is better
   const measures = {
     nutrition: (meal: Meal) => distanceFromGoal(meal, goal),
     price: mealPrice,
@@ -162,10 +162,10 @@ function createRater(pool: Meal[], conditions: SearchConditions, rules: Planning
   };
   const all = pool.map(pointsOf);
   const usual = (code: ReasonCode) => average(all.map((points) => points[code]));
-  // 理由にするのは、利用者が選んだことだけ
+  // Only what the user chose can be a reason
   const reasons = (["nutrition", ...(kind === "any" ? [] : ["kind" as const]), ...priorities] satisfies ReasonCode[])
     .map((code) => ({ code, usual: usual(code) }));
-  // 注文の記録がまだないので、過去の注文と、最近食べていないことは、全商品に中間の点を付ける
+  // There is no order history yet, so every item gets the middle score for past orders and novelty
   const unknown = (weights.history + weights.novelty) / 2;
 
   return (meal: Meal): RatedMeal => {
@@ -181,11 +181,11 @@ function createRater(pool: Meal[], conditions: SearchConditions, rules: Planning
 
 const mealKey = (meal: Meal) => meal.dishes.map((d) => `${d.menuId}:${d.id}`).join(" ");
 
-/** 点の高い順。同点なら、安い、作業時間が短い、商品番号が小さい順 */
+/** Highest score first. Ties go to the cheaper, then the quicker, then the lower item ID */
 const byScore = (a: RatedMeal, b: RatedMeal) =>
   b.score - a.score || a.price - b.price || mealMinutes(a) - mealMinutes(b) || byText(mealKey(a), mealKey(b));
 
-/** 食べる日ごとに、組み合わせられる1食を点の高い順に並べる */
+/** The possible meals for each slot, highest score first */
 export function findCandidates(
   conditions: SearchConditions, stock: Offer[], slots: MealSlot[], rules: PlanningRules,
 ): { bySlot: RatedMeal[][]; rate: (meal: Meal) => RatedMeal } {
@@ -203,7 +203,7 @@ export function findCandidates(
     ].map((dish) => [dish]);
     const sides = pick((o) => o.role === "side");
     const staples = pick((o) => o.role === "staple");
-    // 主食が手に入る日は、主食も付ける
+    // Add a staple on days when one is available
     const combined = pick((o) => o.role === "main").flatMap((main) =>
       sides.flatMap((side) =>
         staples.length > 0 ? staples.map((staple) => [main, side, staple]) : [[main, side]],
@@ -215,9 +215,9 @@ export function findCandidates(
   return { bySlot: meals.map((list) => list.map(rate).sort(byScore)), rate };
 }
 
-// 1週間の決まり --------------------------------------------------------------
+// Rules for a week ---------------------------------------------------------
 
-/** 1週間に入れられない理由 */
+/** Why a meal does not fit in the week */
 export type Violation = "budget" | "providers" | "repeat" | "frozen" | "stock";
 
 type Week<M extends Meal> = {
@@ -231,7 +231,7 @@ export const weekTotal = (week: Pick<Week<Meal>, "price" | "shipping">) => week.
 
 type Limits = Pick<PlanningRules, "maxProviders" | "maxFrozen"> & { budget: number };
 
-/** 1食を足す。同じ主菜は週1回、お店の数、冷凍の回数、在庫、送料込みの予算を守れなければ、その理由を返す */
+/** Adds a meal. Returns the reason if it breaks a limit: one of each main a week, shops, frozen meals, stock, or budget with delivery */
 function addMeal<M extends Meal>(week: Week<M>, meal: M, limits: Limits): Week<M> | Violation {
   const main = meal.dishes[0]!.menuId;
   if (week.mains.includes(main)) return "repeat";
@@ -239,7 +239,7 @@ function addMeal<M extends Meal>(week: Week<M>, meal: M, limits: Limits): Week<M
   for (const dish of meal.dishes) {
     price += dish.price;
     if (!providers.includes(dish.providerId)) providers = [...providers, dish.providerId];
-    // 同じお店から同じ日に届く分は、送料が1回
+    // Dishes from one shop on the same day share one delivery fee
     const delivery = `${dish.providerId} ${dish.pickupDate}`;
     if (dish.method === "delivery" && !deliveries.includes(delivery)) {
       deliveries = [...deliveries, delivery];
@@ -255,7 +255,7 @@ function addMeal<M extends Meal>(week: Week<M>, meal: M, limits: Limits): Week<M
   return { meals: [...week.meals, meal], price, shipping, frozen, mains: [...week.mains, main], providers, deliveries, used };
 }
 
-/** 1週間分をまとめて確かめる */
+/** Checks a whole week */
 export function checkWeek<M extends Meal>(meals: M[], limits: Limits): Week<M> | Violation {
   let week = emptyWeek<M>();
   for (const meal of meals) {
@@ -266,7 +266,7 @@ export function checkWeek<M extends Meal>(meals: M[], limits: Limits): Week<M> |
   return week;
 }
 
-/** 送料の合計。決まりに合わない週でも数える */
+/** Total delivery fees, counted even for a week that breaks the rules */
 export function shippingOf(meals: Meal[]): number {
   const fees = new Map(
     meals.flatMap((m) => m.dishes).filter((d) => d.method === "delivery")
@@ -275,12 +275,12 @@ export function shippingOf(meals: Meal[]): number {
   return sum([...fees.values()]);
 }
 
-// 1週間を組む ---------------------------------------------------------------
+// Build a week -------------------------------------------------------------
 
-// 残す途中の組み合わせの数。多いほどよい献立が見つかるが、遅くなる
+// How many partial weeks to keep. More finds better plans but takes longer
 const KEEP_BEST = 16;
 const KEEP_CHEAPEST = 8;
-/** お店の組み合わせを全部ためすのは、この数のお店まで */
+/** Try every combination of shops only up to this many shops */
 const MAX_PROVIDERS_TRIED = 8;
 
 function combinations<T>(items: T[], size: number): T[][] {
@@ -288,7 +288,7 @@ function combinations<T>(items: T[], size: number): T[][] {
   return items.flatMap((item, i) => combinations(items.slice(i + 1), size - 1).map((rest) => [item, ...rest]));
 }
 
-/** 残りの日の候補と予算から見て、あと何食まで増やせそうかを、多めに見積もる */
+/** A generous estimate of how many more meals fit, from the remaining candidates and budget */
 function mostPossible(rest: RatedMeal[][], left: number): number {
   const cheapest = rest.flatMap((list) => (list.length ? [Math.min(...list.map((m) => m.price))] : []))
     .sort((a, b) => a - b);
@@ -304,7 +304,7 @@ function mostPossible(rest: RatedMeal[][], left: number): number {
 type Draft = Week<RatedMeal> & { score: number; possible: number };
 
 const minutesOf = (week: Week<RatedMeal>) => sum(week.meals.map(mealMinutes));
-/** 食数、点数の合計、安さ、作業時間、お店の少なさの順で比べる */
+/** Compares by number of meals, total score, price, work, then fewer shops */
 const byWeek = (a: Draft, b: Draft) =>
   b.possible - a.possible ||
   b.score - a.score ||
@@ -315,7 +315,7 @@ const byWeek = (a: Draft, b: Draft) =>
 const byCost = (a: Draft, b: Draft) =>
   b.possible - a.possible || weekTotal(a) - weekTotal(b) || byWeek(a, b);
 
-/** 早い日から順に1食ずつ足し、よい途中の組み合わせだけを残しながら進める */
+/** Adds one meal at a time from the earliest day, keeping only the best partial weeks */
 function searchWeek(bySlot: RatedMeal[][], limits: Limits): Draft {
   let drafts: Draft[] = [{ ...emptyWeek<RatedMeal>(), score: 0, possible: 0 }];
   bySlot.forEach((meals, i) => {
@@ -342,7 +342,7 @@ function searchWeek(bySlot: RatedMeal[][], limits: Limits): Draft {
   return drafts.sort(byWeek)[0]!;
 }
 
-/** 主菜ごとに、いちばん点の高い組み合わせと、いちばん安い組み合わせだけを残す */
+/** Keeps only the best-scoring and the cheapest combination for each main */
 function perMain(meals: RatedMeal[]): RatedMeal[] {
   return [...Map.groupBy(meals, (m) => m.dishes[0]!.menuId).values()].flatMap((same) => {
     const cheapest = same.reduce((a, b) => (b.price < a.price ? b : a));
@@ -352,7 +352,7 @@ function perMain(meals: RatedMeal[]): RatedMeal[] {
 
 export type BuiltPlan = { meals: RatedMeal[]; shipping: number; missing: number };
 
-/** 1週間の献立を組む。できるだけ多くの日を埋め、その中で点数の合計が高いものを選ぶ */
+/** Builds a week. Fills as many slots as possible, then picks the highest total score */
 export function buildPlan(
   conditions: SearchConditions, offers: Offer[], weekStart: string, rules: PlanningRules,
 ): BuiltPlan {
@@ -361,7 +361,7 @@ export function buildPlan(
   const { bySlot } = findCandidates(conditions, weekStock(offers, weekStart), slots, rules);
   const affordable = bySlot.map((meals) => meals.filter((m) => m.price <= maxPrice));
 
-  // お店の数に上限があるので、使うお店を先に決めてから組み、いちばんよい週を選ぶ
+  // The number of shops is limited, so fix the shops first, build a week for each set, and pick the best
   const offered = Map.groupBy(
     affordable.flat().flatMap((meal) => meal.dishes.map((d) => ({ id: d.providerId, score: meal.score }))),
     (d) => d.id,
@@ -380,12 +380,12 @@ export function buildPlan(
   return { meals: best.meals, shipping: best.shipping, missing: slots.length - best.meals.length };
 }
 
-// 調整する ----------------------------------------------------------------
+// Adjust -------------------------------------------------------------------
 
 /**
- * 安く、質を上げる、手間を減らす。選んだ要素がいちばんよくなるように、1食だけを替える。
- * candidates は meals と同じ並び。替えない食事の候補は、空にして渡す。
- * ほかの条件を守って替えられる食事がなければ null。
+ * Cheaper, better or less work. Replaces the one meal that improves the chosen factor the most.
+ * candidates is in the same order as meals. Pass an empty list for meals that must stay.
+ * Returns null if no meal can be replaced within the other conditions.
  */
 export function tuneWeek<M extends Meal>(
   meals: Meal[], candidates: M[][], by: Priority, conditions: Pick<SearchConditions, "kind" | "budget">,
@@ -404,18 +404,18 @@ export function tuneWeek<M extends Meal>(
       const week = checkWeek<Meal>(meals.with(index, meal), limits);
       if (typeof week === "string") continue;
       const gain = quickGain ?? before - weekTotal(week);
-      // 同じよさなら、早い日の、点の高い候補を残す
+      // On a tie, keep the earlier day and the higher-scoring candidate
       if (gain > (best?.gain ?? 0) + 1e-9) best = { index, meal, gain };
     }
   });
   return best;
 }
 
-// 商品を探す ----------------------------------------------------------------
+// Find items ---------------------------------------------------------------
 
 /**
- * 条件に合う商品を、料理ごとに1つだけ、栄養の目標に近い順に並べる。
- * 重視するものを選んでいれば、その点も足す。副菜と主食は、1食分の品と主菜のあとに出す。
+ * Items that match, one per dish on the menu, closest to the nutrition goal first.
+ * Chosen priorities add to the score. Sides and staples come after full meals and mains.
  */
 export function findItems(
   conditions: PanelConditions,

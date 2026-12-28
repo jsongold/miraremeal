@@ -7,7 +7,7 @@ import type { Preferences, Weekday } from "@/lib/types";
 import styles from "./chat.module.css";
 import type { PreferenceChoices } from "./load-choices";
 
-/** 好みの質問。1つずつ聞く */
+/** Preference questions, asked one at a time */
 export const STEPS = [
   "allergens", "days", "budget", "effort", "priorities", "goal", "freshMethod", "area", "weekly",
 ] as const;
@@ -23,7 +23,7 @@ export function Bubble({ children }: { children: React.ReactNode }) {
   return <p><span className={styles.hidden}>{you}: </span>{children}</p>;
 }
 
-/** 選んである答えの呼び名 */
+/** The name of the chosen answer */
 export function answerTo(step: Step, prefs: Preferences, { areas, efforts, allergens }: PreferenceChoices, m: Messages): string {
   switch (step) {
     case "days": return m.days(prefs);
@@ -40,7 +40,7 @@ export function answerTo(step: Step, prefs: Preferences, { areas, efforts, aller
   }
 }
 
-/** 質問への答えのボタン。いくつも選べる質問は「次へ」で、ほかは押すとすぐ答えになる */
+/** Answer buttons. Questions with several answers have a Next button, the others are answered by one press */
 export function Answers({ step, prefs, choices: { budgets, areas, allergens, efforts }, submitLabel, onChange, onAnswer }: {
   step: Step;
   prefs: Preferences;

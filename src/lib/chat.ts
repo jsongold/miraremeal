@@ -19,9 +19,9 @@ import type {
 const WEEKS_AHEAD = 4;
 const BUDGET_STEP = 100;
 
-// 読む -------------------------------------------------------------------
+// Read ---------------------------------------------------------------------
 
-// 保存する1件。文章があるのは、利用者が書いたものだけ。excluded はアレルゲンの id
+// One message to store. Only messages the user wrote have text. excluded holds allergen IDs
 type NewMessage =
   | { kind: "text"; body: string }
   | { kind: "request"; payload: { conditions: PanelConditions } }
@@ -39,7 +39,7 @@ type NewMessage =
   | { kind: "no-result"; payload: { hint: Shortage | ItemsHint; excluded: string[] } };
 type MessageRow = { id: string; createdAt: Date } & NewMessage;
 
-// 期限を過ぎた食事も、チャットの記録として返す。注文できるかは orderDeadline で決まる
+// Meals past their deadline are returned too, as a record of the chat. orderDeadline decides whether they can be ordered
 export async function getChat(userId: string, locale: Locale): Promise<ChatEntry[]> {
   const sql = db();
   const messages = await sql<MessageRow[]>`
@@ -96,7 +96,7 @@ export async function getChat(userId: string, locale: Locale): Promise<ChatEntry
   });
 }
 
-// 候補を探す ---------------------------------------------------------------
+// Find candidates ----------------------------------------------------------
 
 /**
  * The first of the next 4 weeks that fills every wanted meal, or else the week that fills the most.
@@ -126,14 +126,14 @@ async function findWeek(
   return best;
 }
 
-// 結果の中身を作る ------------------------------------------------------------
+// Build the result ---------------------------------------------------------
 
 function pickedFrom(meals: Pick<PlanMeal, "mealTime">[]): Picked {
   const times = (["lunch", "dinner"] satisfies MealTime[]).filter((time) => meals.some((m) => m.mealTime === time));
   return { count: meals.length, meals: times };
 }
 
-/** 足りない食数と理由。パネルで探したときだけ、ゆるめられる条件も伝える（おすすめでは増額をすすめない） */
+/** How many meals are missing and why. Only panel searches suggest what to loosen (suggestions never push a bigger budget) */
 function findShortage(
   source: Plan["source"],
   conditions: SearchConditions,
@@ -147,7 +147,7 @@ function findShortage(
   const missingAt = (budget: number) => buildPlan({ ...conditions, budget }, offers, weekStart, rules).missing;
   const { bySlot } = findCandidates(conditions, offers, slots, rules);
 
-  // いちばん高い食事と送料を毎回払える予算なら、これ以上増やしても結果は変わらない
+  // With enough budget for the priciest meal and delivery every time, more money changes nothing
   const priciest = Math.max(0, ...bySlot.flat().map((m) => m.price + m.dishes.reduce((sum, d) => sum + d.shippingFee, 0)));
   const maxSteps = Math.max(0, Math.ceil((priciest * slots.length - conditions.budget) / BUDGET_STEP));
   const unfillable = Math.min(missing, missingAt(conditions.budget + maxSteps * BUDGET_STEP));
@@ -168,7 +168,7 @@ function findShortage(
   return { missing, budget: conditions.budget, overBudget, extraBudget, noOffer, noVariety, maxProviders: rules.maxProviders };
 }
 
-/** 手間の上限と受け取り方を1つずつゆるめ、増える数を調べる。アレルギーと予算はゆるめない */
+/** Loosens the effort limit and the receiving method one at a time and counts the gain. Never loosens allergens or budget */
 async function findLoosenings(
   prefs: Preferences,
   conditions: SearchConditions,
@@ -195,7 +195,7 @@ async function findLoosenings(
   return found;
 }
 
-/** 商品が1つも合わないときに、1つだけ変えれば見つかる条件を探す */
+/** When no item matches, finds the single change that would find some */
 async function findHint(
   prefs: Preferences,
   conditions: SearchConditions,
@@ -213,7 +213,7 @@ async function findHint(
   return count > 0 ? { type: "kind", count } : { type: "none" };
 }
 
-// 書く -------------------------------------------------------------------
+// Write --------------------------------------------------------------------
 
 async function addMessage(
   tx: TransactionSql,
@@ -228,7 +228,7 @@ async function addMessage(
     values (${userId}, ${message.kind}, ${body}, ${tx.json(payload)}, ${now})`;
 }
 
-/** 提案とチャットの1件を保存する。その週のおすすめがすでにあれば、何もしない */
+/** Stores a proposal and its chat message. Does nothing if the week already has a suggestion */
 async function addProposal(
   tx: TransactionSql,
   userId: string,
@@ -252,7 +252,7 @@ async function addProposal(
   });
 }
 
-/** 登録した好みで1週間分を組むときの条件 */
+/** The conditions for building a week from the saved preferences */
 export function weeklyConditions(prefs: Preferences): PanelConditions {
   return {
     mode: "plan",
@@ -267,7 +267,7 @@ export function weeklyConditions(prefs: Preferences): PanelConditions {
   };
 }
 
-/** その週のおすすめを、まだなければ1つだけ作る */
+/** Makes the suggestion for the week, once */
 export async function ensureWeeklySuggestion(
   userId: string,
   prefs: Preferences,
@@ -292,7 +292,7 @@ export async function ensureWeeklySuggestion(
   );
 }
 
-/** 操作パネルの条件で探し、結果を新しいカードとして足す。前の提案と登録した条件は変えない */
+/** Searches with the panel conditions and adds the result as a new card. Leaves earlier proposals and preferences alone */
 export async function searchByPanel(
   userId: string,
   prefs: Preferences,
@@ -329,7 +329,7 @@ export async function searchByPanel(
   });
 }
 
-/** 文章を保存し、操作パネルを案内する。文章の読み取り（生成AI）はあとで足す */
+/** Stores the text and points to the panel. Reading the text with generative AI comes later */
 export async function sendText(userId: string, text: string): Promise<void> {
   const now = new Date();
   await db().begin(async (tx) => {

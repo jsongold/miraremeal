@@ -9,11 +9,11 @@ import styles from "./chat.module.css";
 import type { PreferenceChoices } from "./load-choices";
 import { Answers, answerTo, Bubble, type Step, STEPS } from "./question";
 
-/** 会話の中で、好みを1つずつ変える。答えるとすぐ保存する */
+/** Changes preferences one at a time in the conversation. Saves each answer right away */
 export function PreferenceTalk({ prefs, choices, first, onClose }: {
   prefs: Preferences;
   choices: PreferenceChoices;
-  /** 最初から開いておく質問 */
+  /** The question to open first */
   first: Step | null;
   onClose: () => void;
 }) {

@@ -14,18 +14,18 @@ import type {
   LevelOption, Meal, MealSlot, Offer, Plan, PlanChange, PlanMeal, PlanNotice, PlanningRules, Preferences, Priority,
 } from "./types";
 
-// 献立の提案。中身を変えるたびに新しい版を作り、古い版は変えられなくする。
+// Meal plan proposals. Every change makes a new version, and old versions can no longer change.
 
-/** 商品を入れる先として見せる献立の数 */
+/** How many plans to offer as places to put an item */
 const MAX_PLACEMENT_PLANS = 3;
 
-// 読む -------------------------------------------------------------------
+// Read ---------------------------------------------------------------------
 
 type ProposalRow = Omit<Plan, "meals" | "total" | "missing" | "gone" | "repriced" | "notice">;
 type LineRow = MealSlot & Pick<PlanMeal, "price" | "score" | "reason"> & { proposalId: string; offerId: string };
 type EventRow = { proposalId: string; action: PlanNotice["action"]; result: object };
 
-/** 本人の提案の、最新の版だけを返す */
+/** Returns only the latest version of the user's own proposals */
 export async function getPlans(userId: string, groupIds: string[], locale: Locale): Promise<Plan[]> {
   const sql = db();
   const proposals = await sql<ProposalRow[]>`
@@ -51,7 +51,7 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
   return proposals.map((proposal) => {
     const ownLines = linesByProposal.get(proposal.proposalId) ?? [];
     const byMeal = Map.groupBy(ownLines, (l) => `${l.date} ${l.mealTime}`);
-    // お店が提供をやめた品は offer_details に出ない。1品でも欠けた食事は見せず、足りない食数に数える
+    // Dishes the shop no longer offers are not in offer_details. Hide a meal with any missing dish and count it as missing
     const meals = [...byMeal.values()].flatMap((rows): PlanMeal[] => {
       const dishes = rows.flatMap((l) => offerById.get(l.offerId) ?? []);
       if (dishes.length < rows.length) return [];
@@ -71,7 +71,7 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
   });
 }
 
-/** 保存中の献立。始まる週の順 */
+/** Saved plans, by starting week */
 export async function getSavedPlans(userId: string, locale: Locale): Promise<Plan[]> {
   const rows = await db()<{ groupId: string }[]>`
     select group_id from proposals
@@ -80,7 +80,7 @@ export async function getSavedPlans(userId: string, locale: Locale): Promise<Pla
   return plans.sort((a, b) => (a.weekStart < b.weekStart ? -1 : a.weekStart > b.weekStart ? 1 : 0));
 }
 
-/** 本人の、まだ有効な最新の版。なければ null */
+/** The user's own latest version if it is still valid, or else null */
 export async function getCurrentPlan(userId: string, proposalId: string, locale: Locale): Promise<Plan | null> {
   const [row] = await db()<{ groupId: string }[]>`
     select group_id from proposals where id = ${proposalId} and user_id = ${userId}`;
@@ -89,14 +89,14 @@ export async function getCurrentPlan(userId: string, proposalId: string, locale:
   return plan && plan.proposalId === proposalId && plan.status === "proposed" ? plan : null;
 }
 
-// 書く -------------------------------------------------------------------
+// Write --------------------------------------------------------------------
 
 type NewVersion = Pick<Plan, "groupId" | "source" | "weekStart" | "conditions" | "meals" | "shipping"> & {
   version: number;
   savedAt: Date | null;
 };
 
-/** 版を1つ保存する。その週のおすすめがすでにあれば、何もせず null を返す */
+/** Stores a version. Returns null and does nothing if the week already has a suggestion */
 export async function insertProposal(
   tx: TransactionSql, userId: string, now: Date, proposal: NewVersion,
 ): Promise<string | null> {
@@ -125,12 +125,12 @@ async function addEvent(
     values (${proposalId}, ${action}, ${tx.json({ ...result })}, ${now})`;
 }
 
-/** 変えられなかった理由。stale は、古い版か、見送った提案 */
+/** Why it could not be changed. stale means an old version or a skipped proposal */
 export type ReviseFailure = "stale" | "unavailable" | "last" | Violation;
 
 type Revision = { slot: MealSlot; meal: PlanMeal | null };
 
-/** 今の版の1食を替えるか外し、新しい版を作る。decide が null を返したら、版は変えずに記録だけ残す */
+/** Replaces or removes one meal and makes a new version. If decide returns null, only records the attempt */
 async function revise(
   userId: string,
   proposalId: string,
@@ -144,7 +144,7 @@ async function revise(
   if (typeof revision === "string") return revision;
 
   return db().begin(async (tx) => {
-    // 同時に2回押されても、版は1つずつ進める
+    // Advance one version at a time, even when pressed twice at once
     const [locked] = await tx<{ version: number; savedAt: Date | null }[]>`
       select version, saved_at from proposals
       where id = ${proposalId} and user_id = ${userId} and status = 'proposed' for update`;
@@ -157,7 +157,7 @@ async function revise(
     const old = plan.meals.find((m) => sameSlot(m, slot))!;
     const meals = plan.meals.flatMap((m) => (m === old ? (meal ? [meal] : []) : [m]));
     const shipping = shippingOf(meals);
-    // 価格はお店が変えることがあるので、新しい版は今の価格で数え直す
+    // Shops can change prices, so a new version is counted at the current prices
     const total = meals.reduce((sum, m) => sum + mealPrice(m), 0) + shipping;
     const change: PlanChange = {
       date: slot.date, mealTime: slot.mealTime, priceDiff: total - plan.total,
@@ -174,7 +174,7 @@ async function revise(
 
 const limitsOf = (plan: Plan, rules: PlanningRules) => ({ ...rules, budget: plan.conditions.budget });
 
-/** 週全体を、安く、質を上げる、手間を減らす。いちばん効く1食だけを替える */
+/** Makes the whole week cheaper, better or less work by replacing the one meal that helps the most */
 export async function tunePlan(
   userId: string, prefs: Preferences, proposalId: string, by: Priority, now = new Date(),
 ): Promise<ReviseFailure | null> {
@@ -182,7 +182,7 @@ export async function tunePlan(
     const rules = await getPlanningRules();
     const { conditions, meals, weekStart } = plan;
     const stock = weekStock(await findWeekOffers(prefs, conditions, weekStart, now, DEFAULT_LOCALE), weekStart);
-    // 替えない食事も含めて、今注文できて、今の好みに合うものだけにする
+    // Every meal, even those that stay, must be orderable now and match the current preferences
     const available = new Set(stock.map((o) => o.id));
     if (!meals.every((m) => m.dishes.every((d) => available.has(d.id)))) return "unavailable";
     const { bySlot } = findCandidates(conditions, stock, meals, rules);
@@ -195,7 +195,7 @@ export async function tunePlan(
 const maxMealPrice = ({ conditions, weekStart }: Plan, rules: PlanningRules) =>
   (conditions.budget / wantedSlots(conditions, weekStart).length) * rules.maxPriceRatio;
 
-/** 1食を、利用者が選んだ品に替える */
+/** Replaces a meal with the dishes the user chose */
 export async function replaceMeal(
   userId: string, prefs: Preferences, proposalId: string, slot: MealSlot, offerIds: string[], now = new Date(),
 ): Promise<ReviseFailure | null> {
@@ -213,7 +213,7 @@ export async function replaceMeal(
   });
 }
 
-/** 今の価格と送料で新しい版を作り、その番号を返す。お店が提供をやめた食事は外す。古い版なら null */
+/** Makes a new version at the current prices and fees and returns its ID. Drops meals no longer offered. null for an old version */
 export async function repricePlan(userId: string, proposalId: string, now = new Date()): Promise<string | null> {
   const plan = await getCurrentPlan(userId, proposalId, DEFAULT_LOCALE);
   if (!plan || plan.meals.length === 0) return null;
@@ -230,8 +230,8 @@ export async function repricePlan(userId: string, proposalId: string, now = new 
 }
 
 /**
- * 登録前に選んだ献立を、ログインした会員に移す。選んだ1つだけで、ほかの会話は移さない。
- * guestId は、確かめた Cookie から読んだものだけを渡す。
+ * Moves the plan a guest chose to the member who logged in. Moves only that plan, not the rest of the chat.
+ * Only pass a guestId read from a verified cookie.
  */
 export async function movePlan(guestId: string, memberId: string, proposalId: string): Promise<void> {
   await db().begin(async (tx) => {
@@ -239,7 +239,7 @@ export async function movePlan(guestId: string, memberId: string, proposalId: st
       select p.group_id from proposals p join profiles g on g.id = p.user_id and g.email is null
       where p.id = ${proposalId} and p.user_id = ${guestId} and p.status = 'proposed' for update of p`;
     if (!row) return;
-    // おすすめは週に1つだけなので、会員のおすすめと重ならないよう、自分で探した献立として移す
+    // There is one suggestion a week, so move it as a searched plan to avoid clashing with the member's own
     await tx`
       update proposals set user_id = ${memberId}, source = 'panel', conditions = case conditions ->> 'method'
         when 'registered' then conditions || '{"method": "any"}' else conditions end
@@ -248,14 +248,14 @@ export async function movePlan(guestId: string, memberId: string, proposalId: st
       insert into chat_messages (user_id, kind, payload)
       select ${memberId}, kind, payload from chat_messages
       where user_id = ${guestId} and kind = 'proposal' and payload ->> 'groupId' = ${row.groupId}`;
-    // 会員がまだ好みを答えていなければ、登録前の好みを使う。除くアレルゲンを落とさないため
+    // If the member has no preferences yet, use the guest's, so that excluded allergens are not lost
     await tx`
       insert into preferences select (jsonb_populate_record(p, jsonb_build_object('user_id', ${memberId}::uuid))).*
       from preferences p where user_id = ${guestId} on conflict (user_id) do nothing`;
   });
 }
 
-/** 1食を外す。最後の1食は外せない（見送りを使う） */
+/** Removes a meal. The last one cannot be removed (skip the plan instead) */
 export async function removeMeal(
   userId: string, proposalId: string, slot: MealSlot, now = new Date(),
 ): Promise<ReviseFailure | null> {
@@ -265,7 +265,7 @@ export async function removeMeal(
   });
 }
 
-/** 保存する、または保存から外す。価格と在庫は確保しない */
+/** Saves or unsaves. Does not reserve prices or stock */
 export async function savePlan(
   userId: string, proposalId: string, saved: boolean, now = new Date(),
 ): Promise<ReviseFailure | null> {
@@ -279,7 +279,7 @@ export async function savePlan(
   });
 }
 
-/** 今週は見送る。本人の、まだ有効な提案だけを変える */
+/** Skips this week. Only changes the user's own valid proposal */
 export async function dismissPlan(
   userId: string, proposalId: string, now = new Date(),
 ): Promise<ReviseFailure | null> {
@@ -293,15 +293,15 @@ export async function dismissPlan(
   });
 }
 
-// 商品を献立に入れる画面 ----------------------------------------------------------
+// Put an item into a plan --------------------------------------------------
 
 export type Placement = {
   plan: Pick<Plan, "proposalId" | "source" | "weekStart" | "saved">;
-  /** problem は、入れると守れなくなる週の決まり */
+  /** problem is the weekly rule that adding it would break */
   meals: { meal: PlanMeal; offerId: string; problem: Violation | null }[];
 };
 
-/** その料理を入れられる、本人の提案と食事。献立の条件、在庫、除くアレルゲンに合う日だけを返す */
+/** The user's proposals and meals that can take the dish. Only days that fit the plan's conditions, stock and allergens */
 export async function getPlacements(
   userId: string, prefs: Preferences, menuId: string, locale: Locale, now = new Date(),
 ): Promise<Placement[]> {
@@ -317,7 +317,7 @@ export async function getPlacements(
       .filter((o) => o.menuId === menuId);
     const meals = plan.meals.flatMap((meal) => {
       const offer = offers.find((o) => canEat(o, meal));
-      // 副菜と主食は、主菜のある食事にだけ足せる
+      // Sides and staples only go with a main
       const fits = offer && (offer.role === "set" || offer.role === "main" || meal.dishes[0]!.role === "main");
       if (!fits || meal.dishes.some((d) => d.menuId === menuId)) return [];
       const changed: Meal = { ...meal, dishes: withDish(meal.dishes, offer, []) };
@@ -332,14 +332,14 @@ export async function getPlacements(
     .sort((a, b) => order.indexOf(groupOf.get(a.plan.proposalId)!) - order.indexOf(groupOf.get(b.plan.proposalId)!));
 }
 
-// 1食を変える画面 -------------------------------------------------------------
+// Edit a meal --------------------------------------------------------------
 
 export type MealEditorData = {
   plan: Plan;
   meal: PlanMeal;
-  /** その日に選べる品 */
+  /** What can be chosen for the day */
   offers: Offer[];
-  /** 自動で選ぶときの候補。点の高い順 */
+  /** Candidates for automatic choices, highest score first */
   candidates: Meal[];
   levels: LevelOption[];
   rules: Pick<PlanningRules, "maxProviders" | "maxFrozen">;

@@ -8,12 +8,12 @@ import { TEXT_MAX } from "./conditions";
 
 type Props = {
   pending: boolean;
-  /** 送れなかったら false を返す。書いた文は入力欄に戻る */
+  /** Returns false if sending failed, and the text goes back into the input */
   onSend: (text: string) => Promise<boolean>;
   onOpenPanel?: (opener: HTMLElement) => void;
 };
 
-/** 画面の下の入力欄 */
+/** The input at the bottom of the screen */
 export function Composer({ pending, onSend, onOpenPanel }: Props) {
   const m = useMessages().chat;
   const [text, setText] = useState("");
@@ -39,7 +39,7 @@ export function Composer({ pending, onSend, onOpenPanel }: Props) {
           placeholder={m.placeholder}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            // Safari では、変換を決める Enter の isComposing が false になり、keyCode だけが 229 になる
+            // In Safari, the Enter that confirms a conversion has isComposing false, and only keyCode 229 tells
             if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
             e.preventDefault();
             void submit();

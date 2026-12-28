@@ -17,7 +17,7 @@ import styles from "./meal-editor.module.css";
 const totalOf = (meals: Meal[]) => meals.reduce((sum, m) => sum + mealPrice(m), 0) + shippingOf(meals);
 const idsOf = (meal: Meal) => meal.dishes.map((d) => d.id).sort().join();
 
-/** adding は、商品の画面から入れに来た品。主菜と副菜を選び直し、価格と手間の差を見ながら、1食の中身を決める */
+/** Pick the main and sides of a meal while seeing the change in price and work. adding is a dish brought from the item page */
 export function MealEditor({ plan, meal, offers, candidates, levels, rules, adding }: MealEditorData & { adding?: Offer }) {
   const messages = useMessages();
   const m = messages.meal;
@@ -51,7 +51,7 @@ export function MealEditor({ plan, meal, offers, candidates, levels, rules, addi
     setError(null);
   }
 
-  /** 1食分の品なら1つだけ、主菜なら、今の副菜と主食を残す。なければ候補に合わせる */
+  /** A full meal stands alone. A main keeps the current side and staple, or else follows the candidates */
   function chooseMain(next: Offer) {
     choose(withDish(dishes, next, candidates));
   }
@@ -61,7 +61,7 @@ export function MealEditor({ plan, meal, offers, candidates, levels, rules, addi
     if (best && next !== level) chooseMain(best);
   }
 
-  /** 副菜と主食は、それぞれ1つまで */
+  /** At most one side and one staple */
   function toggle(offer: Offer) {
     choose(extras.some((d) => d.id === offer.id)
       ? dishes.filter((d) => d.id !== offer.id)

@@ -1,4 +1,4 @@
--- 会員の届け先。1人に1つ。生成AIや外部のサービスには送らない（SE-04）
+-- Delivery addresses, one per member. Never sent to generative AI or outside services (SE-04)
 create table delivery_addresses (
   user_id uuid primary key references profiles (id) on delete cascade,
   name text not null check (name <> ''),
@@ -10,5 +10,5 @@ create table delivery_addresses (
 );
 alter table delivery_addresses enable row level security;
 
--- 購入の確認で示す条件。creditDays は、リセールが売れたときの残高を使える日数
+-- Terms shown in the order review. creditDays is how long credit from a resale can be used
 insert into settings (key, value) values ('checkout', '{"creditDays": 90}');

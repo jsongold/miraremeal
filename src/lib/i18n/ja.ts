@@ -9,7 +9,7 @@ import type {
   DateString, Effort, ItemsHint, Loosening, MealTime, Method, NutritionGoal, Offer, PanelConditions, PlanNotice, Priority, ReasonCode, Shortage, Weekday,
 } from "../types";
 
-// 画面に出す日本語。ほかの言語は、この形（Messages）に合わせて書く。
+// Japanese text for the UI. Other languages follow this shape (Messages).
 
 const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"];
 const mealTimes: Record<MealTime, string> = { lunch: "昼", dinner: "夜" };
@@ -20,7 +20,7 @@ const priorityNames: Record<Priority, string> = { price: "価格", quality: "品
 const storages: Record<Offer["storageId"], string> = { ambient: "常温", chilled: "冷蔵", frozen: "冷凍" };
 type EffortNames = Record<Effort, string>;
 
-/** 重視するもの、手間の上限、受け取り方。選んでいないものは書かない */
+/** Priorities, effort limit and receiving method. Leaves out what is not chosen */
 const conditionDetails = ({ priorities, maxEffort, method }: PanelConditions, efforts: EffortNames) => [
   ...(priorities.length ? [`${priorities.map((p) => priorityNames[p]).join("と")}を重視`] : []),
   `手間は「${efforts[maxEffort]}」まで`,
@@ -36,7 +36,7 @@ const nutritionReasons: Record<NutritionGoal, string> = {
   balance: "栄養が目安に近い", protein: "たんぱく質が多め", salt: "塩分が少なめ", kcal: "カロリーが控えめ",
 };
 
-/** 変えたあとの、価格と手間の差 */
+/** The change in price and work after an edit */
 const difference = ({ priceDiff, minutesDiff }: { priceDiff: number; minutesDiff: number }) => {
   const price = priceDiff === 0 ? "値段は同じ" : `${yen(Math.abs(priceDiff))}${priceDiff < 0 ? "安く" : "高く"}なり`;
   const minutes =
@@ -46,7 +46,7 @@ const difference = ({ priceDiff, minutesDiff }: { priceDiff: number; minutesDiff
 const tunings: Record<Priority, string> = { price: "安く", quality: "質を上げる", ease: "手間を減らす" };
 
 const yen = (amount: number) => `${amount.toLocaleString("ja-JP")}円`;
-/** 1/4(月) */
+/** Date with the weekday in parentheses */
 const date = (day: DateString) => `${monthAndDay(day).join("/")}(${WEEKDAYS[weekdayOf(day)]})`;
 const dateTime = (at: Date) => `${date(jstDate(at))} ${jstTime(at)}`;
 const days = (list: Weekday[]) =>
@@ -59,18 +59,18 @@ const conditionDays = ({ lunchDays, dinnerDays }: Pick<PanelConditions, "lunchDa
   ].join("と");
 
 export const ja = {
-  /** 文と文の間に入れる文字 */
+  /** What goes between sentences */
   sentenceGap: "",
   list: (items: string[]) => items.join("、"),
   yen,
   date,
   dateTime,
   dayAndMeal: (day: DateString, meal: MealTime) => `${monthAndDay(day).join("/")} ${mealTimes[meal]}`,
-  /** 月〜金の昼 */
+  /** Monday to Friday lunch, and so on */
   days: conditionDays,
   weekdays: WEEKDAYS,
   weekdayNames: WEEKDAYS.map((day) => `${day}曜`),
-  /** 小さな曜日ボタンに出す文字 */
+  /** Text for the small day buttons */
   weekdayButtons: WEEKDAYS,
   mealTimes,
   kinds,
@@ -85,7 +85,7 @@ export const ja = {
     retry: "もう一度試す",
     description: "近くのお店の食事を、1週間分まとめて予約できます。", language: "言語",
   },
-  // メニューの日本語での名前は、まだ決まっていない
+  // The Japanese names of the menu tabs are not decided yet
   nav: { label: "メイン", chat: "Chat", search: "Search", orders: "Orders", me: "My page" },
 
   login: {
@@ -157,7 +157,7 @@ export const ja = {
     support: "問い合わせ",
   },
 
-  /** はじめて開いたときの会話 */
+  /** The conversation on the first visit */
   first: {
     greeting: "何を食べたいですか？",
     lead: "価格・品質・手間のバランスから、あなたに合う1週間の献立を提案し、そのまま購入へ進める機能です。",
@@ -225,7 +225,7 @@ export const ja = {
     editMeal: (day: DateString, meal: MealTime, name: string) => `${date(day)}の${mealTimes[meal]}、${name}を変える`,
     editHint: "食事を押すと、中身を変えられます。",
     fresh: "できたて",
-    /** 1食の作業時間の合計 */
+    /** Total work for one meal */
     work: (minutes: number, cooking: boolean) => (cooking ? `加熱が必要、${minutes}分` : `温める、${minutes}分`),
     extras: (names: string[]) => `＋${names.join("、")}`,
     noStaple: "主食は含まれません",
@@ -293,7 +293,7 @@ export const ja = {
       ].join("、"),
   },
 
-  /** 1食の中身を変える画面 */
+  /** The screen for changing what is in a meal */
   meal: {
     title: (day: DateString, meal: MealTime) => `${WEEKDAYS[weekdayOf(day)]}曜の${mealTimes[meal]}`,
     level: "食事の種類",
@@ -414,7 +414,7 @@ export const ja = {
       valid: "注文済み", shipped: "発送済み", on_sale: "リセール中", received: "受け取り済み", sold: "リセール済み",
       expired: "失効", refunded: "返金済み", saved: "保存中",
     } as Record<RightStatus | "saved", string>,
-    /** カレンダーの日に収まる長さ */
+    /** Short enough for a calendar day */
     shortStatus: {
       valid: "注文済", shipped: "発送済", on_sale: "出品中", received: "済み", sold: "売れた", expired: "失効",
       refunded: "返金", saved: "保存中",
@@ -500,7 +500,7 @@ export const ja = {
       [name, `〒${postalCode.slice(0, 3)}-${postalCode.slice(3)} ${address}`, building, phone].filter(Boolean),
   },
 
-  /** チャットに出る、システムの文 */
+  /** System text shown in the chat */
   talk: {
     request: (c: PanelConditions, efforts: EffortNames) =>
       [
@@ -526,9 +526,9 @@ export const ja = {
         ? [`${noVariety}食分は、料理の種類が足りません（同じ料理は週1回、お店は週${maxProviders}つまでにしています）。`]
         : []),
     ],
-    loosening: (hint: Loosening, efforts: EffortNames, unit: "食" | "件") =>
-      hint.type === "effort" ? `手間の上限を「${efforts[hint.effort]}」にすると、${hint.count}${unit}増やせます。`
-      : `受け取りを「どちらでも」にすると、${hint.count}${unit}増やせます。`,
+    loosening: (hint: Loosening, efforts: EffortNames, unit: "meal" | "item") =>
+      hint.type === "effort" ? `手間の上限を「${efforts[hint.effort]}」にすると、${hint.count}${unit === "meal" ? "食" : "件"}増やせます。`
+      : `受け取りを「どちらでも」にすると、${hint.count}${unit === "meal" ? "食" : "件"}増やせます。`,
     itemsHint: (hint: Exclude<ItemsHint, Loosening>) =>
       hint.type === "budget" ? `1品の予算を${yen(hint.price)}にすると見つかります。`
       : hint.type === "kind" ? `料理を「${kinds.any}」にすると、${hint.count}件見つかります。`

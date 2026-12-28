@@ -44,7 +44,7 @@ export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
       change={typeof change === "string" ? change : null}
     >
       {entries.map((entry, i) => {
-        // 検索の結果は、必ず依頼のすぐ次に並ぶ
+        // A search result always comes right after its request
         const before = entries[i - 1];
         const searched = before?.kind === "request" ? before.conditions : undefined;
         return <Entry key={entry.id} entry={entry} now={now} searched={searched} savedMenus={savedMenus} />;

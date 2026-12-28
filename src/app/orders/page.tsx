@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).orders.title };
 }
 
-/** 注文済み、保存中、カレンダー */
+/** Ordered, saved and calendar */
 export default async function OrdersPage({ searchParams }: PageProps<"/orders">) {
   const [{ userId, prefs }, locale, messages, params] = await Promise.all([
     getViewer(), getLocale(), getMessages(), searchParams,
@@ -36,7 +36,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     getSavedPlans(userId, locale),
   ]);
   const open = rights.filter(isOpen);
-  // 選んでいなければ、注文した食事があるときは注文済み、ないときは保存中を見せる
+  // If none is chosen, show ordered meals when there are any, or else saved ones
   const view = chosen ?? (open.length > 0 ? "ordered" : "saved");
 
   return (

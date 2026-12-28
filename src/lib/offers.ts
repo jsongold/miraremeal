@@ -22,7 +22,7 @@ const toOffer = ({ translatedSteps, ...offer }: OfferRow): Offer => ({
   ...offer, cookingSteps: translatedSteps.length > 0 ? translatedSteps : offer.cookingSteps,
 });
 
-/** 番号で探す。期限を過ぎた品も返す */
+/** Finds offers by ID, including those past their deadline */
 export async function getOffers(ids: string[], locale: Locale): Promise<Offer[]> {
   const rows = await db()<OfferRow[]>`
     select ${offerColumns(locale)} from offer_details where id = any(${ids}::uuid[])
@@ -30,7 +30,7 @@ export async function getOffers(ids: string[], locale: Locale): Promise<Offer[]>
   return rows.map(toOffer);
 }
 
-/** 受取エリアが違い、受け取れない品 */
+/** Offers that belong to another area and cannot be received */
 export async function findOutOfArea(ids: string[], areaId: string): Promise<Set<string>> {
   const rows = await db()<{ id: string }[]>`
     select id from offer_details o where id = any(${ids}::uuid[]) and (area_id <> ${areaId}
@@ -40,8 +40,8 @@ export async function findOutOfArea(ids: string[], areaId: string): Promise<Set<
 }
 
 /**
- * from から until の前日までに受け取れて、今注文できる品。
- * 除くアレルゲン、手間の上限、期限、在庫、配送できる地域は、どの設定でもここで必ず守る。
+ * Offers that can be received from `from` until the day before `until`, and ordered now.
+ * Excluded allergens, effort limit, deadlines, stock and delivery areas are always enforced here, whatever the settings.
  */
 export async function findOffers(
   prefs: Pick<Preferences, "areaId" | "excludedAllergens">,
@@ -65,7 +65,7 @@ export async function findOffers(
       and not allergens && ${prefs.excludedAllergens}::text[]
     order by pickup_start, id`;
   const offers = rows.map(toOffer);
-  // できたては店でも配送でも受け取れるとき、登録した受け取り方だけを残す
+  // When a fresh meal can be both picked up and delivered, keep only the saved method
   const freshKey = (o: Offer) => `${o.menuId} ${o.pickupDate} ${o.mealTime}`;
   const registered = new Set(
     offers.filter((o) => o.level === 4 && o.method === conditions.freshMethod).map(freshKey),
@@ -73,7 +73,7 @@ export async function findOffers(
   return offers.filter((o) => o.level < 4 || o.method === conditions.freshMethod || !registered.has(freshKey(o)));
 }
 
-/** その週（月曜始まり）の食事に使える品。前の週に届く分も含む */
+/** Offers for meals in the week starting on Monday, including those delivered the week before */
 export const findWeekOffers = (
   prefs: Pick<Preferences, "areaId" | "excludedAllergens">,
   conditions: Pick<SearchConditions, "maxEffort" | "method" | "freshMethod">,
@@ -87,7 +87,7 @@ export async function listLevels(locale: Locale): Promise<LevelOption[]> {
     from levels order by id`;
 }
 
-/** 商品の画面にだけ出す情報 */
+/** Details shown only on the item page */
 export type OfferDetails = Offer & {
   allergenNames: string[];
   ingredients: string;
@@ -97,7 +97,7 @@ export type OfferDetails = Offer & {
   providerAddress: string;
 };
 
-/** 商品1つ。お店が提供をやめていれば null */
+/** One item, or null if the shop no longer offers it */
 export async function getOfferDetails(id: string, locale: Locale): Promise<OfferDetails | null> {
   const [[offer], [more]] = await Promise.all([
     getOffers([id], locale),

@@ -34,7 +34,7 @@ function Choices<T extends string>({ label, options, isChosen, onPick, children 
 function Days({ meal, days, locked, onChange }: {
   meal: MealTime;
   days: Weekday[];
-  /** 残りが1日だけのとき。その日は外せない */
+  /** True when only one day is left. That day cannot be removed */
   locked: boolean;
   onChange: (days: Weekday[]) => void;
 }) {
@@ -77,7 +77,7 @@ type Props = {
 type Field = PanelSettings["fields"][number];
 const MODES = ["plan", "items"] as const;
 
-/** 登録した条件から変えてあるか。もともと隠れていない条件は見なくてよい */
+/** Whether it differs from the saved preferences. Conditions that are never hidden do not need checking */
 function isChanged(field: Field, draft: Draft, registered: Draft): boolean {
   switch (field) {
     case "days":
@@ -89,7 +89,7 @@ function isChanged(field: Field, draft: Draft, registered: Draft): boolean {
   }
 }
 
-/** 文字を打たずに条件を作るパネル。「この条件でさがす」を押すまで、何も検索しない */
+/** Builds conditions without typing. Nothing is searched until the search button is pressed */
 export function Panel({ initial, registered, settings, efforts, excluded, pending, onSearch, onChangePreferences, onClose }: Props) {
   const messages = useMessages();
   const m = messages.panel;
@@ -102,7 +102,7 @@ export function Panel({ initial, registered, settings, efforts, excluded, pendin
   const budget = draft.budgets[draft.mode];
   const locked = draft.lunchDays.length + draft.dinnerDays.length === 1;
 
-  // 隠れている条件を変えてあれば、開いた状態で見せる
+  // Open the hidden conditions if any of them has been changed
   const [more, setMore] = useState(() => settings.moreFields.some((field) => isChanged(field, initial, registered)));
 
   useEffect(() => {
@@ -112,7 +112,7 @@ export function Panel({ initial, registered, settings, efforts, excluded, pendin
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- フォーカスは開いたときに1回だけ移す
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- move the focus only once, when opened
   }, []);
 
   const names: Record<Field, string> = {
@@ -134,7 +134,7 @@ export function Panel({ initial, registered, settings, efforts, excluded, pendin
           <label key={field} className={styles.line}>
             <span>{label}</span>
             <span className={styles.budget}>
-              {/* 範囲が変わると前の値が丸められるので、献立と商品で別の要素にする */}
+              {/* Separate elements for plans and items, because changing the range would clamp the previous value */}
               <input key={draft.mode} type="range" {...range} value={budget} aria-label={label} aria-valuetext={yen(budget)}
                 onChange={(e) => change({ budgets: { ...draft.budgets, [draft.mode]: Number(e.target.value) } })} />
               <b>{yen(budget)}</b>

@@ -2,7 +2,7 @@
 .header { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 8px 16px; }
 .header a { flex-basis: 100%; }
 
-/* position は、見えない input を、この中で一緒にスクロールさせるため */
+/* position keeps the hidden inputs scrolling inside this box */
 .body {
   position: relative;
   display: flex;

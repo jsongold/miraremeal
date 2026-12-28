@@ -19,8 +19,8 @@ export async function submitAddress(_: AddressState, form: FormData): Promise<Ad
   const parsed = parseAddress(values);
   if ("wrong" in parsed) return { values, wrong: parsed.wrong, failed: false };
   const saved = await saveAddress(user.id, parsed.address).catch((error: unknown) => {
-    // 住所を記録に残さないよう、種類だけを書く
-    console.error("届け先を保存できませんでした", error instanceof Error ? error.name : "");
+    // Log only the kind of error, so that the address stays out of the logs
+    console.error("Could not save the address", error instanceof Error ? error.name : "");
     return false;
   });
   if (!saved) return { values, wrong: [], failed: true };

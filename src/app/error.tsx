@@ -2,7 +2,7 @@
 
 import { useMessages } from "@/lib/i18n/client";
 
-/** 思わぬ失敗。中身は画面に出さず、サーバーの記録で確かめる */
+/** An unexpected failure. Details stay in the server logs and are not shown */
 export default function ErrorPage({ retry }: { error: unknown; retry: () => void }) {
   const m = useMessages().app;
   return (

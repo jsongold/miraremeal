@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).search.title };
 }
 
-/** 商品をリストからさがす */
+/** Find items in a list */
 export default async function SearchPage({ searchParams }: PageProps<"/search">) {
   const [{ prefs }, locale, messages, settings] = await Promise.all([
     getViewer(), getLocale(), getMessages(), getSearchSettings(),
@@ -27,7 +27,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const dates = searchDates(jstDate(now), settings);
   const query = parseQuery(await searchParams, settings, jstDate(now));
   const [offers, levels, efforts, allergens] = await Promise.all([
-    // 前に届いた品も食べられるので、受け取る日は1週間前から見る
+    // Items delivered earlier can still be eaten, so look at receiving days from a week before
     findOffers(prefs, { maxEffort: query.effort ?? "cook", method: query.method, freshMethod: prefs.freshMethod },
       addDays(dates[0]!, -7), addDays(dates.at(-1)!, 1), now, locale),
     listLevels(locale), listEfforts(locale), listAllergens(locale),

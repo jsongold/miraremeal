@@ -3,11 +3,11 @@ import postgres from "postgres";
 
 const root = new URL("..", import.meta.url);
 
-/** データベースを空にして、マイグレーションと見本のデータを入れ直す。手元のデータベースでだけ動く */
+/** Empties the database, then applies the migrations and loads the sample data. Only works on a local database */
 export async function resetDatabase(url: string): Promise<void> {
   const { hostname } = new URL(url);
   if (!["localhost", "127.0.0.1"].includes(hostname)) {
-    throw new Error(`手元のデータベースだけを初期化できます: ${hostname}`);
+    throw new Error(`Only a local database can be reset: ${hostname}`);
   }
   const sql = postgres(url, { onnotice: () => {} });
   try {

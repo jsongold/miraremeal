@@ -14,21 +14,21 @@ const PREFS: Preferences = {
 const registered = registeredDraft(PREFS, SETTINGS);
 const valid = toConditions(registered);
 
-describe("操作パネルの条件", () => {
-  it("登録した好みから始め、予算はスライダーで選べる額に合わせる", () => {
+describe("panel conditions", () => {
+  it("starts from the preferences and fits the budget to the slider", () => {
     expect(registered).toMatchObject({
       budgets: { plan: 4500, items: 900 }, maxEffort: "heat", priorities: ["price"], goal: "salt", method: "any",
     });
   });
 
-  it("前の結果の条件で開き直せる。もう一方の予算は変えない", () => {
+  it("reopens with the conditions of an earlier result and keeps the other budget", () => {
     const old: PanelConditions = { ...valid, mode: "items", budget: 850, method: "registered" };
     expect(draftFrom(old, registered, SETTINGS)).toMatchObject({
       mode: "items", budgets: { plan: 4500, items: 800 }, method: "any",
     });
   });
 
-  it("おかしな条件は受け付けない", () => {
+  it("rejects invalid conditions", () => {
     expect(parseConditions(valid, SETTINGS)).toEqual(valid);
     const wrong: Record<string, unknown>[] = [
       { budget: 4600 }, { budget: 10500 }, { budget: NaN }, { kind: "meat" }, { maxEffort: "all" },

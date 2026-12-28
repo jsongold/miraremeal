@@ -5,7 +5,7 @@ import { type SaveAction, SaveButton } from "./action-button";
 import styles from "./cards.module.css";
 import { MealImage, MealName } from "./meal-row";
 
-/** 1品ずつの検索結果。save を渡すと、商品を保存できる */
+/** Search results for single items. Pass save to let people save them */
 export async function ItemsCard({ results, saved, save }: {
   results: ItemResults;
   saved: Set<string>;

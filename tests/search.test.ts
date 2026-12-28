@@ -27,7 +27,7 @@ const ids = (over: Partial<typeof NO_CONDITIONS>, offers: Offer[]) =>
   searchOffers({ ...NO_CONDITIONS, ...over }, offers, DATES).map((o) => o.id);
 
 describe("Search", () => {
-  it("URL の条件を読み書きし、選べない値は使わない", () => {
+  it("reads and writes conditions in the URL and ignores invalid values", () => {
     const query = parseQuery({ text: " さば ", level: "2", date: "2027-01-05", price: "300", sort: "price" }, SETTINGS, TODAY);
     expect(query).toEqual({ ...NO_CONDITIONS, text: "さば", level: 2, date: "2027-01-05", price: 300, sort: "price" });
     expect(parseQuery(Object.fromEntries(new URLSearchParams(queryString(query))), SETTINGS, TODAY)).toEqual(query);
@@ -36,20 +36,20 @@ describe("Search", () => {
     expect(queryString(NO_CONDITIONS)).toBe("");
   });
 
-  it("料理名とお店の名前でさがす。全角と半角、大文字と小文字は区別しない", () => {
+  it("searches dish and shop names, ignoring width and case", () => {
     const offers = [offer("Soba"), offer("カレー", { providerName: "北町キッチン" })];
     expect(ids({ text: "ｓｏｂａ" }, offers)).toEqual(["Soba"]);
     expect(ids({ text: "北町 カレー" }, offers)).toEqual(["カレー"]);
   });
 
-  it("選んだ日に食べられる品だけを出す", () => {
+  it("lists only items that can be eaten on the chosen day", () => {
     const offers = [offer("bento"), delivered("fish")];
     expect(ids({ date: "2027-01-04", meal: "lunch" }, offers)).toEqual(["bento", "fish"]);
     expect(ids({ date: "2027-01-04", meal: "dinner" }, offers)).toEqual(["fish"]);
     expect(ids({ date: "2027-01-06" }, offers)).toEqual([]);
   });
 
-  it("上限と下限で絞り、同じ料理は早く受け取れる1つにする", () => {
+  it("filters by upper and lower limits and keeps the earliest of each dish", () => {
     const later = delivered("later", { menuId: "fish", pickupDate: "2027-01-04", pickupStart: new Date("2027-01-04T18:00:00+09:00") });
     const offers = [later, delivered("fish"), delivered("light", { protein: 8, salt: 0.5, price: 200 }), offer("bento")];
     expect(ids({}, offers)).toEqual(["bento", "light", "fish"]);
@@ -60,7 +60,7 @@ describe("Search", () => {
   });
 });
 
-describe("好みの確認", () => {
+describe("checking preferences", () => {
   const PREFS: Preferences = {
     areaId: "sample", lunchDays: [0, 1], dinnerDays: [], weeklyBudget: 6000, maxEffort: "heat", priorities: [],
     excludedAllergens: ["egg"], nutritionGoal: "balance", freshMethod: "pickup", suggestionsEnabled: false,
@@ -68,7 +68,7 @@ describe("好みの確認", () => {
   const allowed = { budgets: [6000], areaIds: ["sample"], allergenIds: ["egg", "milk"], efforts: ["none", "heat"] as const };
   const parse = (over: object) => parsePreferences({ ...PREFS, ...over }, { ...allowed, efforts: [...allowed.efforts] });
 
-  it("選べる値だけを受け取る", () => {
+  it("accepts only values that can be chosen", () => {
     expect(parse({})).toEqual(PREFS);
     expect(parse({ lunchDays: [1, 0, 1] })).toEqual(PREFS);
     expect(parse({ lunchDays: [] })).toBe("noDays");

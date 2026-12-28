@@ -34,14 +34,14 @@ export async function listAreas(locale: Locale): Promise<Area[]> {
     from areas order by areas.name`;
 }
 
-/** 手間の少ない順 */
+/** From the least effort */
 export async function listEfforts(locale: Locale): Promise<EffortOption[]> {
   return db()<EffortOption[]>`
     select id, coalesce(name_translations ->> ${locale}::text, name) as name
     from efforts order by rank`;
 }
 
-/** 手間の上限の呼び名 */
+/** Names of the effort limits */
 export const getEffortNames = cache(async (locale: Locale) =>
   Object.fromEntries((await listEfforts(locale)).map(({ id, name }) => [id, name])) as Record<Effort, string>,
 );

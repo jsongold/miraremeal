@@ -30,13 +30,13 @@ function Entry({ entry, now, m }: { entry: CalendarEntry; now: Date; m: Messages
   );
 }
 
-/** 月ごとのカレンダー。日を選ぶと、下にその日の食事と状態を出す */
+/** A calendar by month. Choosing a day shows its meals and their state below */
 export function CalendarView({ month, day, today, now, rights, plans, m }: {
   month: Month; day: string | null; today: DateString; now: Date; rights: Right[]; plans: Plan[]; m: Messages;
 }) {
   const days = monthDays(month);
   const entries = calendarEntries(rights, plans, today);
-  // 選んでいなければ、今日か、その月で最初に予定のある日
+  // If none is chosen, today or the first day of the month with something planned
   const selected = days.find((date) => date !== null && date === day)
     ?? (monthOf(today) === month ? today : days.find((date) => date !== null && entries.has(date)) ?? `${month}-01`);
   const chosen = entries.get(selected) ?? [];

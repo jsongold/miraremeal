@@ -1,4 +1,4 @@
--- Search で絞り込める条件。days は、今日から何日先までの食事をさがすか
+-- Filters for Search. days is how many days ahead of today to look for meals
 insert into settings (key, value) values
   ('search', '{
     "days": 14,

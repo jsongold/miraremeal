@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).item.add };
 }
 
-/** 商品を入れる食事を選ぶ。選ぶと、その食事を変える画面へ進む */
+/** Choose the meal to put the item in, then go on to edit that meal */
 export default async function AddPage({ params }: Props) {
   const item = await loadItem((await params).offerId);
   const [{ userId, prefs, answered }, locale, messages] = await Promise.all([getViewer(), getLocale(), getMessages()]);

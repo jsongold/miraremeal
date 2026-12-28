@@ -13,7 +13,7 @@ export function LoginForm({ linkFailed, plan }: { linkFailed: boolean; plan: str
     error: linkFailed ? "linkInvalid" : null,
   });
   return (
-    // ブラウザの吹き出しではなく、サーバーで確かめた結果を欄の下に出す
+    // Show the server's check below the field instead of the browser's popup
     <form className={styles.form} action={action} noValidate>
       {plan && <input type="hidden" name="plan" value={plan} />}
       <div className={styles.field}>

@@ -79,7 +79,7 @@ function Receiving({ rights, m }: { rights: Right[]; m: Messages }) {
   });
 }
 
-/** これから食べる、注文した品 */
+/** Ordered dishes still to be eaten */
 export function OrderedView({ rights, receiving, m }: { rights: Right[]; receiving: boolean; m: Messages }) {
   if (rights.length === 0) return <div><p>{m.orders.noOrders}</p><p className="muted">{m.orders.orderLater}</p></div>;
   return (

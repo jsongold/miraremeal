@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMessages } from "@/lib/i18n/client";
 import { Icon } from "./icon";
 
-/** 1つ前の画面に戻る。直接開いた画面なら、fallback へ行く */
+/** Goes back one screen, or to fallback if this screen was opened directly */
 export function BackButton({ fallback }: { fallback: string }) {
   const router = useRouter();
   return (

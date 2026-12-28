@@ -10,7 +10,7 @@ import type { DateString, EffortOption, LevelOption } from "@/lib/types";
 import styles from "./search.module.css";
 
 const TYPING_PAUSE = 300;
-/** 「絞り込み」を開いて選ぶ条件 */
+/** Conditions behind the filter toggle */
 const MORE = ["effort", "minutes", "price", "method", "storage", "kcal", "protein", "salt"] as const;
 
 function Select<T extends string | number>({ label, value, options, onPick }: {
@@ -27,7 +27,7 @@ function Select<T extends string | number>({ label, value, options, onPick }: {
   );
 }
 
-/** 選ぶとすぐ URL を変え、リストを出し直す */
+/** Every choice changes the URL right away and reloads the list */
 export function SearchForm({ query: initial, settings, dates, levels, efforts, count }: {
   query: SearchQuery;
   settings: SearchSettings;

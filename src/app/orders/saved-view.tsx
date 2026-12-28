@@ -33,7 +33,7 @@ function SavedPlan({ plan, closed, m }: { plan: Plan; closed: number; m: Message
   );
 }
 
-/** まだ注文していない、保存した献立と商品 */
+/** Saved plans and items that are not ordered yet */
 export function SavedView({ plans, items, excludedAllergens, now, m }: {
   plans: Plan[]; items: SavedItem[]; excludedAllergens: string[]; now: Date; m: Messages;
 }) {

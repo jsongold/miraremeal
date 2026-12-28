@@ -1,4 +1,4 @@
--- 保存した商品。料理で覚え、受け取る日は献立に入れるときに決める。在庫と価格は確保しない
+-- Saved items. Saved by menu, and the day is chosen when adding to a plan. Does not reserve stock or prices
 create table saved_items (
   user_id uuid not null references profiles (id) on delete cascade,
   menu_id uuid not null references menus (id),
@@ -7,7 +7,7 @@ create table saved_items (
 );
 alter table saved_items enable row level security;
 
--- 受取権。商品1品につき1件。決済ができるまで、作る処理はない
+-- Rights to receive dishes, one per dish. Nothing creates them until payments exist
 create table rights (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles (id),
@@ -16,7 +16,7 @@ create table rights (
   meal_time text not null check (meal_time in ('lunch', 'dinner')),
   status text not null default 'valid'
     check (status in ('valid', 'shipped', 'on_sale', 'received', 'sold', 'expired', 'refunded')),
-  -- 注文したときの商品名、価格、アレルゲン、期限など。お店が商品を変えても変えない（CG-04）
+  -- Name, price, allergens, deadlines and so on when ordered. Stays the same even if the shop changes the item (CG-04)
   item jsonb not null,
   created_at timestamptz not null default now()
 );

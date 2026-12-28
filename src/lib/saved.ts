@@ -6,9 +6,9 @@ import { findOffers } from "./offers";
 import { getSearchSettings } from "./settings";
 import type { Offer, Preferences } from "./types";
 
-// 保存した商品。価格と在庫は確保しない。
+// Saved items. Prices and stock are not reserved.
 
-/** 保存する、または外す。お店が出していない商品は保存できず、false を返す */
+/** Saves or unsaves. An item that no shop offers cannot be saved and returns false */
 export async function saveItem(userId: string, menuId: string, saved: boolean): Promise<boolean> {
   const sql = db();
   if (!saved) {
@@ -27,7 +27,7 @@ export async function getSavedMenuIds(userId: string): Promise<Set<string>> {
   return new Set(rows.map((row) => row.menuId));
 }
 
-/** offer は、いちばん早く受け取れる、今注文できる品。なければ null */
+/** offer is the earliest one that can be ordered now, or null */
 export type SavedItem = { menuId: string; name: string; image: string | null; price: number; offer: Offer | null };
 
 export async function getSavedItems(

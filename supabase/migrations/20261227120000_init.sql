@@ -1,11 +1,11 @@
--- MiraReMeal の最初のスキーマ。
--- あとで GCP や AWS に移せるように、標準の PostgreSQL の機能だけを使う。
--- 時刻は UTC（timestamptz）で保存し、日付の計算だけ日本時間で行う。金額は円の整数。
--- 注文、受取、リセール、台帳の表は、その画面を作る段階で足す。
+-- The first MiraReMeal schema.
+-- Uses only standard PostgreSQL features, so that it can move to GCP or AWS later.
+-- Times are stored in UTC (timestamptz) and only dates are computed in Japan time. Amounts are whole yen.
+-- Tables for orders, pickup, resale and the ledger are added when their screens are built.
 
--- 基本の一覧 --------------------------------------------------------------
+-- Basic lists --------------------------------------------------------------
 
--- name は日本語。name_translations は {"en": "..."} の形で、ない言語では name を出す。
+-- name is in Japanese. name_translations looks like {"en": "..."}, and name is shown for missing languages.
 create table areas (
   id text primary key,
   name text not null,
@@ -20,7 +20,7 @@ create table allergens (
   sort integer not null
 );
 
--- 会員 ------------------------------------------------------------------
+-- Members ------------------------------------------------------------------
 
 create table profiles (
   id uuid primary key default gen_random_uuid(),
@@ -29,7 +29,7 @@ create table profiles (
   created_at timestamptz not null default now()
 );
 
--- 曜日は 0 が月曜、6 が日曜
+-- Day of the week: 0 is Monday, 6 is Sunday
 create table preferences (
   user_id uuid primary key references profiles (id) on delete cascade,
   area_id text not null references areas (id),
@@ -44,7 +44,7 @@ create table preferences (
   check (cardinality(lunch_days) + cardinality(dinner_days) > 0)
 );
 
--- お店と商品 --------------------------------------------------------------
+-- Shops and items ----------------------------------------------------------
 
 create table providers (
   id uuid primary key default gen_random_uuid(),
@@ -78,11 +78,11 @@ create table menus (
   created_at timestamptz not null default now()
 );
 
--- お店ごと、メニューごとの期限（TL-01）。menu_id が空ならお店の標準。
--- 変更は上書きせず、新しい行を足す。
---   pickup_window: 受取開始から受取期限まで（minutes）
---   consume_by:    受取開始から消費期限まで（minutes）
---   order_cutoff:  受取日の何日前の何時か（days_before と at_time）
+-- Deadlines per shop and menu (TL-01). An empty menu_id is the shop's default.
+-- Changes add a new row instead of overwriting.
+--   pickup_window: from the start of pickup to its end (minutes)
+--   consume_by:    from the start of pickup to the use-by time (minutes)
+--   order_cutoff:  how many days before pickup, and at what time (days_before and at_time)
 create table deadline_rules (
   id bigint generated always as identity primary key,
   provider_id uuid not null references providers (id),
@@ -115,9 +115,9 @@ create table offers (
 );
 create index offers_pickup_start on offers (pickup_start);
 
--- 提案とチャット -----------------------------------------------------------
+-- Proposals and chat -------------------------------------------------------
 
--- 同じ提案を直すたびに version を増やし、group_id でまとめる。注文できるのは最新の版だけ。
+-- Every edit of a proposal adds a version under the same group_id. Only the latest version can be ordered.
 create table proposals (
   id uuid primary key default gen_random_uuid(),
   group_id uuid not null,
@@ -131,7 +131,7 @@ create table proposals (
   created_at timestamptz not null default now(),
   unique (group_id, version)
 );
--- 週1回のおすすめは、利用者と週ごとに1つだけ
+-- One weekly suggestion per user and week
 create unique index proposals_one_suggestion_per_week
   on proposals (user_id, week_start) where source = 'suggestion' and version = 1;
 create unique index proposals_one_current_version
@@ -146,7 +146,7 @@ create table proposal_lines (
   primary key (proposal_id, offer_id)
 );
 
--- 文章を保存するのは、利用者が書いたものだけ。システムの文章は、payload から、選んだ言語で作る。
+-- Only text the user wrote is stored. System text is made from the payload in the chosen language.
 create table chat_messages (
   id bigint generated always as identity primary key,
   user_id uuid not null references profiles (id) on delete cascade,
@@ -158,17 +158,17 @@ create table chat_messages (
 );
 create index chat_messages_user on chat_messages (user_id, id);
 
--- 守る条件 ----------------------------------------------------------------
+-- Rules --------------------------------------------------------------------
 
 create function reject_change() returns trigger language plpgsql as $$
 begin
-  raise exception '% は追記だけできます', tg_table_name;
+  raise exception '% is append-only', tg_table_name;
 end $$;
 
 create trigger deadline_rules_append_only before update or delete on deadline_rules
   for each row execute function reject_change();
 
--- 期限を計算した提供枠 -------------------------------------------------
+-- Offers with their deadlines ----------------------------------------------
 
 create function current_deadline_rule(p_provider uuid, p_menu uuid, p_item text)
 returns setof deadline_rules language sql stable as $$
@@ -181,8 +181,8 @@ returns setof deadline_rules language sql stable as $$
   limit 1
 $$;
 
--- 期限が1つでも決まっていない商品は出てこない（TL-02）。
--- 受取期限が消費期限を過ぎる設定の商品も出てこない（TL-03）。
+-- Items with any deadline missing are left out (TL-02).
+-- So are items whose pickup would end after the use-by time (TL-03).
 create view offer_details with (security_invoker = true) as
 select d.*
 from (
@@ -214,8 +214,8 @@ from (
 ) d
 where d.pickup_end <= d.consume_by;
 
--- Supabase の公開 API からは、どの表も読み書きさせない。
--- アプリのサーバーは表の所有者として接続するので、影響を受けない。
+-- The public Supabase API cannot read or write any table.
+-- The app server connects as the table owner, so it is not affected.
 do $$
 declare t text;
 begin
@@ -224,9 +224,9 @@ begin
   end loop;
 end $$;
 
--- 初期値 ------------------------------------------------------------------
+-- Initial values -----------------------------------------------------------
 
--- 2026年4月の改正後の一覧（表示義務9品目、推奨20品目）
+-- The list after the April 2026 revision (9 required and 20 recommended items)
 insert into allergens (id, name, name_translations, required, sort) values
   ('shrimp', 'えび', '{"en": "Shrimp"}', true, 1),
   ('crab', 'かに', '{"en": "Crab"}', true, 2),

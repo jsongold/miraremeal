@@ -3,19 +3,19 @@ import { isOpen, type Right } from "./order-views";
 import { mealPrice, sameSlot, shippingOf } from "./planner";
 import type { MealSlot, Offer, Plan } from "./types";
 
-// 購入の確認。注文する直前に、今の在庫、価格、締め切り、アレルゲンを確かめ直す（OD-04、PR-02）。
+// Order review. Checks stock, prices, deadlines and allergens again right before ordering (OD-04, PR-02).
 
 export type DishProblem = "excluded" | "closed" | "soldOut" | "area";
 export type ReviewLine = MealSlot & { dish: Offer; problem: DishProblem | null };
 
-/** 同じお店から、同じ配送か、同じ時刻の店舗受取で受け取る品 */
+/** Dishes from one shop that arrive in the same delivery or are picked up at the same time */
 export type ReviewGroup = {
   key: string;
   providerName: string;
   method: Offer["method"];
   start: Date;
   end: Date;
-  /** 店舗受取なら 0 */
+  /** 0 for pickup */
   shipping: number;
   lines: ReviewLine[];
 };
@@ -25,20 +25,20 @@ export type Review = {
   subtotal: number;
   shipping: number;
   total: number;
-  /** 提案したときの合計。今の合計と違えば、新しい版で確認し直す */
+  /** The total when proposed. If it differs from the current total, the user reviews a new version */
   proposedTotal: number;
   changed: boolean;
-  /** 注文できない品がある */
+  /** Some dishes cannot be ordered */
   blocked: boolean;
   deadline: Date | null;
-  /** 同じ日の同じ昼夜に、もう注文してある食事（PN-07） */
+  /** Meals already ordered for the same day and mealtime (PN-07) */
   duplicates: MealSlot[];
   needsAddress: boolean;
 };
 
 export function reviewPlan(plan: Plan, checks: {
   excludedAllergens: string[];
-  /** 今の受取エリアで受け取れない品の id */
+  /** IDs of dishes that cannot be received in the current area */
   outOfArea: Set<string>;
   rights: Right[];
   now: Date;
@@ -56,7 +56,7 @@ export function reviewPlan(plan: Plan, checks: {
 
   const lines = meals.flatMap(({ date, mealTime, dishes: of }) =>
     of.map((dish): ReviewLine => ({ date, mealTime, dish, problem: problemOf(dish) })));
-  // 配送は、送料の数え方と同じく、お店と日ごとに1回とする
+  // Count one delivery per shop and day, the same way as the delivery fee
   const byReceiving = Map.groupBy(lines, ({ dish }) =>
     `${dish.providerId} ${dish.method} ${dish.method === "delivery" ? jstDate(dish.pickupStart) : dish.pickupStart.toISOString()}`);
   const groups = [...byReceiving].map(([key, of]): ReviewGroup => {
@@ -72,7 +72,7 @@ export function reviewPlan(plan: Plan, checks: {
   const shipping = shippingOf(meals);
   return {
     groups, subtotal, shipping, total: subtotal + shipping, proposedTotal: plan.total,
-    // 高くなった品と安くなった品が打ち消し合っても、変わったとみなす
+    // Changed even if some dishes went up and others went down by the same amount
     changed: plan.gone > 0 || plan.repriced || shipping !== plan.shipping,
     blocked: lines.some((l) => l.problem !== null),
     deadline: dishes.length === 0 ? null : new Date(Math.min(...dishes.map((d) => d.orderDeadline.getTime()))),

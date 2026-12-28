@@ -1,13 +1,13 @@
--- 4つの Level の商品、登録前の利用者、決まりごとの設定。
+-- Items of four levels, users before signup, and settings for the rules.
 
--- 登録前の利用者 -------------------------------------------------------------
+-- Users before signup ------------------------------------------------------
 
--- email が空の間は、まだ会員登録していない人。登録すると、同じ行に email が入る
+-- email is empty until the person signs up, and is then filled in on the same row
 alter table profiles alter column email drop not null;
 
--- 商品の分類 ---------------------------------------------------------------
+-- Item categories ----------------------------------------------------------
 
--- 家でかける手間。rank が大きいほど手間がかかる
+-- Work at home. A larger rank means more work
 create table efforts (
   id text primary key,
   rank smallint not null unique,
@@ -19,7 +19,7 @@ insert into efforts (id, rank, name, name_translations) values
   ('heat', 1, '温めるだけ', '{"en": "Just reheat"}'),
   ('cook', 2, '加熱もする', '{"en": "Cook at home"}');
 
--- 加工の段階。品質の順位ではない。画面には番号を出さず、名前で見せる
+-- Processing level, not a ranking of quality. The UI shows the name, never the number
 create table levels (
   id smallint primary key,
   effort text not null references efforts (id),
@@ -38,7 +38,7 @@ insert into levels (id, effort, name, name_translations, description, descriptio
   (4, 'none', 'できたて', '{"en": "Freshly made"}',
     'お店が当日に作ります。そのまま食べられます。', '{"en": "Made by the shop on the day. Ready to eat."}');
 
--- 1食の中での役割。set は、それだけで1食になる品
+-- Role within a meal. A set is a full meal by itself
 create table dish_roles (
   id text primary key,
   name text not null,
@@ -60,7 +60,7 @@ insert into storages (id, name, name_translations) values
   ('chilled', '冷蔵', '{"en": "Refrigerated"}'),
   ('frozen', '冷凍', '{"en": "Frozen"}');
 
--- 商品 ------------------------------------------------------------------
+-- Items --------------------------------------------------------------------
 
 drop view offer_details;
 
@@ -71,14 +71,14 @@ alter table menus
   add column home_minutes smallint not null default 0 check (home_minutes >= 0),
   add column needs_cooking boolean not null default false,
   add column cooking_steps text[] not null default '{}',
-  -- {"en": ["...", "..."]} の形
+  -- In the form {"en": ["...", "..."]}
   add column cooking_steps_translations jsonb not null default '{}',
   add column date_type text not null default 'use_by' check (date_type in ('use_by', 'best_before')),
-  -- 加熱が必要な品は、調理方法を書かないと公開できない
+  -- Items that need cooking cannot be published without cooking steps
   add constraint menus_cooking_steps
     check (status <> 'published' or not needs_cooking or cardinality(cooking_steps) > 0);
 
--- これまでの商品は、すべて当日に作る弁当。保存方法が一覧にない商品があれば、ここで止まる
+-- Every item so far is a bento made on the day. This stops here if an item has an unknown storage method
 update menus m set level = 4, role = 'set',
   storage_id = (select s.id from storages s where s.name = m.storage);
 alter table menus
@@ -87,13 +87,13 @@ alter table menus
   alter column storage_id set not null,
   drop column storage;
 
--- 受け取り方。delivery の pickup_start は、届き始める時刻
+-- Receiving method. For delivery, pickup_start is when it starts to arrive
 alter table offers
   add column method text not null default 'pickup' check (method in ('pickup', 'delivery')),
   drop constraint offers_menu_id_pickup_start_key,
   add unique (menu_id, method, pickup_start);
 
--- お店から地域への、配送1回分の送料（円）
+-- Fee per delivery from a shop to an area (yen)
 create table shipping_fees (
   provider_id uuid not null references providers (id),
   area_id text not null references areas (id),
@@ -101,7 +101,7 @@ create table shipping_fees (
   primary key (provider_id, area_id)
 );
 
--- 期限を計算した提供枠。期限の決まりは、前と同じ（TL-02、TL-03）
+-- Offers with their deadlines. The deadline rules are the same as before (TL-02, TL-03)
 create view offer_details with (security_invoker = true) as
 select d.*
 from (
@@ -136,21 +136,21 @@ from (
 ) d
 where d.pickup_end <= d.consume_by;
 
--- 好み ------------------------------------------------------------------
+-- Preferences --------------------------------------------------------------
 
 alter table preferences
-  -- 家でかける手間の上限
+  -- Upper limit for work at home
   add column max_effort text not null default 'heat' references efforts (id),
-  -- 重視するもの。入っていないものは「ふつう」
+  -- What to prioritize. Anything not listed is normal
   add column priorities text[] not null default '{}'
     check (priorities <@ array['price', 'quality', 'ease']),
-  -- できたての食事（Level 4）の受け取り方
+  -- How to receive fresh meals (Level 4)
   add column fresh_method text not null default 'pickup' check (fresh_method in ('pickup', 'delivery'));
 
--- 設定 ------------------------------------------------------------------
+-- Settings -----------------------------------------------------------------
 
--- 決まりごとの選び方と、画面に出す選択肢。変更は上書きせず、新しい行を足す。
--- Mode は、どの戦略を使うかの組。'mode' が今の Mode の名前、'mode:<名前>' がその中身
+-- Which rules to use and the choices to show. Changes add a new row instead of overwriting.
+-- A Mode is a set of strategies. 'mode' holds the name of the current Mode, 'mode:<name>' its contents
 create table settings (
   id bigint generated always as identity primary key,
   key text not null,
@@ -175,7 +175,7 @@ insert into settings (key, value) values
     }
   }');
 
--- Supabase の公開 API からは、どの表も読み書きさせない
+-- The public Supabase API cannot read or write any table
 do $$
 declare t text;
 begin

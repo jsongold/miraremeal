@@ -19,7 +19,7 @@ import { type Step, STEPS } from "./question";
 
 const OpenPanel = createContext<(opener: HTMLElement, conditions?: PanelConditions) => void>(() => {});
 
-/** チャットの中から操作パネルを開くボタン。conditions を渡すと、その条件で開く */
+/** A button in the chat that opens the search panel, with the given conditions if any */
 export function OpenPanelButton({ conditions }: { conditions?: PanelConditions }) {
   const open = use(OpenPanel);
   const m = useMessages().chat;
@@ -38,37 +38,37 @@ type Props = {
   settings: PanelSettings;
   prefs: Preferences;
   choices: PreferenceChoices;
-  /** ほかの画面から好みを変えに来たとき。質問の名前なら、その質問から始める */
+  /** Set when another screen sends the user here to change preferences. A question name starts from that question */
   change: string | null;
   children: React.ReactNode;
 };
 
-/** 会話の並びと、その下の入力欄、操作パネル */
+/** The conversation, with the input and the search panel below */
 export function ChatScreen({ newestId, registered, searched, settings, prefs, choices, change, children }: Props) {
   const m = useMessages().chat;
   const log = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement>(null);
   const shownId = useRef<string | null>(undefined);
   const [panelOpen, setPanelOpen] = useState(false);
-  /** 「条件を直す」で開いたときの、前の結果の条件 */
+  /** The conditions of an earlier result, when opened with "Edit conditions" */
   const [editing, setEditing] = useState<Draft | null>(null);
-  // 失敗した検索や、結果に条件が残らない検索のあとでも、同じ条件で開き直せるようにする
+  // Lets the panel reopen with the same conditions after a search that failed or left none in its result
   const [requested, setRequested] = useState<Draft | null>(null);
-  /** 返事を待っている間だけ、先に見せておく文 */
+  /** Text shown early, only while waiting for the reply */
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [pending, startTransition] = useTransition();
-  /** 好みを変える会話。null の間は出さない */
+  /** The conversation for changing preferences. Hidden while null */
   const [talk, setTalk] = useState<{ first: Step | null } | null>(
     change === null ? null : { first: STEPS.find((step) => step === change) ?? null },
   );
 
-  // 開いた直後は最新の1件、操作のあとは自分の依頼が、上に来るようにする
+  // Keep the latest entry at the top when opened, and the user's own request after an action
   useLayoutEffect(() => {
     if (!log.current || newestId === shownId.current) return;
     const first = shownId.current === undefined;
-    // 食事を変える画面から戻ったときは、その提案を見せる
+    // Coming back from editing a meal, show its proposal
     const returned = first && location.hash && document.getElementById(location.hash.slice(1));
     const target = returned ? returned : first
       ? end.current?.previousElementSibling
@@ -82,7 +82,7 @@ export function ChatScreen({ newestId, registered, searched, settings, prefs, ch
     if (pending) end.current?.scrollIntoView({ block: "end" });
   }, [pending]);
 
-  // 入力欄は、パネルが閉じて表示が戻ったあとでないとフォーカスできない
+  // The input can only take focus after the panel has closed and the input is visible again
   useEffect(() => {
     if (panelOpen) return;
     opener.current?.focus({ preventScroll: true });
@@ -97,7 +97,7 @@ export function ChatScreen({ newestId, registered, searched, settings, prefs, ch
 
   function closeTalk() {
     setTalk(null);
-    // 読み込み直したときに、また始まらないようにする
+    // Do not start again after a reload
     if (change !== null) window.history.replaceState(null, "", "/chat");
   }
 

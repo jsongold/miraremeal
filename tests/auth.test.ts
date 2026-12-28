@@ -22,7 +22,7 @@ let db: typeof Db;
 beforeAll(async () => {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
   const url = process.env.TEST_DATABASE_URL;
-  if (!url) throw new Error("TEST_DATABASE_URL が設定されていません");
+  if (!url) throw new Error("TEST_DATABASE_URL is not set");
   await resetDatabase(url);
   Object.assign(process.env, { DATABASE_URL: url, AUTH_SECRET: "test", AUTH_MODE: "dev" });
   delete process.env.VERCEL;
@@ -37,7 +37,7 @@ afterAll(async () => {
 
 const newEmail = () => `${crypto.randomUUID()}@example.com`;
 
-it("登録前の利用者が登録すると、同じ利用者のまま会員になる", async () => {
+it("turns a guest who signs up into a member with the same ID", async () => {
   const guest = await auth.startGuest();
   expect(await auth.getUser()).toEqual({ id: guest.id, email: null });
   const email = newEmail();
@@ -45,7 +45,7 @@ it("登録前の利用者が登録すると、同じ利用者のまま会員に�
   expect(await auth.getUser()).toEqual({ id: guest.id, email });
 });
 
-it("登録する前の Cookie では、登録したあとの会員として入れない", async () => {
+it("does not accept a cookie from before signup as the member", async () => {
   await auth.startGuest();
   const before = jar.get("session")!;
   await auth.requestLogin(newEmail());
@@ -53,7 +53,7 @@ it("登録する前の Cookie では、登録したあとの会員として入�
   expect(await auth.getUser()).toBeNull();
 });
 
-it("登録済みのアドレスなら、その会員に切り替わり、会員の好みは変わらない", async () => {
+it("switches to the member for a known address and keeps the member's preferences", async () => {
   const email = newEmail();
   await auth.requestLogin(email);
   const member = await auth.getUser();
@@ -64,7 +64,7 @@ it("登録済みのアドレスなら、その会員に切り替わり、会員�
   expect(member!.id).not.toBe(guest.id);
 });
 
-it("書き換えた Cookie では入れない", async () => {
+it("rejects an altered cookie", async () => {
   const guest = await auth.startGuest();
   const other = await auth.startGuest();
   jar.set("session", [guest.id, ...jar.get("session")!.split(".").slice(1)].join("."));
@@ -72,7 +72,7 @@ it("書き換えた Cookie では入れない", async () => {
   expect(await auth.getUser()).toBeNull();
 });
 
-it("期限を過ぎた Cookie と、期限を書き換えた Cookie では入れない", async () => {
+it("rejects an expired cookie and one with an altered expiry", async () => {
   const guest = await auth.startGuest();
   const [id, expires, signature] = jar.get("session")!.split(".");
   jar.set("session", [id, Number(expires) + 60, signature].join("."));
@@ -87,7 +87,7 @@ it("期限を過ぎた Cookie と、期限を書き換えた Cookie では入れ
   }
 });
 
-it("会員登録を求める時点を、設定の Mode で切り替えられる。注文ではいつも求める", async () => {
+it("switches when to ask for signup by the Mode setting, and always asks when ordering", async () => {
   const now = async () => (await settings.getStrategies()).registration;
   expect(await now()).toBe("first-order");
   expect(needsRegistration(await now(), "open")).toBe(false);
@@ -97,9 +97,9 @@ it("会員登録を求める時点を、設定の Mode で切り替えられる�
     ('mode:strict', '{"registration": "on-open"}'), ('mode', '"strict"')`;
   expect(needsRegistration(await now(), "open")).toBe(true);
   expect(() => needsRegistration("unknown", "open")).toThrow();
-  await expect(db()`update settings set value = '"x"'`).rejects.toThrow("追記だけ");
+  await expect(db()`update settings set value = '"x"'`).rejects.toThrow("append-only");
 });
 
-it("加熱が必要な品は、調理方法がないと公開できない", async () => {
+it("does not publish an item that needs cooking without cooking steps", async () => {
   await expect(db()`update menus set cooking_steps = '{}' where level = 1`).rejects.toThrow("menus_cooking_steps");
 });

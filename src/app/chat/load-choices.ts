@@ -4,7 +4,7 @@ import { listAllergens, listAreas, listEfforts } from "@/lib/preferences";
 import { getPreferenceSettings } from "@/lib/settings";
 import type { Preferences } from "@/lib/types";
 
-/** 好みの質問に出す選択肢と、最初の値 */
+/** Choices for the preference questions, and the initial values */
 export async function loadPreferenceChoices() {
   const locale = await getLocale();
   const [settings, areas, allergens, efforts] = await Promise.all([

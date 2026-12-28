@@ -3,7 +3,7 @@ import { EFFORTS, PANEL_METHODS } from "./options";
 import { canEat } from "./planner";
 import type { DateString, Level, MealTime, Offer } from "./types";
 
-// Search の条件と並べ方。条件は URL に持つので、戻る操作でも消えない。
+// Search conditions and sorting. The URL holds the conditions, so going back keeps them.
 
 export type SearchSettings = {
   days: number; prices: number[]; minutes: number[]; kcals: number[]; proteins: number[]; salts: number[];
@@ -14,7 +14,7 @@ export const MEAL_TIMES: readonly MealTime[] = ["lunch", "dinner"];
 export const STORAGES: readonly Offer["storageId"][] = ["ambient", "chilled", "frozen"];
 const TEXT_MAX = 50;
 
-/** null は、絞り込まないこと */
+/** null means no filter */
 export type SearchQuery = {
   text: string;
   level: Level | null;
@@ -23,7 +23,7 @@ export type SearchQuery = {
   effort: (typeof EFFORTS)[number] | null;
   storage: Offer["storageId"] | null;
   method: (typeof PANEL_METHODS)[number];
-  /** price、minutes、kcal、salt は上限、protein は下限 */
+  /** price, minutes, kcal and salt are upper limits, protein is a lower limit */
   price: number | null;
   minutes: number | null;
   kcal: number | null;
@@ -37,13 +37,13 @@ export const NO_CONDITIONS: SearchQuery = {
   price: null, minutes: null, kcal: null, protein: null, salt: null, sort: "ease",
 };
 
-/** さがせる日。明日から数える */
+/** The days that can be searched, starting tomorrow */
 export const searchDates = (today: DateString, { days }: SearchSettings) =>
   Array.from({ length: days }, (_, i) => addDays(today, i + 1));
 
 type Params = Record<string, string | string[] | undefined>;
 
-/** URL の条件を読む。選べない値は、絞り込まないものとして扱う */
+/** Reads the conditions in the URL. Values that cannot be chosen mean no filter */
 export function parseQuery(params: Params, settings: SearchSettings, today: DateString): SearchQuery {
   const one = <T extends string | number>(key: keyof SearchQuery, allowed: readonly T[]): T | null =>
     allowed.find((value) => String(value) === params[key]) ?? null;
@@ -64,7 +64,7 @@ export function parseQuery(params: Params, settings: SearchSettings, today: Date
   };
 }
 
-/** 選んだ条件だけを URL にする */
+/** Puts only the chosen conditions in the URL */
 export function queryString(query: SearchQuery): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
@@ -79,7 +79,7 @@ const MEASURES: Record<SearchQuery["sort"], (offer: Offer) => number> = {
   ease: (o) => o.homeMinutes, price: (o) => o.price, protein: (o) => -o.protein, kcal: (o) => o.kcal, salt: (o) => o.salt,
 };
 
-/** 条件に合う品を、料理ごとに、いちばん早く受け取れる1つにまとめて並べる */
+/** Lists the matches, keeping only the earliest offer of each dish on the menu */
 export function searchOffers(query: SearchQuery, offers: Offer[], dates: DateString[]): Offer[] {
   const slots = (query.date ? [query.date] : dates).flatMap((date) =>
     (query.meal ? [query.meal] : MEAL_TIMES).map((mealTime) => ({ date, mealTime })));

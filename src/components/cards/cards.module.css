@@ -42,7 +42,7 @@ a.planRow:focus-visible { outline-offset: -3px; box-shadow: none; }
 .day span { color: var(--muted); font-size: 12px; }
 
 .name { font-weight: 700; line-height: 20px; overflow-wrap: anywhere; text-wrap: balance; }
-/* 画像も含めて、行の左側を押せるようにする */
+/* Make the left side of the row pressable, including the image */
 .itemRow { position: relative; }
 .nameLink { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .nameLink::after { content: ""; position: absolute; inset: 0; }

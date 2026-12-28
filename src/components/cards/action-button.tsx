@@ -7,7 +7,7 @@ import type { Priority } from "@/lib/types";
 import { Icon } from "../icon";
 import styles from "./cards.module.css";
 
-/** 失敗したときだけ、画面に出す文を返す */
+/** Returns a message to show only when it fails */
 export type CardActions = {
   dismiss: (proposalId: string) => Promise<string | null>;
   save: (proposalId: string, saved: boolean) => Promise<string | null>;
@@ -40,7 +40,7 @@ export function DismissButton({ proposalId, action }: { proposalId: string; acti
   );
 }
 
-/** 週全体の、安く、質を上げる、手間を減らす。結果の文は、カードの notice に出る */
+/** Makes the whole week cheaper, better or less work. The card's notice shows the result */
 export function TuneButtons({ proposalId, action, notice }: {
   proposalId: string; action: CardActions["tune"]; notice: string | null;
 }) {
@@ -64,10 +64,10 @@ export function TuneButtons({ proposalId, action, notice }: {
   );
 }
 
-/** 献立や商品を保存する、または外す */
+/** Saves or unsaves a plan or item */
 export type SaveAction = (id: string, saved: boolean) => Promise<string | null>;
 
-/** 保存中の一覧から外す */
+/** Removes it from the saved list */
 export function UnsaveButton({ id, name, action }: { id: string; name: string; action: SaveAction }) {
   const m = useMessages().orders;
   const [error, run, pending] = useCardAction();
@@ -79,7 +79,7 @@ export function UnsaveButton({ id, name, action }: { id: string; name: string; a
   );
 }
 
-/** name は、同じ画面に保存のボタンがいくつもあるときに、読み上げで区別するための名前 */
+/** name tells the buttons apart for screen readers when a screen has several */
 export function SaveButton({ id, saved, action, name, small }: {
   id: string; saved: boolean; action: SaveAction; name?: string; small?: boolean;
 }) {

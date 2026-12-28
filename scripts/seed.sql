@@ -1,4 +1,4 @@
--- 見本のデータ。お店、料理、価格、栄養値はすべて架空。
+-- Sample data. Every shop, dish, price and nutrition value is made up.
 
 insert into areas (id, name, name_translations) values
   ('sample', '見本エリア', '{"en": "Sample area"}');
@@ -16,7 +16,7 @@ insert into shipping_fees (provider_id, area_id, fee) values
   ('10000000-0000-4000-8000-000000000004', 'sample', 300),
   ('10000000-0000-4000-8000-000000000005', 'sample', 400);
 
--- できたて（Level 4）
+-- Fresh (Level 4)
 insert into menus (level, role, id, provider_id, name, name_translations, kind, price, image, kcal, protein, fat, carbs, salt,
   nutrition_basis, ingredients, allergens, storage_id, status) values
   (4, 'set', '20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '鶏と根菜の黒酢弁当', '{"en": "Black vinegar chicken bento"}', 'meat', 800, '/meals/kurozu.svg', 520, 34, 12, 68, 2.1, 'estimated', '米、鶏肉、れんこん、にんじん、卵、黒酢', '{wheat,soy,chicken,sesame,egg}', 'chilled', 'published'),
@@ -28,7 +28,7 @@ insert into menus (level, role, id, provider_id, name, name_translations, kind, 
   (4, 'set', '20000000-0000-4000-8000-000000000007', '10000000-0000-4000-8000-000000000004', '彩り野菜のビビンバ弁当', '{"en": "Vegetable bibimbap bento"}', 'vegetable', 820, '/meals/bibimbap.svg', 530, 21, 17, 74, 2.0, 'estimated', '米、もやし、ほうれん草、にんじん、大豆ミート、ごま', '{wheat,soy,sesame}', 'chilled', 'published'),
   (4, 'set', '20000000-0000-4000-8000-000000000008', '10000000-0000-4000-8000-000000000004', '豚しゃぶと雑穀のサラダ弁当', '{"en": "Pork shabu salad bento"}', 'meat', 850, '/meals/butashabu.svg', 500, 32, 17, 55, 1.8, 'estimated', '雑穀米、豚肉、レタス、トマト、紫玉ねぎ', '{wheat,soy,pork,sesame}', 'chilled', 'published');
 
--- 下ごしらえ、単品、セット（Level 1〜3）
+-- Prepped, single dishes and sets (Levels 1 to 3)
 insert into menus (level, role, id, provider_id, name, name_translations, kind, price, image, kcal, protein, fat, carbs, salt,
   nutrition_basis, ingredients, allergens, storage_id, date_type, home_minutes, needs_cooking, cooking_steps,
   cooking_steps_translations, status) values
@@ -48,7 +48,7 @@ select id, item, minutes, '2026-01-01T00:00:00Z' from providers,
 insert into deadline_rules (provider_id, item, days_before, at_time, effective_from)
 select id, 'order_cutoff', 3, '18:00', '2026-01-01T00:00:00Z' from providers;
 
--- Level 1〜3 は日曜の夜に届く。期限は、届いてから冷蔵5〜6日、冷凍30日、常温60日
+-- Levels 1 to 3 arrive on Sunday evening. They keep 5 to 6 days chilled, 30 days frozen or 60 days at room temperature
 insert into deadline_rules (provider_id, menu_id, item, minutes, effective_from)
 select provider_id, id, 'pickup_window', 120, '2026-01-01T00:00:00Z'::timestamptz from menus where level < 4
 union all
@@ -56,7 +56,7 @@ select provider_id, id, 'consume_by',
   60 * 24 * case storage_id when 'frozen' then 30 when 'ambient' then 60 else case level when 1 then 5 else 6 end end,
   '2026-01-01T00:00:00Z' from menus where level < 4;
 
--- 今日から5週間、できたては毎日の昼（11:00）と夜（17:00）に出す。送料のないお店は配送しない
+-- For 5 weeks from today, fresh meals are offered every day for lunch (11:00) and dinner (17:00). Shops without a fee do not deliver
 insert into offers (menu_id, method, pickup_start, capacity)
 select m.id, r.method, (d.day::date + t.at) at time zone 'Asia/Tokyo', 20
 from menus m
@@ -74,7 +74,7 @@ from menus m,
     (now() at time zone 'Asia/Tokyo')::date + 34, interval '1 day') as d (day)
 where m.level < 4 and extract(isodow from d.day) = 7;
 
--- 料理の系統。ビビンバとえびの塩炒めは、和食でも洋食でもないので分けない
+-- Cuisine. The bibimbap and the salted shrimp stir-fry are neither Japanese nor Western, so they get none
 update menus set cuisine = 'western' where name in ('白身魚のトマト煮', '豆腐ハンバーグ弁当');
 update menus set cuisine = 'japanese' where cuisine is null
   and name not in ('彩り野菜のビビンバ弁当', 'えびとブロッコリーの塩炒め弁当');

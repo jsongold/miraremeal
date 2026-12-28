@@ -30,7 +30,7 @@ function deadlineText(meals: Meal[], now: Date, m: Messages): string {
   return first > now ? m.cards.orderUntil(m.dateTime(first)) : m.cards.orderClosed;
 }
 
-/** いつ、どう受け取るか。同じお店の同じ配送は1行にまとめる */
+/** When and how to receive. The same delivery from one shop takes one line */
 function receivingTexts(meals: Meal[], m: Messages): string[] {
   const dishes = meals.flatMap((meal) => meal.dishes);
   const deliveries = dishes.filter((d) => d.method === "delivery")
@@ -74,7 +74,7 @@ function MealRow({ meal, plan, changed, m }: { meal: PlanMeal; plan: Plan; chang
   );
 }
 
-/** 1週間の献立の提案。actions を渡すと、調整、保存、見送りができる。チャットの外でも使える */
+/** A proposed week of meals. Pass actions to allow adjusting, saving and skipping. Also works outside the chat */
 export async function PlanCard({ plan, now, actions }: { plan: Plan; now: Date; actions?: CardActions }) {
   const m = await getMessages();
   const efforts = await getEffortNames(await getLocale());

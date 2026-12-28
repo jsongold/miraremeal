@@ -8,7 +8,7 @@ export async function getAddress(userId: string): Promise<Address | null> {
   return row ? { ...row } : null;
 }
 
-/** 会員だけが保存できる */
+/** Only members can save an address */
 export async function saveAddress(userId: string, address: Address): Promise<boolean> {
   const { name, postalCode, address: line, building, phone } = address;
   const rows = await db()`

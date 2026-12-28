@@ -12,7 +12,7 @@ import { OpenPanelButton } from "./chat-screen";
 export async function Entry({ entry, now, searched, savedMenus }: {
   entry: ChatEntry;
   now: Date;
-  /** この結果を出したときに、パネルで選んだ条件 */
+  /** The panel conditions that led to this result */
   searched?: PanelConditions;
   savedMenus: Set<string>;
 }) {

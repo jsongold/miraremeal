@@ -10,7 +10,7 @@ const RULES: PlanningRules = {
   minReasonPoints: 3,
 };
 
-/** できたての1食 */
+/** A fresh meal */
 function offer(menu: number, provider: number, day = 0, over: Partial<Offer> = {}): Offer {
   const pickupDate = addDays(MONDAY, day);
   const mealTime = over.mealTime ?? "lunch";
@@ -27,7 +27,7 @@ function offer(menu: number, provider: number, day = 0, over: Partial<Offer> = {
   };
 }
 
-/** 前の日曜の18:00に届き、days 日もつ品 */
+/** Arrives at 18:00 on the Sunday before and keeps for the given days */
 function stocked(menu: number, provider: number, days: number, over: Partial<Offer> = {}): Offer {
   const pickupStart = new Date(`${addDays(MONDAY, -1)}T18:00:00+09:00`);
   return offer(menu, provider, -1, {
@@ -51,18 +51,18 @@ const build = (over: Partial<SearchConditions>, offers: Offer[], rules = RULES) 
   buildPlan(conditions(over), offers, MONDAY, rules);
 const menus = (meals: Meal[]) => meals.map((m) => m.dishes.map((d) => d.menuId.slice(5)).join("+"));
 
-describe("食べられる日", () => {
-  it("できたては当日だけ、ほかは届いた次の日から期限まで", () => {
+describe("days it can be eaten", () => {
+  it("allows fresh meals on the day only, and others from the day after arrival until they expire", () => {
     const at = (day: number, mealTime: "lunch" | "dinner" = "lunch") => ({ date: addDays(MONDAY, day), mealTime });
     expect([0, 1].map((d) => canEat(offer(1, 1, 0), at(d)))).toEqual([true, false]);
     expect(canEat(offer(1, 1, 0), at(0, "dinner"))).toBe(false);
-    // 日曜18:00に届いて5日もつ品は、金曜の昼まで
+    // Arrives on Sunday at 18:00 and keeps 5 days, so Friday lunch is the last meal
     const chicken = stocked(1, 1, 5);
     expect(canEat(chicken, at(-1, "dinner"))).toBe(false);
     expect([canEat(chicken, at(0)), canEat(chicken, at(4)), canEat(chicken, at(4, "dinner"))]).toEqual([true, true, false]);
   });
 
-  it("同じお店の1週間分は、週の前の最後の1回で受け取る", () => {
+  it("receives a week from one shop in the last delivery before it", () => {
     const early = stocked(1, 1, 30, { id: "early", pickupDate: addDays(MONDAY, -3) });
     const late = stocked(1, 1, 30, { id: "late" });
     const other = stocked(2, 2, 30, { id: "other", pickupDate: addDays(MONDAY, -3) });
@@ -71,7 +71,7 @@ describe("食べられる日", () => {
 });
 
 describe("buildPlan", () => {
-  it("頼まれた日と昼夜を、早い順に埋める", () => {
+  it("fills the wanted days and mealtimes, earliest first", () => {
     const offers = [0, 1, 2].flatMap((day) =>
       [1, 2, 3, 4].flatMap((n) => [offer(n, n, day), offer(n, n, day, { mealTime: "dinner" })]),
     );
@@ -82,31 +82,31 @@ describe("buildPlan", () => {
     ]);
   });
 
-  it("主菜に副菜と主食を付けて1食にし、副菜と主食は同じ週に何度でも使う", () => {
+  it("combines a main with a side and staple, and reuses sides and staples within the week", () => {
     const { meals, shipping } = build(
       { lunchDays: [0, 1] }, [stocked(1, 1, 6), stocked(2, 1, 6), side(3, 1), staple(4, 1)],
     );
     expect(menus(meals).sort()).toEqual(["1+3+4", "2+3+4"]);
     expect(meals.map((m) => [m.price, mealMinutes(m)])).toEqual([[700, 10], [700, 10]]);
-    // 同じお店の同じ配送なので、送料は1回
+    // One delivery from one shop, so one fee
     expect(shipping).toBe(300);
   });
 
-  it("主菜だけ、副菜だけでは1食にしない", () => {
+  it("does not make a meal of only mains or only sides", () => {
     expect(build({}, [stocked(1, 1, 6)]).meals).toEqual([]);
     expect(build({}, [side(1, 1), staple(2, 1)]).meals).toEqual([]);
   });
 
-  it("送料を入れて予算を超えるなら入れない", () => {
+  it("leaves out a meal that breaks the budget with delivery", () => {
     const offers = [stocked(1, 1, 6), side(2, 1)];
     expect(build({ budget: 900 }, offers).meals).toHaveLength(1);
     expect(build({ budget: 899 }, offers).meals).toHaveLength(0);
   });
 
-  it("同じ料理は週1回、お店は週3つまで。どのお店にするかは、多く埋まるように選ぶ", () => {
+  it("uses a dish once and 3 shops at most a week, choosing the shops that fill the most", () => {
     const days = [0, 1, 2, 3, 4] as const;
     expect(build({ lunchDays: [...days] }, days.map((d) => offer(1, 1, d)))).toMatchObject({ missing: 4 });
-    // 点の高いお店4つは1品ずつ、点の低いお店5は3品
+    // Four high-scoring shops have one dish each, the low-scoring shop 5 has three
     const offers = days.flatMap((d) => [
       ...[1, 2, 3, 4].map((n) => offer(n, n, d, { price: 700 })), ...[5, 6, 7].map((n) => offer(n, 5, d)),
     ]);
@@ -115,14 +115,14 @@ describe("buildPlan", () => {
     expect(new Set(plan.meals.flatMap((m) => m.dishes.map((o) => o.providerId))).size).toBe(3);
   });
 
-  it("冷凍の食事と在庫の上限を守る", () => {
+  it("respects the limits for frozen meals and stock", () => {
     const frozen = [1, 2, 3].map((n) => stocked(n, 1, 30, { level: 3, role: "set", storageId: "frozen" }));
     expect(build({ lunchDays: [0, 1, 2] }, frozen, { ...RULES, maxFrozen: 2 }).meals).toHaveLength(2);
     const offers = [stocked(1, 1, 6), stocked(2, 1, 6), side(3, 1, { remaining: 1 })];
     expect(build({ lunchDays: [0, 1] }, offers).meals).toHaveLength(1);
   });
 
-  it("期限の短い品を先に食べ、冷凍はあとに回す", () => {
+  it("eats what expires first and leaves frozen meals for later", () => {
     const offers = [
       stocked(1, 1, 30, { level: 3, role: "set", storageId: "frozen", price: 700, homeMinutes: 5 }),
       stocked(2, 1, 6, { level: 3, role: "set", price: 700 }),
@@ -130,7 +130,7 @@ describe("buildPlan", () => {
     expect(menus(build({ lunchDays: [0, 3] }, offers).meals)).toEqual(["2", "1"]);
   });
 
-  it("点の高い食事で予算を使い切らず、残りの日の分を残す", () => {
+  it("does not spend the whole budget on high scores and keeps enough for the other days", () => {
     const offers = [
       offer(1, 1, 0, { price: 1000, protein: 40 }), offer(2, 2, 0, { price: 700, protein: 10 }),
       offer(3, 3, 1, { price: 700, protein: 10 }),
@@ -138,23 +138,23 @@ describe("buildPlan", () => {
     expect(menus(build({ lunchDays: [0, 1], budget: 1500, goal: "protein" }, offers).meals)).toEqual(["2", "3"]);
   });
 
-  it("あとの日にその料理しかなければ、先の日で使わない", () => {
+  it("does not use a dish early when a later day has no other choice", () => {
     const offers = [offer(1, 1, 0, { protein: 40 }), offer(2, 2, 0), offer(1, 1, 1, { protein: 40 })];
     expect(menus(build({ lunchDays: [0, 1], goal: "protein" }, offers).meals)).toEqual(["2", "1"]);
   });
 
-  it("1食の目安の1.5倍ちょうどは残し、超えたら外す", () => {
+  it("keeps meals at exactly 1.5 times the average and drops those above", () => {
     const wanted = { lunchDays: [0, 1], budget: 1600 } satisfies Partial<SearchConditions>;
     expect(build(wanted, [offer(1, 1, 0, { price: 1200 })]).meals).toHaveLength(1);
     expect(build(wanted, [offer(1, 1, 0, { price: 1201 })]).meals).toHaveLength(0);
   });
 
-  it("重視するものを変えると、選ぶ食事が変わる", () => {
+  it("chooses different meals for different priorities", () => {
     const offers = [
       offer(1, 1, 0, { price: 900 }),
       stocked(2, 2, 6, { level: 3, role: "set", price: 600, homeMinutes: 20 }),
     ];
-    // 鮮度と手間はできたて、価格は届く品が上
+    // Fresh wins on freshness and work, delivered wins on price
     expect(menus(build({ priorities: ["quality", "ease"] }, offers).meals)).toEqual(["1"]);
     const cheap = { ...RULES, priorityWeight: 9 };
     const plan = build({ priorities: ["price"] }, offers, cheap);
@@ -162,7 +162,7 @@ describe("buildPlan", () => {
     expect(plan.meals[0]!.reason).toBe("price");
   });
 
-  it("好みに合う食事を選び、本当に当てはまる理由だけを付ける", () => {
+  it("chooses meals that match the preferences and gives only reasons that are true", () => {
     const offers = [
       offer(1, 1, 0, { salt: 1 }), offer(2, 2, 0, { kind: "fish", salt: 2 }),
       offer(1, 1, 1, { salt: 1 }), offer(3, 3, 1, { salt: 3 }),
@@ -172,7 +172,7 @@ describe("buildPlan", () => {
     expect(build({}, [offer(1, 1), offer(2, 2)]).meals[0]?.reason).toBeNull();
   });
 
-  it("同点なら安いほう、次に番号の小さいほうを選び、候補の順番に左右されない", () => {
+  it("breaks ties by price, then by ID, whatever the order of the candidates", () => {
     const offers = [0, 1, 2].flatMap((d) =>
       [1, 2, 3, 4, 5].map((n) => offer(n, n % 3, d, { price: n === 4 ? 700 : 800 })),
     );
@@ -181,7 +181,7 @@ describe("buildPlan", () => {
     expect(build({ lunchDays: [0, 1, 2] }, offers.toReversed())).toEqual(plan);
   });
 
-  it("候補も日もなければ空で返す", () => {
+  it("returns an empty plan without candidates or days", () => {
     expect(build({}, [])).toEqual({ meals: [], shipping: 0, missing: 1 });
     expect(build({ lunchDays: [] }, [offer(1, 1)])).toEqual({ meals: [], shipping: 0, missing: 0 });
   });
@@ -192,7 +192,7 @@ describe("tuneWeek", () => {
   const meal = (...dishes: Offer[]): Meal => ({ ...slot, dishes });
   const rules = { maxProviders: 3, maxFrozen: 5 };
 
-  it("いちばん効く1食を選び、送料が増えて高くなる替え方はしない", () => {
+  it("replaces the most effective meal, and never one that costs more through delivery", () => {
     const now = [meal(offer(1, 1, 0, { price: 800 }))];
     const delivered = meal(stocked(2, 2, 6, { level: 3, role: "set", price: 600, shippingFee: 300 }));
     const nearby = meal(offer(3, 1, 0, { price: 750 }));
@@ -200,7 +200,7 @@ describe("tuneWeek", () => {
     expect(tuneWeek(now, [[delivered]], "price", conditions(), rules)).toBeNull();
   });
 
-  it("予算や同じ料理の決まりに合わなければ、替えない", () => {
+  it("replaces nothing that breaks the budget or repeats a dish", () => {
     const now = [meal(stocked(1, 1, 6, { level: 3, role: "set" })), { ...meal(offer(2, 1, 1)), date: addDays(MONDAY, 1) }];
     const easy = meal(offer(2, 1, 0));
     expect(tuneWeek(now, [[easy], []], "ease", conditions(), rules)).toBeNull();
@@ -210,14 +210,14 @@ describe("tuneWeek", () => {
   });
 });
 
-describe("1食と1週間の決まり", () => {
-  it("1食に入れられる品の組み合わせ", () => {
+describe("rules for a meal and a week", () => {
+  it("allows only certain combinations in a meal", () => {
     const [main, a, b, rice] = [stocked(1, 1, 6), side(2, 1), side(3, 1), staple(4, 1)];
     expect([[main], [main, a], [main, rice], [main, a, rice], [offer(5, 1)]].every(isMeal)).toBe(true);
     expect([[], [a], [a, main], [main, a, b], [main, main], [offer(5, 1), a]].some(isMeal)).toBe(false);
   });
 
-  it("守れない決まりを返す", () => {
+  it("returns the rule that is broken", () => {
     const week = [0, 1, 2, 3].map((n) => ({ date: addDays(MONDAY, n), mealTime: "lunch" as const, dishes: [offer(n, n, n)] }));
     expect(checkWeek(week, { ...RULES, budget: 9000 })).toBe("providers");
     expect(checkWeek(week.slice(1), { ...RULES, budget: 2000 })).toBe("budget");
@@ -226,7 +226,7 @@ describe("1食と1週間の決まり", () => {
 });
 
 describe("findItems", () => {
-  it("価格、種類、日で絞り、料理ごとに最も早い1件を目標に近い順に並べる", () => {
+  it("filters by price, kind and day, and lists the earliest of each dish by closeness to the goal", () => {
     const fish = { kind: "fish" } as const;
     const offers = [
       offer(1, 1, 1, { ...fish, protein: 20 }), offer(1, 1, 0, { ...fish, protein: 20 }),
@@ -242,20 +242,20 @@ describe("findItems", () => {
   const find = (over: Partial<SearchConditions>, offers: Offer[]) =>
     findItems(conditions({ mode: "items", budget: 1200, ...over }), offers, MONDAY, RULES).map((o) => o.menuId.slice(5));
 
-  it("届く品は、選んだ日のどれかに期限内で食べられるものだけ出す", () => {
+  it("lists delivered items only if they can be eaten in time on a chosen day", () => {
     const chilled = stocked(1, 1, 3);
     expect(find({ lunchDays: [0] }, [chilled])).toEqual(["1"]);
     expect(find({ lunchDays: [4] }, [chilled])).toEqual([]);
     expect(find({ lunchDays: [4, 1] }, [chilled])).toEqual(["1"]);
   });
 
-  it("和食と洋食でも絞れる。分けていない商品は、どちらにも出さない", () => {
+  it("filters by Japanese and Western, leaving out items that are neither", () => {
     const offers = [offer(1, 1, 0, { cuisine: "japanese" }), offer(2, 1, 0, { cuisine: "western" }), offer(3, 1)];
     expect(find({ kind: "japanese" }, offers)).toEqual(["1"]);
     expect(find({ kind: "any" }, offers)).toHaveLength(3);
   });
 
-  it("重視するものを選ぶと、その順に寄せる。副菜と主食は最後に出す", () => {
+  it("leans toward the chosen priorities, with sides and staples last", () => {
     const offers = [
       side(1, 1, { price: 200, protein: 99 }),
       offer(2, 1, 0, { price: 900, protein: 30 }),

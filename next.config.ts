@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
 
-// 外から読み込むものはない。ほかのサイトの枠の中にも出さない
+// Nothing is loaded from other sites, and other sites cannot show the app in a frame
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
