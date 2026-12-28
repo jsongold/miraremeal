@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { allergensPath } from "@/app/me/allergens/path";
 import { MealImage } from "@/components/cards/meal-row";
 import type { Messages } from "@/lib/i18n/messages";
 import { allSlots, type OrderDraft } from "@/lib/order-draft";
@@ -71,10 +72,10 @@ export function DecideFooter({ draft, allergens, m }: {
     <footer className={styles.footer}>
       <p className={styles.between}><b>{m.orders.placed(count, subtotal)}</b><span className="muted">{m.orders.shipping(shipping)}</span></p>
       <p className="muted">
-        {m.orders.allergens(allergens)}
-        {undecided.length > 0 && <>{m.sentenceGap}<b>{m.orders.notIncluded(undecided.length)}</b></>}
+        <Link className={styles.allergens} href={allergensPath()} scroll={false}>{m.orders.allergens(allergens)}</Link>
+        {undecided.length > 0 && <b>{m.orders.notIncluded(undecided.length)}</b>}
       </p>
-      {proposalId ? <Link className="button" href={`/checkout/${proposalId}`}>{m.cards.confirm}</Link>
+      {proposalId ? <Link className="button" href={allergens === null ? allergensPath(`/checkout/${proposalId}`) : `/checkout/${proposalId}`}>{m.cards.confirm}</Link>
         : <button type="button" className="button" disabled>{m.cards.confirm}</button>}
     </footer>
   );

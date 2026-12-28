@@ -379,7 +379,7 @@ export const ja = {
     /** null if never answered */
     allergens: (names: string[] | null) =>
       names === null ? "アレルゲン: 未設定" : names.length === 0 ? "除くアレルゲン: なし" : `除外: ${names.join("、")}`,
-    notIncluded: (count: number) => `日が決まっていない${count}品は、注文に入りません。`,
+    notIncluded: (count: number) => `日が未定の${count}品は含みません`,
     noDayFor: (count: number) => `${count}品は、この週に合う日がありません。日を選ぶか、週を変えてください。`,
     failures: {
       stale: "内容が変わっていました。もう一度試してください。",

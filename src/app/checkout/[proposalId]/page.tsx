@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { isId } from "@/app/chat/ids";
+import { allergensPath } from "@/app/me/allergens/path";
 import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
 import { getAddress } from "@/lib/addresses";
@@ -17,7 +18,6 @@ import { getPreferences, getTaps, listAllergens } from "@/lib/preferences";
 import { sameSlot } from "@/lib/planner";
 import { findReplacements, getCurrentPlan, getNewestId } from "@/lib/proposals";
 import { getCheckoutSettings } from "@/lib/settings";
-import { allergenGate } from "../allergen-gate";
 import { ReplaceButton } from "../replace-button";
 import { RepriceButton } from "../reprice-button";
 import styles from "../checkout.module.css";
@@ -80,7 +80,7 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
     </header>
   );
   // The allergens are always answered before the review, even when nothing is left out
-  if (plan && !(await getTaps(user.id)).allergensAnswered) redirect(allergenGate(proposalId));
+  if (plan && !(await getTaps(user.id)).allergensAnswered) redirect(allergensPath(`/checkout/${proposalId}`));
   // Without preferences the allergens cannot be checked, so stop here
   if (!plan || !prefs) {
     return (

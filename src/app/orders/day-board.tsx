@@ -94,10 +94,15 @@ export function DayBoard({ waiting, days, all, weekStart, weeks }: Board & {
     let frame = 0;
 
     const update = () => {
-      // Above or below the days, it means the nearest visible one
-      const area = scroller.getBoundingClientRect();
-      const y = Math.min(Math.max(at.y, area.top + 1), area.bottom - 1);
-      const target = document.elementFromPoint(area.left + area.width / 2, y)?.closest<HTMLElement>("[data-day]")?.dataset.day;
+      // Above or below the days, it means the nearest one. Over the dishes without a day, it means none
+      const away = (element: Element) => {
+        const { top, bottom } = element.getBoundingClientRect();
+        return Math.max(top - at.y, at.y - bottom, 0);
+      };
+      const tray = board.current!.querySelector("[data-tray]");
+      const rows = [...board.current!.querySelectorAll<HTMLElement>("[data-day]")];
+      const nearest = rows.reduce((a, b) => (away(b) < away(a) ? b : a));
+      const target = tray && away(tray) === 0 ? undefined : nearest.dataset.day;
       over = shown.days.find(({ slot }) => keyOf(slot) === target && !("from" in held && same(slot, held.from)))?.slot ?? null;
       setDrag({ held, image, over: over && keyOf(over), ...at });
     };
@@ -119,6 +124,8 @@ export function DayBoard({ waiting, days, all, weekStart, weeks }: Board & {
       control.abort();
       setDrag(null);
       if (dragged.current && to) put(held, to);
+      // The click that ends a drag comes right after this
+      setTimeout(() => { dragged.current = false; });
     };
 
     addEventListener("pointermove", (moved) => {
@@ -148,7 +155,7 @@ export function DayBoard({ waiting, days, all, weekStart, weeks }: Board & {
   return (
     <div ref={board} className={styles.board} aria-busy={pending} data-dragging={drag !== null || undefined}
       // A drag must not open the days
-      onClickCapture={(e) => { if (dragged.current) { e.preventDefault(); e.stopPropagation(); dragged.current = false; } }}
+      onClickCapture={(e) => { if (dragged.current) { e.preventDefault(); e.stopPropagation(); } }}
       // A long press on a picture would open a menu
       onContextMenu={(e) => { if ((e.target as Element).closest("[data-grip]")) e.preventDefault(); }}>
       {/* The order follows its week. Without one, the week is chosen by what is picked */}
@@ -158,7 +165,7 @@ export function DayBoard({ waiting, days, all, weekStart, weeks }: Board & {
         {placed ? turn(1, "next", m.nextWeek) : <span />}
       </div>
       {shown.waiting.length > 0 && (
-        <section className={styles.waiting} aria-label={m.waiting(shown.waiting.length)}>
+        <section data-tray className={styles.waiting} aria-label={m.waiting(shown.waiting.length)}>
           <div className={styles.between}>
             <h3>{m.waiting(shown.waiting.length)}</h3>
             <button type="button" className="chip" disabled={pending} onClick={() => run(placeRest)}>{m.placeAll}</button>
@@ -193,7 +200,7 @@ export function DayBoard({ waiting, days, all, weekStart, weeks }: Board & {
                   <MealImage src={dishes[0]!.image} width={72} /><span><Icon name="grip" size={16} /></span>
                 </button>
                 <span className={styles.text}>
-                  {dishes.map((dish) => <Link key={dish.menuId} href={`/items/${dish.offerId}`}>{dish.name}</Link>)}
+                  {dishes.map((dish) => <Link key={dish.menuId} href={`/items/${dish.offerId}`} scroll={false}>{dish.name}</Link>)}
                 </span>
                 <span>{messages.yen(dishes.reduce((sum, dish) => sum + dish.price, 0))}</span>
               </>

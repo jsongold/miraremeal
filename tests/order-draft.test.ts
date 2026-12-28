@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Auth from "@/lib/auth";
 import type * as Chat from "@/lib/chat";
 import { reviewPlan } from "@/lib/checkout";
 import { addDays, jstDate, mondayOf } from "@/lib/dates";
@@ -8,7 +9,17 @@ import type * as Drafts from "@/lib/order-draft";
 import type * as Proposals from "@/lib/proposals";
 import type * as Saved from "@/lib/saved";
 import type { MealSlot, Preferences } from "@/lib/types";
+import type * as Viewer from "@/lib/viewer";
 import { resetDatabase } from "../scripts/reset";
+
+const jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined),
+    set: (name: string, value: string) => jar.set(name, value),
+    delete: (name: string) => jar.delete(name),
+  }),
+}));
 
 const MONDAY = addDays(mondayOf(jstDate(new Date())), 7);
 const EARLY = new Date(`${addDays(MONDAY, -5)}T09:00:00+09:00`);
@@ -24,6 +35,8 @@ describe("order draft", () => {
   let saved: typeof Saved;
   let proposals: typeof Proposals;
   let chat: typeof Chat;
+  let auth: typeof Auth;
+  let viewer: typeof Viewer;
   let userId: string;
   /** Menu IDs of the sample data by level and role */
   let fresh: string[];
@@ -45,12 +58,15 @@ describe("order draft", () => {
     const url = process.env.TEST_DATABASE_URL;
     if (!url) throw new Error("TEST_DATABASE_URL is not set");
     await resetDatabase(url);
-    process.env.DATABASE_URL = url;
+    Object.assign(process.env, { DATABASE_URL: url, AUTH_SECRET: "test", AUTH_MODE: "dev" });
+    delete process.env.VERCEL;
     ({ db } = await import("@/lib/db"));
     draft = await import("@/lib/order-draft");
     saved = await import("@/lib/saved");
     proposals = await import("@/lib/proposals");
     chat = await import("@/lib/chat");
+    auth = await import("@/lib/auth");
+    viewer = await import("@/lib/viewer");
     const menus = async (level: number, role: string) => (await db()<{ id: string }[]>`
       select m.id from menus m join shipping_fees f on f.provider_id = m.provider_id
       where level = ${level} and role = ${role} order by m.id`).map((m) => m.id);
@@ -194,6 +210,21 @@ describe("order draft", () => {
     expect(await chat.getCurrentSuggestion(userId, "ja", EARLY)).toBeNull();
     expect(await proposals.getSavedPlans(userId, "ja")).toEqual([]);
     expect(await draft.placeDish(await newUser(), PREFS, fresh[0]!, lunch(1), EARLY)).toBe("stale");
+  });
+
+  it("places everything for a guest who only picked dishes and has no preferences", async () => {
+    await db()`insert into settings (key, value) values ('mode:guests', '{"registration": "first-order", "planning": "standard"}'), ('mode', '"guests"')`;
+    try {
+      const guest = await auth.startGuest();
+      await Promise.all(fresh.slice(0, 3).map((id) => saved.saveItem(guest.id, id, true)));
+      const { userId: id, prefs, answered } = await viewer.getViewer();
+      expect([id, answered]).toEqual([guest.id, false]);
+      expect((await draft.getDraft(id!, prefs, "ja")).undecided).toHaveLength(3);
+      expect(await draft.placeAll(id!, prefs)).toBeNull();
+      expect(await draft.getDraft(id!, prefs, "ja")).toMatchObject({ undecided: [], meals: [{}, {}, {}] });
+    } finally {
+      await db()`insert into settings (key, value) values ('mode', '"standard"')`;
+    }
   });
 
   it("joins the guest's order with the member's after login", async () => {

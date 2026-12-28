@@ -45,7 +45,7 @@
 .tile span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: 32px; font-size: 12px; line-height: 16px; text-align: left; overflow-wrap: anywhere; }
 .tile small { display: block; font-size: 11px; line-height: 16px; text-align: left; }
 .tile[data-closed] { background: var(--highlight); }
-[data-held] { opacity: 0.4; }
+.tile[data-held], .days li[data-held] { opacity: 0.4; }
 .quiet:empty { display: none; }
 
 .days { margin: 0; padding: 0; list-style: none; }
@@ -72,6 +72,7 @@
 .pickerDays button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
 
 .footer { display: grid; gap: 4px; flex: none; padding: 8px 16px; border-top: 1px solid var(--line); }
+.allergens { display: inline-block; padding: 8px 12px 8px 0; text-decoration: underline; text-underline-offset: 3px; }
 .footer :global(.button) { min-height: 48px; }
 
 .month { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
