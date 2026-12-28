@@ -1,3 +1,7 @@
+## Language
+
+Never write Japanese in this repository. Use English for code, comments, docs, scripts, tests, error messages, commit messages, branch names, and pull requests. The only exception is user-facing Japanese product text, such as `src/lib/i18n/ja.ts` and Japanese sample data.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
