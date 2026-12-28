@@ -29,17 +29,6 @@
   border-radius: 20px;
   background: var(--surface);
 }
-.turn { display: flex; flex: none; flex-direction: column; gap: 20px; }
-.change {
-  min-height: 32px;
-  padding: 0 16px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: 12px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .openPanel { align-self: flex-start; gap: 8px; }
 
 /* Before the first conversation */
@@ -47,43 +36,20 @@
 .greeting h2 { font-size: 26px; line-height: 38px; text-wrap: balance; }
 .greeting p { color: var(--muted); font-size: 15px; line-height: 24px; text-wrap: pretty; }
 .greeting .openPanel { align-self: center; }
-.starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-bottom: 12px; }
-.starters :global(.chip), .replies :global(.chip) { border-radius: 22px; padding: 0 16px; }
+.replies :global(.chip) { border-radius: 22px; padding: 0 16px; }
 
-/* Answers to a question */
+/* Preferences */
+.preferences { display: flex; flex-direction: column; gap: 20px; }
+.preferences fieldset { min-width: 0; margin: 0; padding: 0; border: 0; scroll-margin-top: 48px; }
+.preferences fieldset:focus { outline: none; box-shadow: none; }
+.preferences legend { padding: 0 0 8px; font-size: 16px; font-weight: 700; }
+.preferences fieldset > p { padding-bottom: 8px; }
+/* Stays in reach while the form scrolls */
+.preferencesTitle { position: sticky; z-index: 1; top: -16px; display: flex; align-items: center; background: #fff; }
 .replies { display: flex; flex-wrap: wrap; gap: 8px; }
 .meal { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; }
 .more summary { min-height: 44px; padding: 12px 0; line-height: 20px; cursor: pointer; }
-.next {
-  align-self: flex-end;
-  min-height: 44px;
-  padding: 0 24px;
-  border: 0;
-  border-radius: 22px;
-  background: var(--ink);
-  color: #fff;
-  font-weight: 700;
-}
-.next:disabled { background: var(--surface); color: var(--muted); }
 
-.answers { display: contents; border: 0; }
-/* The current preferences */
-.current { border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; }
-.current button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  width: 100%;
-  min-height: 48px;
-  padding: 8px 16px;
-  border: 0;
-  background: none;
-  text-align: left;
-}
-.current button + button { border-top: 1px solid var(--line); }
-.current span { flex: none; color: var(--muted); }
-.current b { text-align: right; }
 
 .thinking { color: var(--muted); font-size: 15px; line-height: 24px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -95,8 +61,10 @@
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .dock { flex: none; padding: 8px 16px; }
-.quick { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; }
-.quick :global(.chip) { border-radius: 22px; }
+.allergens { display: flex; justify-content: space-between; gap: 16px; align-items: center; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; font-size: 13px; line-height: 20px; text-align: left; }
+.allergens u { flex: none; }
+.quick { display: flex; gap: 8px; margin: 0 -16px; padding: 0 16px 8px; overflow-x: auto; scrollbar-width: none; }
+.quick :global(.chip) { flex: none; border-radius: 22px; }
 .composer {
   padding: 12px 8px 8px 16px;
   border: 1px solid var(--line-strong);

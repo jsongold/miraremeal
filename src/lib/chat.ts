@@ -136,10 +136,11 @@ async function findWeek(
   conditions: SearchConditions,
   now: Date,
   rules: PlanningRules,
+  locale: Locale = DEFAULT_LOCALE,
 ): Promise<{ weekStart: DateString; offers: Offer[] }> {
   const firstMonday = addDays(mondayOf(jstDate(now)), 7);
   const until = addDays(firstMonday, 7 * WEEKS_AHEAD);
-  const offers = await findOffers(prefs, conditions, addDays(firstMonday, -7), until, now, DEFAULT_LOCALE);
+  const offers = await findOffers(prefs, conditions, addDays(firstMonday, -7), until, now, locale);
 
   let best = { weekStart: firstMonday, offers: weekStock(offers, firstMonday), filled: 0 };
   for (let i = 0; i < WEEKS_AHEAD; i++) {
@@ -289,24 +290,25 @@ type Suggested = Pick<Plan, "source" | "weekStart" | "conditions"> & {
   leftOut?: string[];
 };
 
-/** Stores a proposal and its chat message. Does nothing if the week already has a suggestion */
+/** Stores a proposal and its chat message, and returns its ID. Returns null and does nothing if the week already has a suggestion */
 async function addProposal(
   tx: TransactionSql,
   userId: string,
   now: Date,
   proposal: Suggested,
-): Promise<void> {
+): Promise<string | null> {
   const { source, weekStart, conditions, plan, ...reply } = proposal;
   const groupId = randomUUID();
   const { meals, shipping } = plan;
   const created = await insertProposal(tx, userId, now, {
     groupId, version: 1, source, weekStart, conditions, meals, shipping, savedAt: null,
   });
-  if (!created) return;
+  if (!created) return null;
   await addMessage(tx, userId, now, {
     kind: "proposal",
     payload: { groupId, picked: pickedFrom(meals), ...reply },
   });
+  return created;
 }
 
 /** The conditions for building a week from the saved preferences */
@@ -379,6 +381,27 @@ async function getLastConditions(userId: string, prefs: Preferences): Promise<Pa
   if (!row) return weeklyConditions(prefs);
   const { conditions } = row;
   return conditions.mode === "plan" ? conditions : { ...conditions, mode: "plan", budget: prefs.weeklyBudget };
+}
+
+/** A week from the preferences for someone who has no suggestion yet. Stores nothing. null if nothing can be ordered */
+export async function previewWeek(prefs: Preferences, locale: Locale, now = new Date()): Promise<Plan | null> {
+  const conditions: SearchConditions = { ...weeklyConditions(prefs), freshMethod: prefs.freshMethod };
+  const rules = await getPlanningRules();
+  const { weekStart, offers } = await findWeek(prefs, conditions, now, rules, locale);
+  const { meals, shipping, missing } = buildPlan(conditions, offers, weekStart, rules);
+  if (meals.length === 0) return null;
+  return {
+    proposalId: "", groupId: "preview", source: "suggestion", status: "proposed", weekStart, conditions, meals, shipping, missing,
+    total: meals.reduce((sum, meal) => sum + meal.price, shipping), gone: 0, repriced: false, saved: false, notice: null,
+  };
+}
+
+/** Builds the current suggestion again if it now has an excluded allergen. Checking the order would refuse it anyway */
+export async function dropExcluded(userId: string, prefs: Preferences, now = new Date()): Promise<void> {
+  const current = await getCurrentSuggestion(userId, now);
+  const excluded = current?.meals.some((meal) =>
+    meal.dishes.some((d) => d.allergens.some((id) => prefs.excludedAllergens.includes(id))));
+  if (excluded) await searchByPanel(userId, prefs, await getLastConditions(userId, prefs), now);
 }
 
 /** One tap for a kind of week. Everything the tap does not say comes from the last conditions */
@@ -459,8 +482,8 @@ export async function addToCart(userId: string, prefs: Preferences, offerId: str
 /** Updates the current suggestion with a new version, or adds one if there is none, and says what changed */
 async function storeSuggestion(
   tx: TransactionSql, userId: string, now: Date, current: Plan | null, next: Omit<Suggested, "source">,
-): Promise<void> {
-  if (!current) return addProposal(tx, userId, now, { source: "panel", ...next });
+): Promise<string> {
+  if (!current) return (await addProposal(tx, userId, now, { source: "panel", ...next }))!;
   const { weekStart, conditions, plan: { meals, shipping }, ...reply } = next;
   const { groupId, proposalId } = current;
   const created = await addVersion(tx, userId, now, proposalId, {
@@ -470,11 +493,13 @@ async function storeSuggestion(
   await addMessage(tx, userId, now, {
     kind: "proposal", payload: { groupId, picked: pickedFrom(meals), ...reply, change: diffPlans(current, next.plan) },
   });
+  return created;
 }
 
 /**
  * Searches with the panel conditions. A plan updates the current suggestion, keeping what the user put in the cart.
  * A saved suggestion stays as it is, and the plan becomes a new one. Leaves the preferences alone.
+ * Returns the ID of the stored proposal, if any.
  */
 export async function searchByPanel(
   userId: string,
@@ -482,7 +507,7 @@ export async function searchByPanel(
   panel: PanelConditions,
   now = new Date(),
   week?: QuickWeek,
-): Promise<void> {
+): Promise<string | null> {
   const conditions: SearchConditions = { ...panel, freshMethod: prefs.freshMethod };
   const rules = await getPlanningRules();
   const { weekStart, offers } = await findWeek(prefs, conditions, now, rules);
@@ -501,11 +526,12 @@ export async function searchByPanel(
   }
   const hint = shortage ?? (items.length > 0 ? null : await findHint(prefs, conditions, offers, weekStart, now, rules));
 
-  await db().begin(async (tx) => {
+  return db().begin(async (tx) => {
     await addMessage(tx, userId, now, { kind: "request", payload: { conditions: panel, ...(week && { week }) } });
     if (plan && plan.meals.length > 0) {
-      await storeSuggestion(tx, userId, now, current, { weekStart, conditions, plan, excluded, shortage, leftOut: plan.leftOut });
-    } else if (items.length > 0) {
+      return storeSuggestion(tx, userId, now, current, { weekStart, conditions, plan, excluded, shortage, leftOut: plan.leftOut });
+    }
+    if (items.length > 0) {
       const offerIds = items.map((o) => o.id);
       await addMessage(tx, userId, now, {
         kind: "items", payload: { conditions: panel, weekStart, offerIds, excluded },
@@ -513,6 +539,7 @@ export async function searchByPanel(
     } else if (hint) {
       await addMessage(tx, userId, now, { kind: "no-result", payload: { hint, excluded } });
     }
+    return null;
   });
 }
 

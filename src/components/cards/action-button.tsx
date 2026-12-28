@@ -64,6 +64,17 @@ export function TuneButtons({ proposalId, action, notice }: {
   );
 }
 
+/** Stores the plan on the card and opens its review */
+export function ReviewButton({ action, children }: { action: () => Promise<string | null>; children: React.ReactNode }) {
+  const [error, run, pending] = useCardAction();
+  return (
+    <form action={() => run(action)}>
+      <button className={`button ${styles.confirm}`} disabled={pending}>{children}</button>
+      <Failed message={error} />
+    </form>
+  );
+}
+
 /** Puts an item in the suggestion. The reply is in the chat */
 export function CartButton({ offerId, action, className, label, children }: {
   offerId: string; action: (offerId: string) => Promise<string | null>; className: string | undefined; label?: string; children: React.ReactNode;

@@ -6,7 +6,7 @@ import { getLocale, getMessages } from "@/lib/i18n/server";
 import { lacksStaple, mealMinutes, mealNutrition, sameSlot } from "@/lib/planner";
 import { getEffortNames } from "@/lib/preferences";
 import type { Meal, Plan, PlanMeal } from "@/lib/types";
-import { type CardActions, DismissButton, SaveButton, TuneButtons } from "./action-button";
+import { type CardActions, DismissButton, ReviewButton, SaveButton, TuneButtons } from "./action-button";
 import styles from "./cards.module.css";
 import { MealImage } from "./meal-row";
 
@@ -38,7 +38,9 @@ function receivingTexts(meals: Meal[], m: Messages): string[] {
   return [...new Set(deliveries), ...(dishes.some((d) => d.method === "pickup") ? [m.cards.pickupOnDay] : [])];
 }
 
-function MealRow({ meal, plan, changed, m }: { meal: PlanMeal; plan: Plan; changed: boolean; m: Messages }) {
+function MealRow({ meal, plan, changed, editable, m }: {
+  meal: PlanMeal; plan: Plan; changed: boolean; editable: boolean; m: Messages;
+}) {
   const [main, ...rest] = meal.dishes;
   const name = main!.name;
   return (
@@ -63,7 +65,7 @@ function MealRow({ meal, plan, changed, m }: { meal: PlanMeal; plan: Plan; chang
       </span>
       <span className={styles.itemActions}>
         <b>{m.yen(meal.price)}</b>
-        {plan.status === "proposed" && (
+        {editable && (
           <Link className="chip" href={`/chat/${plan.proposalId}/${meal.date}-${meal.mealTime}`}
             aria-label={m.cards.editMeal(meal.date, meal.mealTime, name)}>
             {m.cards.edit}
@@ -74,8 +76,13 @@ function MealRow({ meal, plan, changed, m }: { meal: PlanMeal; plan: Plan; chang
   );
 }
 
-/** A proposed week of meals. Pass actions to allow adjusting, saving and skipping. Also works outside the chat */
-export async function PlanCard({ plan, now, actions }: { plan: Plan; now: Date; actions?: CardActions }) {
+/**
+ * A proposed week of meals. Pass actions to allow adjusting, saving and skipping. Also works outside the chat.
+ * A plan that is not stored yet has review instead, which stores it and opens the review.
+ */
+export async function PlanCard({ plan, now, actions, review }: {
+  plan: Plan; now: Date; actions?: CardActions; review?: () => Promise<string | null>;
+}) {
   const m = await getMessages();
   const efforts = await getEffortNames(await getLocale());
   const title = planTitle(plan, now, m);
@@ -106,7 +113,8 @@ export async function PlanCard({ plan, now, actions }: { plan: Plan; now: Date; 
       )}
       <ul className={styles.rows}>
         {meals.map((meal) => (
-          <MealRow key={`${meal.date} ${meal.mealTime}`} meal={meal} plan={plan} changed={open && meal === changed} m={m} />
+          <MealRow key={`${meal.date} ${meal.mealTime}`} meal={meal} plan={plan} changed={open && meal === changed}
+            editable={open && !review} m={m} />
         ))}
       </ul>
       {first && (
@@ -137,7 +145,8 @@ export async function PlanCard({ plan, now, actions }: { plan: Plan; now: Date; 
             <p>{averageText(meals, m)}</p>
             {open && <p>{deadlineText(meals, now, m)}</p>}
           </div>
-          {open && (
+          {review && <ReviewButton action={review}><span>{m.cards.confirm}</span><span>{summary}</span></ReviewButton>}
+          {open && !review && (
             <>
               <div className={actions ? styles.buttons : undefined}>
                 {actions && <SaveButton id={proposalId} saved={plan.saved} action={actions.save} />}

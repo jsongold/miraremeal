@@ -1,5 +1,5 @@
 import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
-import type { Step } from "@/app/chat/question";
+import type { PreferenceName } from "@/app/chat/preference-form";
 import type { Address, AddressField } from "../address-fields";
 import type { DishProblem } from "../checkout";
 import type { RightStatus } from "../order-views";
@@ -114,31 +114,16 @@ export const ja = {
     names: {
       allergens: "除くアレルゲン", days: "食べる日", budget: "1週間の予算", effort: "手間の上限", priorities: "重視するもの",
       goal: "栄養の目標", freshMethod: "できたての受け取り", area: "受け取るエリア", weekly: "毎週のおすすめ",
-    } as Record<Step, string>,
-    questions: {
-      allergens: "除きたいアレルゲンはありますか？",
-      days: "いつ食べますか？",
-      budget: "1週間の予算はどのくらいですか？",
-      effort: "家での手間は、どこまでかけられますか？",
-      priorities: "特に重視するものはありますか？いくつでも選べます。",
-      goal: "栄養は、何を目標にしますか？",
-      freshMethod: "できたての食事は、どう受け取りますか？",
-      area: "どのエリアで受け取りますか？",
-      weekly: "毎週のおすすめも、ここに出しますか？",
-    } as Record<Step, string>,
+    } as Record<PreferenceName, string>,
     priorityNames: { price: "価格", quality: "品質", ease: "手間の少なさ" } as Record<Priority, string>,
     methods: { pickup: "お店で受け取り", delivery: "配送" } as Record<Method, string>,
     moreAllergens: (count: number) => `ほかの${count}品目`,
-    noAllergens: "除くものはない",
-    noPriorities: "特にない",
     weeklyYes: "毎週受け取る",
     weeklyNo: "受け取らない",
     suggestionsNote: "好みに合わせて1週間分の食事を提案し、そのまま購入へ進める機能です。いつでも止められます。",
-    which: "どの好みを変えますか？今はこうなっています。",
-    changed: "変えました。次に組む献立から使います。",
-    submit: "これにする",
-    back: "ほかの好みを見る",
-    finish: "変えるのを終える",
+    title: "献立の好み",
+    close: "好みを閉じる",
+    savedRightAway: "押すと、すぐに保存します。次に組む献立から使います。",
     noDays: "食べる日を、昼か夜から1日以上選んでください。",
     invalid: "保存できない項目がありました。ページを読み込み直して、もう一度選んでください。",
     failed: "保存できませんでした。もう一度試してください。",
@@ -154,23 +139,7 @@ export const ja = {
     weeklyOn: "受け取る",
     weeklyOff: "受け取らない",
     change: "Chat で好みを変える",
-    answer: "Chat で好みを答える",
     support: "問い合わせ",
-  },
-
-  /** The conversation on the first visit */
-  first: {
-    greeting: "何を食べたいですか？",
-    lead: "価格・品質・手間のバランスから、あなたに合う1週間の献立を提案し、そのまま購入へ進める機能です。",
-    start: "1週間の献立を組む",
-    ask: "どんなことができる？",
-    about: "近くのお店の食事から、予算に合う1週間分の献立を組みます。除きたいアレルゲンは、お店が登録した情報をもとに外します。登録しなくても使い始められます。",
-    cannotRead: "文章での依頼は、まだ読み取れません。代わりに、選んで答えてください。",
-    intro: (count: number) => `献立を組む前に、${count}つだけ教えてください。あとから、この Chat で変えられます。`,
-    next: "次へ",
-    change: "変える",
-    changeAnswer: (answer: string) => `「${answer}」を変える`,
-    building: "献立を組んでいます…",
   },
 
   chat: {
@@ -178,6 +147,9 @@ export const ja = {
     chooseConditions: "条件を選ぶ",
     log: "会話",
     you: "あなた",
+    nothing: "今の条件で注文できる食事が見つかりません",
+    fromDefaults: "標準の条件で組みました",
+    fromPreferences: "今の好みで組みました",
     empty: "操作パネルで食べる日や予算を選ぶと、食事をさがせます。",
     openPanel: "操作パネルを開く",
     editConditions: "条件を直す",
@@ -477,7 +449,7 @@ export const ja = {
     pay: (total: string) => `同意して支払う ${total}`,
     payLater: "支払いは、まだ使えません。注文は確定していません。",
     stale: "この献立は、新しくなったか、見送り済みです。Chat で今の献立を確かめてください。",
-    noPreferences: "除くアレルゲンを確かめるため、先に Chat で好みを答えてください。",
+    noPreferences: "除くアレルゲンを確かめるため、先に Chat で好みを選んでください。",
     failed: "確認し直せませんでした。もう一度試してください。",
   },
   address: {

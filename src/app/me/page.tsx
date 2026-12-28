@@ -45,7 +45,7 @@ export default async function MyPage() {
               <span className={styles.value}>{prefs.suggestionsEnabled ? m.weeklyOn : m.weeklyOff}<Icon name="next" /></span>
             </Link>
           )}
-          <Link className={styles.row} href="/chat?change"><span>{prefs ? m.change : m.answer}</span><Icon name="next" /></Link>
+          <Link className={styles.row} href="/chat?change"><span>{m.change}</span><Icon name="next" /></Link>
         </section>
         {user?.email && (
           <section className="card" aria-labelledby="address">

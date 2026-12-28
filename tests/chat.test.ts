@@ -467,6 +467,36 @@ describe("plans with several dishes and adjustments", () => {
   });
 });
 
+describe("without questions", () => {
+  it("shows a week from the settings and stores nothing", async () => {
+    const count = async () => (await db()`select (select count(*) from proposals)::int as p, (select count(*) from chat_messages)::int as c`)[0];
+    const before = await count();
+    const plan = await chat.previewWeek(PREFS, "en", NOW);
+    expect(plan).toMatchObject({ weekStart: MONDAY, missing: 0, conditions: { budget: 4500 } });
+    expect(plan!.total).toBeLessThanOrEqual(4500);
+    expect(plan!.meals.flatMap((m) => m.dishes).some((d) => d.allergens.includes("shrimp"))).toBe(false);
+    expect(await count()).toEqual(before);
+
+    // Pressing the button stores the same week
+    const id = await chat.searchByPanel(userId, PREFS, chat.weeklyConditions(PREFS), NOW);
+    const [stored] = plansOf(await chat.getChat(userId, "en"));
+    expect(stored).toMatchObject({ proposalId: id, total: plan!.total });
+    expect(stored!.meals.map((m) => m.dishes)).toEqual(plan!.meals.map((m) => m.dishes));
+  });
+
+  it("builds the suggestion again only if it has an allergen that is now excluded", async () => {
+    const prefs = { ...PREFS, weeklyBudget: 8000 };
+    await chat.searchByPanel(userId, prefs, chat.weeklyConditions(prefs), EARLY);
+    const [plan] = plansOf(await chat.getChat(userId, "ja"));
+    await chat.dropExcluded(userId, prefs, EARLY);
+    expect(await chat.getChat(userId, "ja")).toHaveLength(2);
+    const allergen = plan!.meals.flatMap((m) => m.dishes).flatMap((d) => d.allergens)[0]!;
+    await chat.dropExcluded(userId, { ...prefs, excludedAllergens: [allergen] }, EARLY);
+    const last = (await chat.getChat(userId, "ja")).at(-1)!;
+    expect(plansOf([last])[0]!.meals.flatMap((m) => m.dishes).some((d) => d.allergens.includes(allergen))).toBe(false);
+  });
+});
+
 describe("hints", () => {
   const HOME: Preferences = { ...PREFS, excludedAllergens: [], maxEffort: "cook", weeklyBudget: 8000 };
   const last = async () => (await chat.getChat(userId, "ja")).at(-1)!;

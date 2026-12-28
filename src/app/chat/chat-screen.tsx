@@ -15,8 +15,7 @@ import { type Draft, draftFrom, toConditions } from "./conditions";
 import { ChatHeader } from "./header";
 import type { PreferenceChoices } from "./load-choices";
 import { Panel } from "./panel";
-import { PreferenceTalk } from "./preference-talk";
-import { type Step, STEPS } from "./question";
+import { PREFERENCE_NAMES, PreferenceForm, type PreferenceName } from "./preference-form";
 
 const OpenPanel = createContext<(opener: HTMLElement, conditions?: PanelConditions) => void>(() => {});
 
@@ -41,7 +40,7 @@ type Props = {
   settings: PanelSettings;
   prefs: Preferences;
   choices: PreferenceChoices;
-  /** Set when another screen sends the user here to change preferences. A question name starts from that question */
+  /** Set when another screen sends the user here to change preferences. A preference name opens the form there */
   change: string | null;
   children: React.ReactNode;
 };
@@ -63,10 +62,11 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [pending, startTransition] = useTransition();
-  /** The conversation for changing preferences. Hidden while null */
-  const [talk, setTalk] = useState<{ first: Step | null } | null>(
-    change === null ? null : { first: STEPS.find((step) => step === change) ?? null },
+  /** The form for changing preferences. Hidden while null */
+  const [form, setForm] = useState<{ first: PreferenceName | null } | null>(
+    change === null ? null : { first: PREFERENCE_NAMES.find((name) => name === change) ?? null },
   );
+  const excluded = choices.allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name);
 
   // Keep the latest entry at the top when opened, and the user's own request after an action
   useLayoutEffect(() => {
@@ -86,12 +86,12 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
     if (pending) end.current?.scrollIntoView({ block: "end" });
   }, [pending]);
 
-  // The input can only take focus after the panel has closed and the input is visible again
+  // The input can only take focus after the panel or form has closed and the input is visible again
   useEffect(() => {
-    if (panelOpen) return;
+    if (panelOpen || form) return;
     opener.current?.focus({ preventScroll: true });
     opener.current = null;
-  }, [panelOpen]);
+  }, [panelOpen, form]);
 
   function openPanel(from: HTMLElement, conditions?: PanelConditions) {
     setEditing(conditions ? draftFrom(conditions, registered, settings) : null);
@@ -99,14 +99,14 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
     setPanelOpen(true);
   }
 
-  function closeTalk() {
-    setTalk(null);
+  function closeForm() {
+    setForm(null);
     // Do not start again after a reload
     if (change !== null) window.history.replaceState(null, "", "/chat");
   }
 
   function request(label: string, action: () => Promise<string | null>, onDone?: (sent: boolean) => void) {
-    closeTalk();
+    closeForm();
     setError(null);
     setStatus(label);
     startTransition(async () => {
@@ -141,8 +141,7 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
       <main className={styles.main}>
         <ChatHeader />
         <div ref={log} className={styles.log} role="log" aria-label={m.log} aria-busy={pending} tabIndex={0}>
-          {children}
-          {talk && <PreferenceTalk prefs={prefs} choices={choices} first={talk.first} onClose={closeTalk} />}
+          {form ? <PreferenceForm key={form.first} prefs={prefs} choices={choices} first={form.first} onClose={closeForm} /> : children}
           {pending && sending !== null && <div className={styles.entry} data-role="user"><p>{sending}</p></div>}
           {pending && <p className={styles.thinking}>{status}</p>}
           <div ref={end} />
@@ -155,11 +154,11 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
           registered={registered}
           settings={settings}
           efforts={choices.efforts}
-          excluded={choices.allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name)}
+          excluded={excluded}
           onChangePreferences={(first) => {
             opener.current = null;
             setPanelOpen(false);
-            setTalk({ first });
+            setForm({ first });
           }}
           pending={pending}
           onSearch={handleSearch}
@@ -167,8 +166,14 @@ export function ChatScreen({ currentId, newestId, registered, searched, settings
         />
       )}
 
-      <div className={styles.dock} hidden={panelOpen}>
+      <div className={styles.dock} hidden={panelOpen || form !== null}>
         {error && <p className="error" role="alert">{error}</p>}
+        <button type="button" className={styles.allergens} onClick={(e) => {
+          opener.current = e.currentTarget;
+          setForm({ first: "allergens" });
+        }}>
+          <span>{messages.panel.excluded(excluded)}</span><u>{messages.panel.changeExcluded}</u>
+        </button>
         <div className={styles.quick} role="group" aria-label={m.quick}>
           {currentId === null
             ? QUICK_WEEKS.map((week) => (

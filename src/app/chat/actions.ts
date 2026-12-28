@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { getUser, startGuest } from "@/lib/auth";
-import { addToCart, searchByPanel, searchWeek, sendText, tuneSuggestion, weeklyConditions } from "@/lib/chat";
+import { addToCart, dropExcluded, searchByPanel, searchWeek, sendText, tuneSuggestion, weeklyConditions } from "@/lib/chat";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
 import { PRIORITIES, QUICK_WEEKS } from "@/lib/options";
@@ -14,22 +14,27 @@ import {
 } from "@/lib/proposals";
 import { getPanelSettings, getPreferenceSettings, getStrategies } from "@/lib/settings";
 import type { MealSlot, PanelConditions, Preferences, Priority, QuickWeek } from "@/lib/types";
+import { getViewer } from "@/lib/viewer";
 import { isId, parseSlot } from "./ids";
 import { parseConditions, TEXT_MAX } from "./conditions";
 import { parsePreferences } from "./parse-preferences";
 
 // Every action returns a message to show only when it fails.
 
-/** Someone who has answered the preferences, signed up or not */
-async function requireUser() {
+/** The user and their preferences. create starts a guest with the default preferences if there are none yet */
+async function requireUser({ create = false } = {}) {
   const user = await getUser();
   if (!user?.email && needsRegistration((await getStrategies()).registration, "open")) redirect("/login");
-  const prefs = user && (await getPreferences(user.id));
-  if (!prefs) redirect("/chat");
-  return { userId: user.id, prefs };
+  const saved = user && (await getPreferences(user.id));
+  if (saved) return { userId: user.id, prefs: saved };
+  if (!create) redirect("/chat");
+  const { prefs } = await getViewer();
+  const { id: userId } = user ?? (await startGuest());
+  await savePreferences(userId, prefs);
+  return { userId, prefs };
 }
 
-async function run(work: Promise<void>, message: string): Promise<string | null> {
+async function run(work: Promise<unknown>, message: string): Promise<string | null> {
   try {
     await work;
   } catch (error) {
@@ -48,40 +53,43 @@ async function readPreferences(input: Partial<Preferences>) {
   return parsePreferences(input ?? {}, { budgets, areaIds: ids(areas), allergenIds: ids(allergens), efforts: ids(efforts) });
 }
 
-/** Saves the first preferences and builds a week of meals */
-export async function startWithPreferences(input: Preferences): Promise<string> {
-  const user = await getUser();
-  if (!user?.email && needsRegistration((await getStrategies()).registration, "open")) redirect("/login");
-  const prefs = await readPreferences(input);
-  if (typeof prefs === "string") return (await getMessages()).preferences[prefs];
-  const { id: userId } = user ?? (await startGuest());
-  const first = !(await getPreferences(userId));
-  await savePreferences(userId, prefs);
-  // Even people who declined weekly suggestions get a plan for the button they just pressed
-  if (first && !prefs.suggestionsEnabled) await searchByPanel(userId, prefs, weeklyConditions(prefs));
-  redirect("/chat");
-}
-
-/** Changes some preferences. Existing proposals stay the same */
+/** Changes some preferences. Existing proposals stay the same, unless the suggestion has an allergen that is now excluded */
 export async function changePreferences(change: Partial<Preferences>): Promise<string | null> {
-  const { userId, prefs: saved } = await requireUser();
+  const { userId, prefs: saved } = await requireUser({ create: true });
   const m = (await getMessages()).preferences;
   const prefs = await readPreferences({ ...saved, ...change });
   if (typeof prefs === "string") return m[prefs];
-  return run(savePreferences(userId, prefs), m.failed);
+  return run((async () => {
+    await savePreferences(userId, prefs);
+    if (change.excludedAllergens) await dropExcluded(userId, prefs);
+  })(), m.failed);
 }
 
 export async function search(input: PanelConditions): Promise<string | null> {
-  const { userId, prefs } = await requireUser();
+  const { userId, prefs } = await requireUser({ create: true });
   const m = (await getMessages()).chat;
   const conditions = parseConditions(input, await getPanelSettings());
   if (!conditions) return m.invalidConditions;
   return run(searchByPanel(userId, prefs, conditions), m.searchFailed);
 }
 
+/** Stores the week shown before anything was stored, and opens its review */
+export async function reviewPreview(): Promise<string | null> {
+  const { userId, prefs } = await requireUser({ create: true });
+  const failed = (await getMessages()).chat.changeFailed;
+  let proposalId: string | null;
+  try {
+    proposalId = await searchByPanel(userId, prefs, weeklyConditions(prefs));
+  } catch (error) {
+    console.error(error);
+    return failed;
+  }
+  return proposalId ? redirect(`/checkout/${proposalId}`) : failed;
+}
+
 /** One tap for a kind of week */
 export async function quickSearch(week: QuickWeek): Promise<string | null> {
-  const { userId, prefs } = await requireUser();
+  const { userId, prefs } = await requireUser({ create: true });
   const m = (await getMessages()).chat;
   if (!QUICK_WEEKS.includes(week)) return m.invalidConditions;
   return run(searchWeek(userId, prefs, week), m.searchFailed);
@@ -89,7 +97,7 @@ export async function quickSearch(week: QuickWeek): Promise<string | null> {
 
 /** Puts an item in the current suggestion and shows the result in Chat. inChat keeps the sheet out of the history */
 export async function putInCart(inChat: boolean, offerId: string): Promise<string | null> {
-  const { userId, prefs } = await requireUser();
+  const { userId, prefs } = await requireUser({ create: true });
   const failed = (await getMessages()).chat.changeFailed;
   try {
     if (!isId(offerId) || !(await addToCart(userId, prefs, offerId))) return failed;
@@ -101,7 +109,7 @@ export async function putInCart(inChat: boolean, offerId: string): Promise<strin
 }
 
 export async function send(input: string): Promise<string | null> {
-  const { userId } = await requireUser();
+  const { userId } = await requireUser({ create: true });
   const m = (await getMessages()).chat;
   const text = typeof input === "string" ? input.trim() : "";
   if (text.length < 1 || text.length > TEXT_MAX) return m.textLength(TEXT_MAX);
