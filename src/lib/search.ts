@@ -1,7 +1,7 @@
 import { addDays } from "./dates";
 import { EFFORTS, PANEL_METHODS } from "./options";
 import { canEat } from "./planner";
-import type { DateString, Level, MealTime, Offer, PanelConditions } from "./types";
+import type { DateString, Level, MealTime, Offer } from "./types";
 
 // Search conditions and sorting. The URL holds the conditions, so going back keeps them.
 
@@ -61,23 +61,6 @@ export function parseQuery(params: Params, settings: SearchSettings, today: Date
     protein: one("protein", settings.proteins),
     salt: one("salt", settings.salts),
     sort: one("sort", SORTS) ?? "ease",
-  };
-}
-
-/**
- * The conditions of a Chat search that Search also has. It has no weekly budget, no kind of food and no list of days,
- * so those are left out. The price is the highest choice within the budget per item.
- */
-export function queryFrom(conditions: PanelConditions, { prices }: Pick<SearchSettings, "prices">): SearchQuery {
-  const { mode, budget, lunchDays, dinnerDays, maxEffort, method, goal, priorities } = conditions;
-  return {
-    ...NO_CONDITIONS,
-    meal: dinnerDays.length === 0 ? "lunch" : lunchDays.length === 0 ? "dinner" : null,
-    // The highest limit filters nothing
-    effort: maxEffort === EFFORTS.at(-1) ? null : maxEffort,
-    method: method === "registered" ? "any" : method,
-    price: mode === "items" ? prices.findLast((price) => price <= budget) ?? null : null,
-    sort: goal !== "balance" ? goal : priorities.includes("price") ? "price" : "ease",
   };
 }
 

@@ -11,7 +11,7 @@ export function MealImage({ src, width }: { src: string | null; width: number })
 export function MealName({ offer, href, children }: { offer: Offer; href?: string; children?: React.ReactNode }) {
   return (
     <div className={styles.name}>
-      {href ? <Link className={styles.nameLink} href={href} scroll={false}>{offer.name}</Link> : offer.name}
+      {href ? <Link className={styles.nameLink} href={href}>{offer.name}</Link> : offer.name}
       <div className={styles.details}>
         {children}
         <span>{offer.providerName}</span> <span>{Math.round(offer.kcal)}kcal</span>

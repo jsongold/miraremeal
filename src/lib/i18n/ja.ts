@@ -225,11 +225,11 @@ export const ja = {
   cards: {
     nextWeek: "来週のおすすめ",
     editMeal: (day: DateString, meal: MealTime, name: string) => `${date(day)}の${mealTimes[meal]}、${name}を変える`,
-    edit: "変える",
-    editHint: "食事を押すと、詳しい内容を見られます。",
+    editHint: "食事を押すと、中身を変えられます。",
     fresh: "できたて",
     /** Total work for one meal */
     work: (minutes: number, cooking: boolean) => (cooking ? `加熱が必要、${minutes}分` : `温める、${minutes}分`),
+    extras: (names: string[]) => `＋${names.join("、")}`,
     noStaple: "主食は含まれません",
     cookingSteps: "加熱が必要な食事の調理方法",
     cookThrough: "主菜は中心まで火を通してください。",
@@ -383,7 +383,6 @@ export const ja = {
     closed: "この商品の注文は締め切られました。",
     soldOut: "この商品は売り切れました。",
     add: "カートに入れる",
-    close: "閉じる",
     chooseOwn: "入れる食事を自分で選ぶ",
     chooseMeal: "どの食事に入れますか？",
     chooseNote: "選ぶと、価格と手間の差を見てから決められます。",
@@ -553,8 +552,6 @@ export const ja = {
       hint.type === "budget" ? `1品の予算を${yen(hint.price)}にすると見つかります。`
       : hint.type === "kind" ? `料理を「${kinds.any}」にすると、${hint.count}件見つかります。`
       : "選んだ日に食べられて、条件に合う商品が出ていません。",
-    /** The link from a result to Search. names are the conditions it carries */
-    seeMore: (names: string[]) => `Search でもっと見る（${names.join("、")}）`,
     guide: "文章での依頼は、まだ読み取れません。操作パネルで条件を選ぶと、献立や商品をさがせます。",
   },
 };
