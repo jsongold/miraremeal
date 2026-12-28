@@ -4,20 +4,26 @@ import { unstable_rethrow } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useMessages } from "@/lib/i18n/client";
 import type { MealSlot } from "@/lib/types";
+import { Icon } from "../icon";
+import { CloseSheetButton, Sheet } from "../sheet";
+import { DayPicker } from "./day-picker";
 import styles from "./cards.module.css";
 
 /** Moves a meal to another slot. Returns a message to show only when it fails */
 export type MoveAction = (proposalId: string, from: MealSlot, to: MealSlot) => Promise<string | null>;
 
-/** meal is null for a slot without a meal. Dragging starts on the part of it with data-grip */
-export type PlanRow = { slot: MealSlot; day: React.ReactNode; meal: React.ReactNode | null; changed: boolean };
+/** meal is null for a slot without a meal */
+export type PlanRow = {
+  slot: MealSlot; day: React.ReactNode; changed: boolean;
+  meal: { name: string; picture: React.ReactNode; text: React.ReactNode } | null;
+};
 
 const DRAG_START = 6;
 /** Dragging this close to the edge of the scrolling area scrolls it */
 const EDGE = 56;
 const SCROLL_STEP = 8;
 
-/** The meals of a plan. Dragging a picture to another day swaps the two. The item details do the same with buttons */
+/** The meals of a plan on their days. Dragging a picture to another day swaps the two. Tapping it offers the days as buttons */
 export function PlanRows({ proposalId, rows, status, move }: {
   proposalId: string; rows: PlanRow[]; status: string; move: MoveAction;
 }) {
@@ -26,6 +32,8 @@ export function PlanRows({ proposalId, rows, status, move }: {
   const stop = useRef<AbortController>(null);
   const dragged = useRef(false);
   const [drag, setDrag] = useState<{ from: number; over: number | null; dy: number } | null>(null);
+  /** The row whose days are offered */
+  const [picking, setPicking] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [shown, swap] = useOptimistic(rows, (now, [from, to]: [number, number]) =>
@@ -53,7 +61,7 @@ export function PlanRows({ proposalId, rows, status, move }: {
     if (e.button !== 0 || !e.isPrimary || pending || !(e.target as Element).closest("[data-grip]")) return;
     const row = (e.target as Element).closest("li")!;
     const from = [...list.current!.children].indexOf(row);
-    const scroller = row.closest("[role=log]");
+    const scroller = row.closest("main");
     const start = { x: e.clientX, y: e.clientY, scroll: scroller?.scrollTop ?? 0 };
     let at = start.y;
     let over: number | null = null;
@@ -110,19 +118,34 @@ export function PlanRows({ proposalId, rows, status, move }: {
       {error && <p className="error" role="alert">{error}</p>}
       <ul ref={list} className={styles.rows} aria-busy={pending} data-dragging={drag !== null || undefined}
         onPointerDown={grab}
-        // A drag must not open the details
+        // A drag must not open the days
         onClickCapture={(e) => { if (dragged.current) { e.preventDefault(); e.stopPropagation(); dragged.current = false; } }}
-        // A long press on the picture would open the menu of the link
+        // A long press on the picture would open a menu
         onContextMenu={(e) => { if ((e.target as Element).closest("[data-grip]")) e.preventDefault(); }}>
         {shown.map(({ slot, day, meal, changed }, i) => (
-          <li key={`${slot.date} ${slot.mealTime}`} className={styles.planRow} data-changed={changed || undefined}
+          <li key={`${slot.date} ${slot.mealTime}`} className={styles.dayRow} data-changed={changed || undefined}
             data-dragged={drag?.from === i || undefined} data-over={drag?.over === i || undefined}
             style={drag?.from === i ? { transform: `translateY(${drag.dy}px)` } : undefined}>
             {day}
-            {meal ?? <span className={styles.empty}>{messages.cards.empty}</span>}
+            {meal ? (
+              <>
+                <button type="button" className={styles.grip} data-grip aria-label={messages.cards.changeDay(meal.name)}
+                  onClick={() => { if (!pending) setPicking(i); }}>
+                  {meal.picture}<span><Icon name="grip" size={16} /></span>
+                </button>
+                {meal.text}
+              </>
+            ) : <span className={styles.empty}>{messages.cards.empty}</span>}
           </li>
         ))}
       </ul>
+      {picking !== null && (
+        <Sheet label={messages.cards.eatOn} compact onClose={() => setPicking(null)}>
+          <CloseSheetButton />
+          <DayPicker current={picking} slots={rows.map(({ slot, meal }) => ({ ...slot, dish: meal?.name ?? null }))}
+            onPick={(to) => { setPicking(null); drop(picking, to); }} />
+        </Sheet>
+      )}
     </>
   );
 }

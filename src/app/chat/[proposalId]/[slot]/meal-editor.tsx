@@ -95,8 +95,7 @@ export function MealEditor({ plan, meal, offers, candidates, levels, rules, addi
     <main className={styles.page}>
       <header className={styles.header}>
         <Link className="back" href={`/chat#${plan.groupId}`}><Icon name="back" />{messages.nav.chat}</Link>
-        <h1>{m.title(date, mealTime)}</h1>
-        <span className="muted">{messages.date(date)}</span>
+        <h1>{m.change}</h1>
       </header>
 
       <div className={styles.body}>

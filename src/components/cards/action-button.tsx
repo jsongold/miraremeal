@@ -3,7 +3,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { useActionState } from "react";
 import { useMessages } from "@/lib/i18n/client";
-import type { Priority } from "@/lib/types";
 import { Icon } from "../icon";
 import styles from "./cards.module.css";
 
@@ -11,7 +10,6 @@ import styles from "./cards.module.css";
 export type CardActions = {
   dismiss: (proposalId: string) => Promise<string | null>;
   save: (proposalId: string, saved: boolean) => Promise<string | null>;
-  tune: (proposalId: string, by: Priority) => Promise<string | null>;
 };
 
 function useCardAction() {
@@ -34,33 +32,9 @@ export function DismissButton({ proposalId, action }: { proposalId: string; acti
   const [error, run, pending] = useCardAction();
   return (
     <form action={() => run(() => action(proposalId))}>
-      <button className={styles.dismiss} disabled={pending}>{pending ? m.dismissing : m.dismiss}</button>
+      <button className={styles.save} disabled={pending} aria-label={m.dismiss}><Icon name="close" size={24} /></button>
       <Failed message={error} />
     </form>
-  );
-}
-
-/** Makes the whole week cheaper, better or less work. The card's notice shows the result */
-export function TuneButtons({ proposalId, action, notice }: {
-  proposalId: string; action: CardActions["tune"]; notice: string | null;
-}) {
-  const m = useMessages();
-  const [error, run, pending] = useCardAction();
-  return (
-    <>
-      <form className={styles.tunings} role="group" aria-label={m.cards.tune}>
-        {(["price", "quality", "ease"] as const).map((by) => (
-          <button key={by} className={styles.tuning} aria-disabled={pending}
-            formAction={() => { if (!pending) run(() => action(proposalId, by)); }}>
-            {m.cards.tunings[by]}
-          </button>
-        ))}
-      </form>
-      <div role="status">
-        {pending ? <p className={styles.notice}>{m.chat.tuning}</p> : notice && !error && <p className={styles.notice}>{notice}</p>}
-      </div>
-      <Failed message={error} />
-    </>
   );
 }
 
@@ -69,7 +43,7 @@ export function ReviewButton({ action, children }: { action: () => Promise<strin
   const [error, run, pending] = useCardAction();
   return (
     <form action={() => run(action)}>
-      <button className={`button ${styles.confirm}`} disabled={pending}>{children}</button>
+      <button className="button" disabled={pending}>{children}</button>
       <Failed message={error} />
     </form>
   );
@@ -113,7 +87,7 @@ export function SaveButton({ id, saved, action, name, small }: {
     <form action={() => run(() => action(id, !saved))}>
       <button className={small ? styles.saveSmall : styles.save} aria-pressed={saved} disabled={pending}
         aria-label={[name, saved ? m.saved : m.save].filter(Boolean).join(" ")}>
-        <Icon name="bookmark" size={small ? 20 : 24} />
+        <Icon name="heart" size={small ? 20 : 24} />
       </button>
       <Failed message={error} />
     </form>

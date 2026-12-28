@@ -12,9 +12,8 @@ type Props = {
   searchParams: Promise<{ dish?: string | string[] }>;
 };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const slot = parseSlot((await params).slot);
-  return { title: slot ? (await getMessages()).meal.title(slot.date, slot.mealTime) : undefined };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getMessages()).meal.change };
 }
 
 /** Change what is in a meal */

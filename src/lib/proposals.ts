@@ -26,7 +26,7 @@ type ProposalRow = Omit<Plan, "conditions" | "meals" | "total" | "missing" | "go
   conditions: Stored<SearchConditions>;
 };
 type LineRow = MealSlot & Pick<PlanMeal, "price" | "score" | "reason"> & { proposalId: string; offerId: string };
-type EventRow = { proposalId: string; action: PlanNotice["action"]; result: object };
+type EventRow = { proposalId: string; action: PlanNotice["action"]; result: { offerId?: string } };
 
 /** Returns only the latest version of the user's own proposals */
 export async function getPlans(userId: string, groupIds: string[], locale: Locale): Promise<Plan[]> {
@@ -48,7 +48,7 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
       where proposal_id = any(${ids}::uuid[]) and action <> 'dismiss'
       order by proposal_id, id desc`,
   ]);
-  const offers = await getOffers([...new Set(lines.map((l) => l.offerId))], locale);
+  const offers = await getOffers([...new Set([...lines.map((l) => l.offerId), ...events.flatMap((e) => e.result.offerId ?? [])])], locale);
   const offerById = new Map(offers.map((o) => [o.id, o]));
   const linesByProposal = Map.groupBy(lines, (l) => l.proposalId);
 
@@ -76,7 +76,7 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
       missing: wantedSlots(conditions, proposal.weekStart).length - meals.length,
       gone: byMeal.size - meals.length,
       repriced: ownLines.some((l) => (offerById.get(l.offerId)?.price ?? l.price) !== l.price),
-      notice: event ? ({ action: event.action, ...event.result } as PlanNotice) : null,
+      notice: event ? ({ action: event.action, ...event.result, dish: offerById.get(event.result.offerId ?? "")?.name } as PlanNotice) : null,
     };
   });
 }
@@ -151,7 +151,27 @@ async function addEvent(
 export type ReviseFailure = "stale" | "unavailable" | "last" | Violation;
 
 /** slot is the meal that changed. note is stored with the event */
-type Revision = { slot: MealSlot; meals: PlanMeal[]; note?: { movedFrom: MealSlot; swapped: boolean } };
+type Revision = { slot: MealSlot; meals: PlanMeal[]; note?: { movedFrom: MealSlot; swapped: boolean } | { offerId: string } };
+
+/**
+ * Keeps the proposed prices of unchanged dishes and the meals the shop stopped offering in the new version,
+ * so that the order review still reports them. A meal moved to the day of a stopped one swaps with it.
+ */
+async function keepReports(
+  tx: TransactionSql, old: Plan, created: string, move: { from: MealSlot; to: MealSlot } | null,
+): Promise<void> {
+  await tx`
+    update proposal_lines n set price = o.price from proposal_lines o
+    where n.proposal_id = ${created} and o.proposal_id = ${old.proposalId} and o.offer_id = n.offer_id`;
+  if (old.gone === 0) return;
+  const moved = tx`(${move !== null} and eat_date = ${move?.to.date ?? null}::date and meal_time = ${move?.to.mealTime ?? null})`;
+  await tx`
+    insert into proposal_lines (proposal_id, offer_id, eat_date, meal_time, position, price, score, reason)
+    select ${created}, offer_id, case when ${moved} then ${move?.from.date ?? null}::date else eat_date end,
+      case when ${moved} then ${move?.from.mealTime ?? null} else meal_time end, position, price, score, reason
+    from proposal_lines where proposal_id = ${old.proposalId}
+      and eat_date::text || ' ' || meal_time <> all(${old.meals.map((m) => `${m.date} ${m.mealTime}`)}::text[])`;
+}
 
 /** Changes the meals and makes a new version. If decide returns null, only records the attempt */
 async function revise(
@@ -180,17 +200,20 @@ async function revise(
       return null;
     }
     const { slot, meals, note } = revision;
-    const shipping = shippingOf(meals);
-    // Shops can change prices, so a new version is counted at the current prices
-    const total = meals.reduce((sum, m) => sum + mealPrice(m), 0) + shipping;
+    // Only what this change does, at the current prices. What the shops changed is left for the order review
+    const totalOf = (of: Meal[]) => of.reduce((sum, m) => sum + mealPrice(m), 0) + shippingOf(of);
+    const fee = shippingOf(plan.meals);
+    // ponytail: a changed fee is only kept while the deliveries cost the same. Store the fee per delivery to keep it always
+    const shipping = shippingOf(meals) === fee ? plan.shipping : shippingOf(meals);
     const change: PlanChange = {
-      date: slot.date, mealTime: slot.mealTime, priceDiff: total - plan.total,
+      date: slot.date, mealTime: slot.mealTime, priceDiff: totalOf(meals) - totalOf(plan.meals),
       minutesDiff: minutesOf(meals) - minutesOf(plan.meals),
     };
     await tx`update proposals set status = 'superseded' where id = ${proposalId}`;
     const created = await insertProposal(tx, userId, now, {
       ...plan, meals, shipping, version: locked.version + 1, savedAt: locked.savedAt,
     });
+    await keepReports(tx, plan, created!, note && "movedFrom" in note ? { from: note.movedFrom, to: slot } : null);
     await addEvent(tx, created!, action, now, { found: true, ...change, ...note });
     await log?.(tx, plan, change);
     return null;
@@ -334,8 +357,10 @@ export async function removeMeal(
   userId: string, proposalId: string, slot: MealSlot, now = new Date(),
 ): Promise<ReviseFailure | null> {
   return revise(userId, proposalId, "remove", now, async (plan) => {
-    if (!plan.meals.some((m) => sameSlot(m, slot))) return "stale";
-    return plan.meals.length === 1 ? "last" : { slot, meals: plan.meals.filter((m) => !sameSlot(m, slot)) };
+    const removed = plan.meals.find((m) => sameSlot(m, slot));
+    if (!removed) return "stale";
+    return plan.meals.length === 1 ? "last"
+      : { slot, meals: plan.meals.filter((m) => m !== removed), note: { offerId: removed.dishes[0]!.id } };
   });
 }
 

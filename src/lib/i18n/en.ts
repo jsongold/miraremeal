@@ -22,9 +22,6 @@ const goals = { balance: "Balanced", protein: "Protein", salt: "Low salt", kcal:
 const goalPhrases = {
   balance: "well balanced", protein: "high in protein", salt: "low in salt", kcal: "low in calories",
 };
-const nutritionReasons = {
-  balance: "Close to nutrition guide", protein: "Higher in protein", salt: "Lower in salt", kcal: "Lower in calories",
-};
 
 const yen = (amount: number) => `¥${amount.toLocaleString("en-US")}`;
 const monthDay = (day: DateString) => {
@@ -192,11 +189,11 @@ export const en: Messages = {
   },
 
   cards: {
-    nextWeek: "Suggestions for next week",
-    editMeal: (day, meal, name) => `Change ${date(day)} ${mealNames[meal]}, ${name}`,
-    edit: "Change",
-    editHint: "Tap a meal to see its details.",
-    moveHint: "Drag a picture to eat it on another day.",
+    suggested: "Suggested order",
+    withShipping: (fee) => (fee === 0 ? "No delivery fee." : `Includes ${yen(fee)} delivery.`),
+    editMeal: (name) => `Change ${name}`,
+    changeDay: (name) => `Change the day for ${name}`,
+    moveHint: "Tap or drag a picture to eat it on another day.",
     moved: (to, from) => {
       const name = (slot: typeof from) => `${date(slot.date)} ${mealNames[slot.mealTime]}`;
       const price = to.priceDiff === 0 ? "" : ` The total is ${yen(Math.abs(to.priceDiff))} ${to.priceDiff < 0 ? "less" : "more"}.`;
@@ -210,15 +207,8 @@ export const en: Messages = {
     fresh: "Freshly made",
     work: (minutes, cooking) => (cooking ? `Needs cooking, ${minutes} min` : `Reheat, ${minutes} min`),
     noStaple: "No rice or bread included",
-    cookingSteps: "How to cook meals that need cooking",
     cookThrough: "Cook the main dish through to the center.",
-    minutesTotal: "Work at home",
-    minutesOfWeek: (minutes) => (minutes === 0 ? "None" : `${minutes} min a week`),
     shipping: "Delivery fee",
-    noShipping: "None",
-    deliveries: "How you get it",
-    delivery: (at, provider, fee) => `Delivered from ${at}, ${provider} (fee ${yen(fee)})`,
-    pickupOnDay: "Freshly made meals: pick up at the shop on the day",
     tune: "Adjust",
     tunings: { price: "Cheaper", quality: "Better", ease: "Less work" },
     save: "Save",
@@ -226,10 +216,9 @@ export const en: Messages = {
     notice: (notice, name) => {
       if (!("found" in notice)) return notice.action === "save" ? "Saved. Prices and stock are not reserved." : "Removed from saved.";
       if (!notice.found) return "Nothing further fits your budget and effort limit.";
-      const slot = `${date(notice.date)} ${mealNames[notice.mealTime]}`;
       return notice.action === "remove"
-        ? `Removed ${slot}. ${difference(notice)}`
-        : `Changed ${slot} to ${name}. ${difference(notice)}`;
+        ? `Removed ${notice.dish ?? "one meal"}. ${difference(notice)}`
+        : `Changed to ${name}. ${difference(notice)}`;
     },
     failures: {
       stale: "This plan was updated or skipped. Reload the page.",
@@ -241,31 +230,19 @@ export const en: Messages = {
       frozen: "This goes over the weekly limit for frozen meals.",
       stock: "There is not enough stock.",
     },
-    suggestionFrom: (weekStart) => `Week of ${monthDay(weekStart)}`,
-    newPlan: "New meal plan",
     items: "Items found",
     itemCount: (n) => count(n, "item"),
     planSummary: (n, total) => `${count(n, "meal")}, ${yen(total)}`,
-    startsOn: (day) => `From ${date(day)}`,
-    average: (kcal, protein, salt) => `Average per meal: ${kcal} kcal, ${protein} g protein, ${salt} g salt`,
     orderUntil: (at) => `Reserve by ${at} (Japan time).`,
     orderClosed: "Reservations are closed.",
     confirm: "Review order",
     itemsLater: "Tap a price to put the item in your meal plan. You cannot order a single item yet.",
     toCart: (name, price) => `Add ${name} (${price}) to cart`,
-    pickupAt: (day, meal) => `Pick up at the shop, ${date(day)} ${mealNames[meal]}`,
-    deliveredAt: (at) => `Delivered from ${at}`,
-    dismiss: "Skip this week",
-    dismissing: "Skipping…",
+    dismiss: "Skip this suggestion",
     dismissed: "Skipped",
     superseded: "Replaced by a newer suggestion",
-    reason: (reason, { kind, goal }) =>
-      reason === "kind" ? `Matches your choice: ${kindWord(kind)}`
-      : reason === "nutrition" ? nutritionReasons[goal]
-      : { price: "Lower price", quality: "Eaten soon after it arrives", ease: "Little work" }[reason],
     conditions: (c, efforts) =>
       [
-        conditionDays(c),
         `up to ${yen(c.budget)} ${c.mode === "plan" ? "per meal" : "per item"}`,
         ...conditionDetails(c, efforts),
         `food: ${kindWord(c.kind)}`,
@@ -274,6 +251,7 @@ export const en: Messages = {
   },
 
   meal: {
+    change: "Change the meal",
     title: (day, meal) => `${new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })} ${mealNames[meal]}`,
     level: "Type of meal",
     main: "Main dish",
@@ -281,7 +259,7 @@ export const en: Messages = {
     additions: "Side and staple",
     optionWork: (minutes, cooking, storage) => `${cooking ? "Cook" : "Reheat"} ${minutes} min, ${storage}`,
     storages,
-    limited: "Types you cannot choose are over your effort limit or not available for this day.",
+    limited: "Types you cannot choose are over your effort limit or not available.",
     totals: { price: "Price", minutes: "Work", protein: "Protein", salt: "Salt" },
     minutes: (n) => (n === 0 ? "None" : `${n} min`),
     compare: (change) => `Compared with your current plan: ${difference(change)}`,
@@ -491,17 +469,15 @@ export const en: Messages = {
     request: (c, efforts) =>
       `Find ${c.mode === "plan" ? "a meal plan" : "single items"}: ` +
       [
-        conditionDays(c),
         `up to ${yen(c.budget)} ${c.mode === "plan" ? "per meal" : "per item"}`,
         ...conditionDetails(c, efforts),
         ...(c.kind === "any" ? [] : [kindWord(c.kind)]),
         goalPhrases[c.goal],
       ].join(", "),
-    plan: (weekStart, meals: MealTime[], n, budget) =>
-      `Here ${n === 1 ? "is" : "are"} ${count(n, "meal")} (${meals.join(" and ")}) for the week of ${monthDay(weekStart)}, each up to ${yen(budget)}.`,
+    plan: (n, budget) => `Here ${n === 1 ? "is" : "are"} ${count(n, "meal")}, each up to ${yen(budget)}.`,
     weeks: { busy: "Busy week", save: "Save money", light: "Eat lighter" },
     cart: (name) => `Add ${name} to cart`,
-    placed: (name, day, meal) => `Added ${name} to ${date(day)} ${mealNames[meal]}.`,
+    placed: (name) => `Added ${name}.`,
     updated: ({ count: n, ...change }) =>
       n === 0 && change.priceDiff === 0 ? "The suggestion stays the same." : `Changed ${count(n, "meal")}. ${difference(change)}`,
     leftOut: (names) => `No longer fits and was left out: ${names.join(", ")}.`,
@@ -514,8 +490,7 @@ export const en: Messages = {
       main: "No day has a main dish to go with it.",
       already: "It is already in the suggestion.",
     },
-    items: (weekStart, n) =>
-      `${count(n, "item")} ${n === 1 ? "fits" : "fit"} your conditions in the week of ${monthDay(weekStart)}.`,
+    items: (n) => `${count(n, "item")} ${n === 1 ? "fits" : "fit"} your conditions.`,
     noResult: "No meals fit your conditions.",
     excluded: (names) => `Excluded allergens: ${names.join(", ")}.`,
     shortage: ({ missing, overBudget, raise, noOffer, noVariety, maxProviders }) => [

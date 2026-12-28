@@ -73,7 +73,7 @@ describe("weekly suggestion", () => {
     expect(plan!.meals.map((m) => m.date)).toEqual([0, 1, 2, 3, 4].map((d) => addDays(MONDAY, d)));
     expect(plan!.meals.every((m) => m.dishes.every((d) => !d.allergens.includes("shrimp")))).toBe(true);
     expect(plan!.meals.every((m) => m.price <= 900)).toBe(true);
-    expect(textOf(entries[0]!)).toContain("昼ごはんを5食選びました。どれも1食900円以内です。えびを除いています。");
+    expect(textOf(entries[0]!)).toContain("5食選びました。どれも1食900円以内です。えびを除いています。");
     expect(textOf(entries[0]!)).not.toMatch(/[!！]/);
   });
 
@@ -138,7 +138,7 @@ describe("search panel", () => {
       ["system", "proposal"], ["user", "request"], ["system", "proposal"],
     ]);
     expect(after.map((e) => e.kind === "proposal" && e.latest)).toEqual([false, false, true]);
-    expect(textOf(after[1]!)).toBe("月〜金の昼、1食900円まで、手間は「そのまま食べる」まで、魚、塩分少なめで献立をさがす");
+    expect(textOf(after[1]!)).toBe("1食900円まで、手間は「そのまま食べる」まで、魚、塩分少なめで献立をさがす");
     expect(textOf(after[2]!)).toMatch(/^提案を\d食変えました。/);
     const plan = plansOf(after)[1]!;
     expect(plan).toMatchObject({ groupId: before!.groupId, source: "panel", conditions: CONDITIONS });
@@ -160,7 +160,7 @@ describe("search panel", () => {
   it("lists one matching item per dish on the menu", async () => {
     await chat.searchByPanel(userId, PREFS, { ...CONDITIONS, mode: "items", budget: 890 }, NOW);
     const [request, result] = await chat.getChat(userId, "ja");
-    expect(textOf(request!)).toBe("月〜金の昼、1品890円まで、手間は「そのまま食べる」まで、魚、塩分少なめで商品をさがす");
+    expect(textOf(request!)).toBe("1品890円まで、手間は「そのまま食べる」まで、魚、塩分少なめで商品をさがす");
     if (result?.kind !== "items") throw new Error("There is no items card");
     // The mackerel costs 900 yen, and the shrimp is excluded as an allergen
     expect(result.results.offers.map((o) => o.name)).toEqual(["鮭と雑穀ごはん弁当"]);
@@ -190,9 +190,8 @@ describe("search panel", () => {
       from menus, generate_series(0, 4) as day
       on conflict do nothing`;
     await chat.searchByPanel(userId, PREFS, everyMeal, NOW);
-    const [request, result] = await chat.getChat(userId, "ja");
-    expect(textOf(request!)).toContain("月〜金の昼と月〜金の夜、");
-    expect(textOf(result!)).toContain("昼ごはんと夜ごはんを6食選びました。");
+    const [, result] = await chat.getChat(userId, "ja");
+    expect(textOf(result!)).toContain("6食選びました。");
     // At most 3 shops. Without shrimp, 3 shops with 2 dishes each make 6
     expect(plansOf([result!])[0]!.missing).toBe(4);
     expect(textOf(result!)).toContain("4食分は、料理の種類が足りません");
@@ -327,10 +326,10 @@ describe("getChat", () => {
     await chat.sendText(userId, "I want fish");
     const entries = await chat.getChat(userId, "en");
     const texts = entries.map((entry) => entryText(entry, en, { none: "Ready to eat", heat: "Just reheat", cook: "Cook at home" }));
-    expect(texts[0]).toContain("Here are 5 meals (lunch) for the week of");
+    expect(texts[0]).toContain("Here are 5 meals, each");
     // An updated suggestion is one plan, so its text shows the budget it has now
     expect(texts[0]).toMatch(/each up to ¥800\. Excluded allergens: Shrimp\./);
-    expect(texts[1]).toBe("Find a meal plan: Mon–Fri lunch, up to ¥800 per meal, effort up to “Ready to eat”, fish, low in salt");
+    expect(texts[1]).toBe("Find a meal plan: up to ¥800 per meal, effort up to “Ready to eat”, fish, low in salt");
     const names = plansOf(entries).flatMap((plan) => plan.meals.flatMap((m) => m.dishes.map((d) => d.name)));
     expect([...texts, ...names].join()).not.toMatch(/[ぁ-んァ-ヶ一-龠]/);
   });

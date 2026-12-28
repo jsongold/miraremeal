@@ -99,17 +99,6 @@ button:disabled { cursor: default; }
   background: #fff;
 }
 
-.tape {
-  display: inline-block;
-  padding: 4px 16px;
-  background: var(--yellow);
-  font-family: var(--font-tape), var(--font-sans), sans-serif;
-  font-size: 16px;
-  line-height: 24px;
-  transform: rotate(-2deg);
-  clip-path: polygon(0 0, 100% 0, 98% 17%, 100% 34%, 98% 50%, 100% 67%, 98% 84%, 100% 100%, 0 100%, 2% 84%, 0 67%, 2% 50%, 0 34%, 2% 17%);
-}
-
 .tab-bar {
   flex: none;
   display: grid;

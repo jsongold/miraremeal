@@ -1,15 +1,10 @@
 import Link from "next/link";
-import { moveFromDetails, putInCart } from "@/app/chat/actions";
-import { isId, parseSlot } from "@/app/chat/ids";
+import { putInCart } from "@/app/chat/actions";
 import { CartButton, SaveButton } from "@/components/cards/action-button";
-import { DayPicker } from "@/components/cards/day-picker";
 import { MealImage } from "@/components/cards/meal-row";
-import { previewWeek } from "@/lib/chat";
 import { jstDate, jstTime } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOffers } from "@/lib/offers";
-import { sameSlot } from "@/lib/planner";
-import { getCurrentPlan, slotsOf } from "@/lib/proposals";
 import { getSavedMenuIds } from "@/lib/saved";
 import type { Offer } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
@@ -29,36 +24,18 @@ async function findExtras(item: Offer, prefs: Awaited<ReturnType<typeof getViewe
   return [...extras.values()].slice(0, EXTRAS_SHOWN);
 }
 
-/** Where the item is in a plan, from the address. Without a plan ID it is the week that is not stored yet */
-export type InPlan = { meal?: string | string[]; plan?: string | string[] };
-
-/** The days the item can move to, if the address names a meal of the user's current plan with this item */
-async function findDays(offerId: string, { meal, plan: planId = "" }: InPlan, { userId, prefs }: Awaited<ReturnType<typeof getViewer>>) {
-  const slot = typeof meal === "string" ? parseSlot(meal) : null;
-  if (!slot || typeof planId !== "string") return null;
-  const locale = await getLocale();
-  const plan = planId === "" ? await previewWeek(prefs, locale) : userId && isId(planId) ? await getCurrentPlan(userId, planId, locale) : null;
-  if (!plan?.meals.some((m) => sameSlot(m, slot) && m.dishes.some((d) => d.id === offerId))) return null;
-  const slots = slotsOf(plan).map((s) => ({ ...s, dish: plan.meals.find((m) => sameSlot(m, s))?.dishes[0]!.name ?? null }));
-  return { planId, slots, current: slots.findIndex((s) => sameSlot(s, slot)) };
-}
-
 /** Item details, for the full page and for the sheet over Chat */
-export async function ItemDetails({ offerId, inPlan, inChat = false, children }: {
+export async function ItemDetails({ offerId, inChat = false, children }: {
   offerId: string;
-  inPlan: InPlan;
   inChat?: boolean;
   /** The way back, shown first */
   children: React.ReactNode;
 }) {
   const item = await loadItem(offerId);
-  const [viewer, messages] = await Promise.all([getViewer(), getMessages()]);
-  const { userId, prefs } = viewer;
+  const [{ userId, prefs }, messages] = await Promise.all([getViewer(), getMessages()]);
   const m = messages.item;
   const now = new Date();
-  const [extras, savedMenus, days] = await Promise.all([
-    findExtras(item, prefs, now), userId ? getSavedMenuIds(userId) : null, findDays(offerId, inPlan, viewer),
-  ]);
+  const [extras, savedMenus] = await Promise.all([findExtras(item, prefs, now), userId ? getSavedMenuIds(userId) : null]);
   const problem = item.allergens.some((id) => prefs.excludedAllergens.includes(id)) ? m.excluded
     : item.orderDeadline <= now ? m.closed
     : item.remaining <= 0 ? m.soldOut
@@ -69,8 +46,11 @@ export async function ItemDetails({ offerId, inPlan, inChat = false, children }:
     [m.names.allergens, messages.list(item.allergenNames) || m.noAllergens],
     [m.names.effort, m.effort(item)],
     [m.names.storage, m.storages[item.storageId]],
-    [m.dateTypes[item.dateType], m.lasts(item.level === 4 ? 0 : daysLeft, messages.dateTime(item.consumeBy))],
-    [m.names.receive, item.method === "pickup" ? m.pickupWindow(...span) : m.deliveryWindow(...span)],
+    // A suggestion is about the items. The order review shows the days
+    ...(inChat ? [[m.names.receive, messages.panel.methods[item.method]] as [string, string]] : [
+      [m.dateTypes[item.dateType], m.lasts(item.level === 4 ? 0 : daysLeft, messages.dateTime(item.consumeBy))],
+      [m.names.receive, item.method === "pickup" ? m.pickupWindow(...span) : m.deliveryWindow(...span)],
+    ] as [string, string][]),
     ...(item.method === "delivery" ? [[m.names.shipping, m.fee(messages.yen(item.shippingFee))] as [string, string]] : []),
     [m.names.deadline, m.until(messages.dateTime(item.orderDeadline))],
     [m.names.ingredients, item.ingredients],
@@ -91,7 +71,6 @@ export async function ItemDetails({ offerId, inPlan, inChat = false, children }:
           <div className={styles.title}><h1>{item.name}</h1><b>{messages.yen(item.price)}</b></div>
           <p className={styles.lead}>{m.summary(item.levelName, item.providerName)}</p>
         </div>
-        {days && <DayPicker slots={days.slots} current={days.current} move={moveFromDetails.bind(null, inChat, days.planId)} />}
         {(item.cookingSteps.length > 0 || item.needsCooking) && (
           <section className={styles.section}>
             <h2>{m.steps}</h2>

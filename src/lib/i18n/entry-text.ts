@@ -30,19 +30,17 @@ export function entryText(entry: ChatEntry, m: Messages, efforts: Record<Effort,
       case "guide":
         return [m.talk.guide];
       case "proposal": {
-        const { weekStart, conditions } = entry.plan;
-        const { meals, count } = entry.picked;
         const { change, placed, leftOut } = entry;
         return [
-          ...(placed ? [m.talk.placed(placed.name, placed.date, placed.mealTime)] : []),
-          ...(change ? [m.talk.updated(change)] : placed ? [] : [m.talk.plan(weekStart, meals, count, conditions.budget)]),
+          ...(placed ? [m.talk.placed(placed.name)] : []),
+          ...(change ? [m.talk.updated(change)] : placed ? [] : [m.talk.plan(entry.picked.count, entry.plan.conditions.budget)]),
           ...(leftOut.length > 0 ? [m.talk.leftOut(leftOut)] : []),
           ...excluded,
           ...(entry.shortage ? shortage(entry.shortage) : []),
         ];
       }
       case "items":
-        return [m.talk.items(entry.results.weekStart, entry.count), ...excluded];
+        return [m.talk.items(entry.count), ...excluded];
       case "no-result":
         return [
           m.talk.noResult,

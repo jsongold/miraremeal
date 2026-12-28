@@ -10,7 +10,7 @@ import { PRIORITIES, QUICK_WEEKS } from "@/lib/options";
 import { getPreferences, listAllergens, listAreas, listEfforts, savePreferences } from "@/lib/preferences";
 import { needsRegistration } from "@/lib/registration";
 import {
-  dismissPlan, moveMeal, removeMeal, replaceMeal, type ReviseFailure, savePlan,
+  dismissPlan, removeMeal, replaceMeal, type ReviseFailure, savePlan,
 } from "@/lib/proposals";
 import { getPanelSettings, getStrategies } from "@/lib/settings";
 import type { MealSlot, PanelConditions, Preferences, Priority, QuickWeek } from "@/lib/types";
@@ -143,26 +143,6 @@ export async function tune(proposalId: string, by: Priority): Promise<string | n
   return change(() => tuneSuggestion(userId, prefs, proposalId, by), m.changeFailed);
 }
 
-const readSlot = (slot: MealSlot) => parseSlot(`${slot?.date}-${slot?.mealTime}`);
-
-/** Moves a meal to another day. Without a proposalId, first stores the week shown before anything was stored */
-export async function move(proposalId: string, from: MealSlot, to: MealSlot): Promise<string | null> {
-  const { userId, prefs } = await requireUser({ create: proposalId === "" });
-  const { changeFailed } = (await getMessages()).chat;
-  const slots = [readSlot(from), readSlot(to)] as const;
-  if ((proposalId !== "" && !isId(proposalId)) || !slots[0] || !slots[1]) return changeFailed;
-  const [start, end] = slots;
-  return change(async () => {
-    const id = proposalId || (await searchByPanel(userId, prefs, weeklyConditions(prefs)));
-    return id ? moveMeal(userId, prefs, id, start, end) : "unavailable";
-  }, changeFailed);
-}
-
-/** Moves a meal from its details and returns to the plan. inChat keeps the sheet out of the history */
-export async function moveFromDetails(inChat: boolean, proposalId: string, from: MealSlot, to: MealSlot): Promise<string | null> {
-  return (await move(proposalId, from, to)) ?? redirect("/chat", inChat ? RedirectType.replace : RedirectType.push);
-}
-
 export async function save(proposalId: string, saved: boolean): Promise<string | null> {
   const { userId } = await requireUser();
   const m = (await getMessages()).chat;
@@ -179,7 +159,7 @@ export async function changeMeal(
 ): Promise<string | null> {
   const { userId, prefs } = await requireUser();
   const m = (await getMessages()).meal;
-  const parsed = readSlot(slot);
+  const parsed = parseSlot(`${slot?.date}-${slot?.mealTime}`);
   const validIds = offerIds === null || (Array.isArray(offerIds) && offerIds.length <= 3 && offerIds.every(isId));
   if (!isId(proposalId) || !isId(groupId) || !parsed || !validIds) return m.failed;
   const message = await change(

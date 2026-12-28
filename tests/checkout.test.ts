@@ -237,6 +237,40 @@ describe("order review", () => {
       });
     });
 
+    it("still reports a price change and a dish that is gone after a move", async () => {
+      const [first, second, third] = plan.meals;
+      const kept = second!.dishes[0]!;
+      await db()`update menus set price = price + 50 where id = ${kept.menuId}`;
+      try {
+        await move(first!, slotOf(third!));
+        const next = await current();
+        // The move itself costs nothing. The shop's change waits for the user to accept it
+        expect(next.notice).toMatchObject({ movedFrom: slotOf(first!), priceDiff: 0 });
+        expect(check({}, next)).toMatchObject({ changed: true, proposedTotal: plan.total, total: plan.total + 50 });
+        const accepted = await proposals.repricePlan(userId, next.proposalId, EARLY);
+        expect(check({}, (await proposals.getCurrentPlan(userId, accepted!, "ja"))!).changed).toBe(false);
+      } finally {
+        await db()`update menus set price = price - 50 where id = ${kept.menuId}`;
+      }
+    });
+
+    it("keeps a stopped meal in the count, also when a meal moves to its day", async () => {
+      const [first, second] = plan.meals;
+      await db()`update offers set status = 'stopped' where id = ${second!.dishes[0]!.id}`;
+      try {
+        const [before] = await proposals.getPlans(userId, [plan.groupId], "ja");
+        expect(before!.gone).toBe(1);
+        expect(await move(first!, slotOf(second!))).toBeNull();
+        const next = await current();
+        expect(next.gone).toBe(1);
+        expect(next.meals.map((m) => m.date)).toEqual([second!.date, plan.meals[2]!.date]);
+        expect(menus(next)[0]).toBe(menus(plan)[0]);
+        expect(check({}, next).changed).toBe(true);
+      } finally {
+        await db()`update offers set status = 'open'`;
+      }
+    });
+
     it("gets the right offer back when a meal returns to its day", async () => {
       const [first, , third] = plan.meals;
       await without(first!.dishes[0]!.menuId, third!.date, async () => {

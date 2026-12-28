@@ -1,49 +1,56 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { isId, parseSlot } from "@/app/chat/ids";
 import { getUser } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n/server";
 import { getPreferences } from "@/lib/preferences";
-import type { MealSlot } from "@/lib/types";
-import { getNewestId, replaceMeal, repricePlan } from "@/lib/proposals";
+import type { MealSlot, Preferences } from "@/lib/types";
+import { moveMeal, replaceMeal, repricePlan, type ReviseFailure } from "@/lib/proposals";
 
-/** Makes a new version with the current prices and dishes and reviews that one. Returns a message to show only when it fails */
+// Every change makes a new version, and the review at the same address shows the newest one.
+// Each action returns a message to show only when it fails.
+
+/** Makes a new version with the current prices and dishes and reviews that one */
 export async function reprice(proposalId: string): Promise<string | null> {
   const m = (await getMessages()).checkout;
-  const user = await getUser();
-  if (!isId(proposalId)) return m.stale;
-  if (!user?.email) redirect(`/login?plan=${proposalId}`);
-  let next: string | null;
-  try {
-    next = await repricePlan(user.id, proposalId);
-  } catch (error) {
-    console.error(error);
-    return m.failed;
-  }
-  if (!next) return m.stale;
-  redirect(`/checkout/${next}`);
+  return change(proposalId, async (userId) => ((await repricePlan(userId, proposalId)) ? null : m.stale));
 }
 
-/** Replaces a meal that cannot be ordered and reviews the new version. Returns a message to show only when it fails */
+/** Replaces a meal that cannot be ordered */
 export async function replace(proposalId: string, slot: MealSlot, offerIds: string[]): Promise<string | null> {
+  const parsed = readSlot(slot);
+  const valid = parsed && Array.isArray(offerIds) && offerIds.length <= 3 && offerIds.every(isId);
+  return change(proposalId, async (userId, prefs) => (valid ? replaceMeal(userId, prefs, proposalId, parsed, offerIds) : "stale"));
+}
+
+/** Moves a meal to another day */
+export async function move(proposalId: string, from: MealSlot, to: MealSlot): Promise<string | null> {
+  const [start, end] = [readSlot(from), readSlot(to)];
+  return change(proposalId, async (userId, prefs) => (start && end ? moveMeal(userId, prefs, proposalId, start, end) : "stale"));
+}
+
+const readSlot = (slot: MealSlot) => parseSlot(`${slot?.date}-${slot?.mealTime}`);
+
+async function change(
+  proposalId: string, work: (userId: string, prefs: Preferences) => Promise<string | null>,
+): Promise<string | null> {
   const messages = await getMessages();
   const m = messages.checkout;
   const user = await getUser();
-  const parsed = parseSlot(`${slot?.date}-${slot?.mealTime}`);
-  if (!isId(proposalId) || !parsed || !Array.isArray(offerIds) || offerIds.length > 3 || !offerIds.every(isId)) return m.stale;
+  if (!isId(proposalId)) return m.stale;
   if (!user?.email) redirect(`/login?plan=${proposalId}`);
-  let next: string | null;
+  let failure: string | null;
   try {
     const prefs = await getPreferences(user.id);
     if (!prefs) return m.noPreferences;
-    const failure = await replaceMeal(user.id, prefs, proposalId, parsed, offerIds);
-    if (failure) return messages.cards.failures[failure];
-    next = await getNewestId(user.id, proposalId);
+    failure = await work(user.id, prefs);
   } catch (error) {
     console.error(error);
     return m.failed;
   }
-  if (!next) return m.stale;
-  redirect(`/checkout/${next}`);
+  if (failure) return failure in messages.cards.failures ? messages.cards.failures[failure as ReviseFailure] : failure;
+  refresh();
+  return null;
 }

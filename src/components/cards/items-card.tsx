@@ -29,10 +29,9 @@ export async function ItemsCard({ results, saved, save, toCart }: {
               <div>
                 {m.item.work(offer)}
               </div>
-              <div>{m.item.receiving(offer)}</div>
             </MealName>
             <div className={styles.itemActions}>
-              <CartButton offerId={offer.id} action={toCart} className={styles.price}
+              <CartButton offerId={offer.id} action={toCart} className={styles.toCart}
                 label={m.cards.toCart(offer.name, m.yen(offer.price))}>
                 {m.yen(offer.price)}
               </CartButton>

@@ -7,7 +7,7 @@ import type { ReviseFailure } from "../proposals";
 import type { SearchQuery } from "../search";
 import type {
   DateString, Effort, ItemsHint, Loosening, MealSlot, MealTime, Method, NutritionGoal, Offer, PanelConditions, PlanDiff, PlanNotice, Priority, QuickWeek,
-  ReasonCode, Shortage, Weekday,
+  Shortage, Weekday,
 } from "../types";
 
 // Japanese text for the UI. Other languages follow this shape (Messages).
@@ -32,9 +32,6 @@ const goals: Record<NutritionGoal, string> = {
 };
 const goalPhrases: Record<NutritionGoal, string> = {
   balance: "栄養バランス重視", protein: "たんぱく質多め", salt: "塩分少なめ", kcal: "カロリー控えめ",
-};
-const nutritionReasons: Record<NutritionGoal, string> = {
-  balance: "栄養が目安に近い", protein: "たんぱく質が多め", salt: "塩分が少なめ", kcal: "カロリーが控えめ",
 };
 
 /** The change in price and work after an edit */
@@ -202,11 +199,11 @@ export const ja = {
   },
 
   cards: {
-    nextWeek: "来週のおすすめ",
-    editMeal: (day: DateString, meal: MealTime, name: string) => `${date(day)}の${mealTimes[meal]}、${name}を変える`,
-    edit: "変える",
-    editHint: "食事を押すと、詳しい内容を見られます。",
-    moveHint: "写真をドラッグすると、食べる日を入れ替えられます。",
+    suggested: "おすすめの注文",
+    withShipping: (fee: number) => (fee === 0 ? "送料はかかりません。" : `送料${yen(fee)}を含みます。`),
+    editMeal: (name: string) => `${name}を変える`,
+    changeDay: (name: string) => `${name}の食べる日を変える`,
+    moveHint: "写真を押すかドラッグすると、食べる日を変えられます。",
     moved: (to: { swapped?: boolean; priceDiff: number } & MealSlot, from: MealSlot) => {
       const name = (slot: MealSlot) => `${WEEKDAYS[weekdayOf(slot.date)]}曜の${mealTimes[slot.mealTime]}`;
       const price = to.priceDiff === 0 ? "" : `合計は${yen(Math.abs(to.priceDiff))}${to.priceDiff < 0 ? "安く" : "高く"}なります。`;
@@ -223,15 +220,8 @@ export const ja = {
     /** Total work for one meal */
     work: (minutes: number, cooking: boolean) => (cooking ? `加熱が必要、${minutes}分` : `温める、${minutes}分`),
     noStaple: "主食は含まれません",
-    cookingSteps: "加熱が必要な食事の調理方法",
     cookThrough: "主菜は中心まで火を通してください。",
-    minutesTotal: "家での手間",
-    minutesOfWeek: (minutes: number) => (minutes === 0 ? "なし" : `1週間で${minutes}分`),
     shipping: "送料",
-    noShipping: "なし",
-    deliveries: "受け取り",
-    delivery: (at: string, provider: string, fee: number) => `${at}から配送、${provider}（送料${yen(fee)}）`,
-    pickupOnDay: "できたては、食べる日にお店で受け取り",
     tune: "調整する",
     tunings,
     save: "保存する",
@@ -239,10 +229,9 @@ export const ja = {
     notice: (notice: PlanNotice, name: string) => {
       if (!("found" in notice)) return notice.action === "save" ? "保存しました。価格と在庫は確保されていません。" : "保存から外しました。";
       if (!notice.found) return "予算と手間の上限の中では、これ以上はありません。";
-      const slot = `${WEEKDAYS[weekdayOf(notice.date)]}曜の${mealTimes[notice.mealTime]}`;
       return notice.action === "remove"
-        ? `${slot}を外しました。${difference(notice)}`
-        : `${slot}を${name}に変えました。${difference(notice)}`;
+        ? `${notice.dish ?? "1食"}を外しました。${difference(notice)}`
+        : `${name}に変えました。${difference(notice)}`;
     },
     failures: {
       stale: "この提案は新しくなったか、見送り済みです。ページを読み込み直してください。",
@@ -254,32 +243,19 @@ export const ja = {
       frozen: "冷凍の食事が、1週間の上限を超えます。",
       stock: "在庫が足りません。",
     } as Record<ReviseFailure, string>,
-    suggestionFrom: (weekStart: DateString) => `${date(weekStart)}からのおすすめ`,
-    newPlan: "新しい献立",
     items: "見つかった商品",
     itemCount: (count: number) => `${count}件`,
     planSummary: (count: number, total: number) => `${count}食 ${yen(total)}`,
-    startsOn: (day: DateString) => `${date(day)}から`,
-    average: (kcal: number, protein: number, salt: string) =>
-      `1食の平均${kcal}kcal、たんぱく質${protein}g、食塩相当${salt}g`,
     orderUntil: (at: string) => `${at}まで予約できます。`,
     orderClosed: "予約の受付は終わりました。",
     confirm: "確認へ進む",
     itemsLater: "価格を押すと、今の献立に入れます。1品だけの注文は、まだできません。",
     toCart: (name: string, price: string) => `${name}（${price}）をカートに入れる`,
-    pickupAt: (day: DateString, meal: MealTime) => `${date(day)}の${mealTimes[meal]}にお店で受け取り`,
-    deliveredAt: (at: string) => `${at}から配送`,
-    dismiss: "今週は見送る",
-    dismissing: "見送っています…",
+    dismiss: "このおすすめを見送る",
     dismissed: "見送りました",
     superseded: "新しい提案に変わりました",
-    reason: (reason: ReasonCode, { kind, goal }: PanelConditions) =>
-      reason === "kind" ? `${kinds[kind]}の希望に合う`
-      : reason === "nutrition" ? nutritionReasons[goal]
-      : { price: "価格が控えめ", quality: "受け取ってすぐ食べられる", ease: "手間が少ない" }[reason],
     conditions: (c: PanelConditions, efforts: EffortNames) =>
       [
-        conditionDays(c),
         `${c.mode === "plan" ? "1食" : "1品"}${yen(c.budget)}まで`,
         ...conditionDetails(c, efforts),
         `料理は${kinds[c.kind]}`,
@@ -290,6 +266,7 @@ export const ja = {
   /** The screen for changing what is in a meal */
   meal: {
     title: (day: DateString, meal: MealTime) => `${WEEKDAYS[weekdayOf(day)]}曜の${mealTimes[meal]}`,
+    change: "食事を変える",
     level: "食事の種類",
     main: "主菜",
     complete: "食事",
@@ -297,7 +274,7 @@ export const ja = {
     optionWork: (minutes: number, cooking: boolean, storage: string) =>
       `${cooking ? "加熱" : "温める"}${minutes}分、${storage}`,
     storages,
-    limited: "選べない種類は、手間の上限を超えるか、この日に受け取れる品がありません。",
+    limited: "選べない種類は、手間の上限を超えるか、受け取れる品がありません。",
     totals: { price: "価格", minutes: "手間", protein: "たんぱく質", salt: "食塩相当" },
     minutes: (n: number) => (n === 0 ? "なし" : `${n}分`),
     compare: (change: { priceDiff: number; minutesDiff: number }) => `今の献立と比べて、${difference(change)}`,
@@ -305,7 +282,7 @@ export const ja = {
     noBetter: "予算と手間の上限の中では、これ以上はありません。",
     submit: "この食事にする",
     submitting: "変えています…",
-    remove: "この日の食事を外す",
+    remove: "この食事を外す",
     failed: "変えられませんでした。もう一度試してください。",
   },
 
@@ -512,18 +489,16 @@ export const ja = {
   talk: {
     request: (c: PanelConditions, efforts: EffortNames) =>
       [
-        conditionDays(c),
         `${c.mode === "plan" ? "1食" : "1品"}${yen(c.budget)}まで`,
         ...conditionDetails(c, efforts),
         ...(c.kind === "any" ? [] : [kinds[c.kind]]),
         goalPhrases[c.goal],
       ].join("、") + `で${c.mode === "plan" ? "献立" : "商品"}をさがす`,
-    plan: (weekStart: DateString, meals: MealTime[], count: number, budget: number) =>
-      `${date(weekStart)}からの週の${meals.map((m) => `${mealTimes[m]}ごはん`).join("と")}を${count}食選びました。どれも1食${yen(budget)}以内です。`,
+    plan: (count: number, budget: number) => `${count}食選びました。どれも1食${yen(budget)}以内です。`,
     /** One-tap kinds of week, also shown as what the user said */
     weeks: { busy: "忙しい週", save: "節約したい", light: "軽めに食べたい" } as Record<QuickWeek, string>,
     cart: (name: string) => `${name}をカートに入れる`,
-    placed: (name: string, day: DateString, meal: MealTime) => `${name}を${date(day)}の${mealTimes[meal]}に入れました。`,
+    placed: (name: string) => `${name}を入れました。`,
     updated: ({ count, ...change }: PlanDiff) =>
       count === 0 && change.priceDiff === 0 ? "提案の内容は変わりません。" : `提案を${count}食変えました。${difference(change)}`,
     leftOut: (names: string[]) => `カートに入れた${names.join("、")}は、条件に合わず外れました。`,
@@ -536,8 +511,7 @@ export const ja = {
       main: "一緒に食べる主菜のある日がありません。",
       already: "もう提案に入っています。",
     },
-    items: (weekStart: DateString, count: number) =>
-      `${date(weekStart)}からの週に、条件に合う商品が${count}件ありました。`,
+    items: (count: number) => `条件に合う商品が${count}件ありました。`,
     noResult: "条件に合う食事が見つかりませんでした。",
     excluded: (names: string[]) => `${names.join("、")}を除いています。`,
     shortage: ({ missing, overBudget, raise, noOffer, noVariety, maxProviders }: Shortage) => [
