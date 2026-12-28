@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type * as Chat from "@/lib/chat";
 import { reviewPlan } from "@/lib/checkout";
 import { addDays, jstDate, mondayOf } from "@/lib/dates";
 import type { db as Db } from "@/lib/db";
@@ -23,7 +22,6 @@ describe("order draft", () => {
   let draft: typeof Drafts;
   let saved: typeof Saved;
   let proposals: typeof Proposals;
-  let chat: typeof Chat;
   let userId: string;
   /** Menu IDs of the sample data by level and role */
   let fresh: string[];
@@ -50,7 +48,6 @@ describe("order draft", () => {
     draft = await import("@/lib/order-draft");
     saved = await import("@/lib/saved");
     proposals = await import("@/lib/proposals");
-    chat = await import("@/lib/chat");
     const menus = async (level: number, role: string) => (await db()<{ id: string }[]>`
       select m.id from menus m join shipping_fees f on f.provider_id = m.provider_id
       where level = ${level} and role = ${role} order by m.id`).map((m) => m.id);
@@ -191,7 +188,7 @@ describe("order draft", () => {
   it("is neither the suggestion nor a saved plan, and other people cannot change it", async () => {
     await pick(fresh[0]!);
     await place(fresh[0]!, lunch(0));
-    expect(await chat.getCurrentSuggestion(userId, "ja", EARLY)).toBeNull();
+    expect(await db()`select 1 from chat_messages where user_id = ${userId}`).toHaveLength(0);
     expect(await proposals.getSavedPlans(userId, "ja")).toEqual([]);
     expect(await draft.placeDish(await newUser(), PREFS, fresh[0]!, lunch(1), EARLY)).toBe("stale");
   });

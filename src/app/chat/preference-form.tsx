@@ -15,7 +15,7 @@ import styles from "./preference-form.module.css";
 
 /** The preferences, in the order shown. /chat?change=<name> opens the picker of that one, except the allergens, see /me/allergens */
 export const PREFERENCE_NAMES = [
-  "allergens", "days", "budget", "effort", "priorities", "goal", "freshMethod", "area", "weekly",
+  "allergens", "days", "budget", "effort", "priorities", "goal", "freshMethod", "area",
 ] as const;
 export type PreferenceName = (typeof PREFERENCE_NAMES)[number];
 type Change = Partial<Preferences>;
@@ -83,7 +83,6 @@ export function PreferenceForm({ prefs, answered, choices, picking, onPick, onCl
       case "goal": return messages.goals[shown.nutritionGoal];
       case "freshMethod": return m.methods[shown.freshMethod];
       case "area": return choices.areas.find(({ id }) => id === shown.areaId)?.name ?? "";
-      case "weekly": return shown.suggestionsEnabled ? m.weeklyYes : m.weeklyNo;
     }
   }
 
@@ -167,14 +166,6 @@ function Picker({ name, prefs, choices, onSave }: {
       case "freshMethod":
         return options(METHODS.map((way) => [way, m.methods[way]]), draft.freshMethod, (freshMethod) => ({ freshMethod }));
       case "area": return options(choices.areas.map((a) => [a.id, a.name]), draft.areaId, (areaId) => ({ areaId }));
-      case "weekly":
-        return (
-          <>
-            <p className="muted">{m.suggestionsNote}</p>
-            {options([["yes", m.weeklyYes], ["no", m.weeklyNo]], draft.suggestionsEnabled ? "yes" : "no",
-              (answer) => ({ suggestionsEnabled: answer === "yes" }))}
-          </>
-        );
     }
   }
 

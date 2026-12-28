@@ -3,6 +3,8 @@
 export type NutritionGoal = "balance" | "protein" | "salt" | "kcal";
 export type MealKind = "meat" | "fish" | "vegetable";
 export type Cuisine = "japanese" | "western";
+/** A type of food that can be chosen */
+export type FoodType = MealKind | Cuisine;
 export type MealTime = "lunch" | "dinner";
 
 /** Day of the week. 0 is Monday, 6 is Sunday */
@@ -90,7 +92,8 @@ export type PanelConditions = {
   dinnerDays: Weekday[];
   /** The highest price of one meal or one item, without delivery (yen) */
   budget: number;
-  kind: MealKind | Cuisine | "any";
+  /** Only mains and full meals of these types. None means any */
+  kinds: FoodType[];
   goal: NutritionGoal;
   maxEffort: Effort;
   priorities: Priority[];
@@ -98,15 +101,13 @@ export type PanelConditions = {
   method: Method | "any" | "registered";
 };
 
-/** What the person tapped. likes and avoids hold menu IDs. No levels means any */
-export type Taste = { likes: string[]; avoids: string[]; levels: Level[]; fat: "light" | "rich" | null };
+/** likes are the dishes already picked and swapped the ones passed over, as menu IDs. No levels means any */
+export type Taste = { likes: string[]; swapped: string[]; levels: Level[] };
 
-/** One question that is answered by tapping. more has other dishes, for when none of the first ones is liked */
-export type CardName = "dishes" | "more" | "types" | "fat" | "budget" | "allergens";
-/** Everything stored about taps. allergensAnswered tells "nothing to leave out" from never asked. done are the cards passed */
-export type Taps = Taste & { allergensAnswered: boolean; done: CardName[] };
+/** What was tapped in Plan. allergensAnswered tells "nothing to leave out" from never asked */
+export type Taps = Pick<Taste, "levels" | "swapped"> & { kinds: FoodType[]; allergensAnswered: boolean };
 
-/** Conditions for building a plan. Whatever the panel lacks comes from the preferences. Older rows have no taste */
+/** Conditions for building a plan. Whatever the panel lacks comes from the preferences. Older rows have no taste, or one without swapped */
 export type SearchConditions = PanelConditions & Pick<Preferences, "freshMethod"> & {
   taste?: Taste;
   /** The order in Orders, which the person filled. It has no message, so it never counts as a suggestion */
@@ -175,23 +176,5 @@ export type Plan = {
   notice: PlanNotice | null;
 };
 
-/** Why meals are missing. overBudget, noOffer and noVariety add up to missing */
-export type Shortage = {
-  missing: number;
-  overBudget: number;
-  /** The lowest price of a meal that fills more, and how many. Suggestions never push a bigger budget. Not in older rows */
-  raise?: { budget: number; count: number } | null;
-  extraBudget?: number | null;
-  noOffer: number;
-  noVariety: number;
-  /** Most shops in a week */
-  maxProviders: number;
-};
-
-/** Why an item did not go into the suggestion */
-export type CartProblem =
-  | "excluded" | "unavailable" | "conditions" | "week" | "main" | "already"
-  | "budget" | "providers" | "repeat" | "frozen" | "stock";
-
-/** The meals chosen when proposed. The text stays the same even if a shop stops offering them */
-export type Picked = { count: number; meals: MealTime[] };
+/** How many meals are missing. raise is the lowest price of a meal that adds some, and how many. Older rows hold more */
+export type Shortage = { missing: number; raise: { budget: number; count: number } | null };

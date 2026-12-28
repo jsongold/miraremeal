@@ -35,14 +35,14 @@ export async function savePreferences(userId: string, p: Preferences): Promise<v
       suggestions_enabled = excluded.suggestions_enabled, updated_at = now()`;
 }
 
-export const NO_TAPS: Taps = { likes: [], avoids: [], levels: [], fat: null, allergensAnswered: false, done: [] };
+export const NO_TAPS: Taps = { levels: [], kinds: [], swapped: [], allergensAnswered: false };
 
-/** What the person tapped. Excluding any allergen is an answer too, also when older code stored it */
+/** What the person tapped. Excluding any allergen is an answer too, also when older code stored it. Older rows hold more, which is ignored */
 export async function getTaps(userId: string): Promise<Taps> {
   const [row] = await db()<{ taps: Partial<Taps>; excludes: boolean }[]>`
     select taps, cardinality(excluded_allergens) > 0 as excludes from preferences where user_id = ${userId}`;
-  const taps = { ...NO_TAPS, ...row?.taps };
-  return { ...taps, allergensAnswered: taps.allergensAnswered || row?.excludes === true };
+  const { levels, kinds, swapped, allergensAnswered } = { ...NO_TAPS, ...row?.taps };
+  return { levels, kinds, swapped, allergensAnswered: allergensAnswered || row?.excludes === true };
 }
 
 export async function saveTaps(userId: string, taps: Taps): Promise<void> {
