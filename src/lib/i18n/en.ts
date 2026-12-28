@@ -87,15 +87,10 @@ export const en: Messages = {
     names: {
       allergens: "Excluded allergens", days: "Days", budget: "Budget per meal", effort: "Effort limit",
       priorities: "Matters most", goal: "Nutrition goal", freshMethod: "Freshly made meals", area: "Pickup area",
-      weekly: "Weekly suggestions",
     },
     priorityNames: { price: "Price", quality: "Quality", ease: "Less effort" },
     methods: { pickup: "Pick up at the shop", delivery: "Delivery" },
     moreAllergens: (n) => `${n} more allergens`,
-    weeklyYes: "Yes, every week",
-    weeklyNo: "No, thanks",
-    suggestionsNote:
-      "We suggest a week of meals that fit your preferences, and you can go on to buy them. You can turn this off at any time.",
     title: "Meal preferences",
     close: "Close preferences",
     pickerTitles: { days: "Days you eat, every week" },
@@ -106,7 +101,7 @@ export const en: Messages = {
     noPriorities: "Nothing in particular",
     upTo: (amount) => `Up to ${yen(amount)}`,
     atMost: (meals, total) => `At most ${yen(total)} for ${count(meals, "meal")}, plus delivery.`,
-    followNote: "Changes also rebuild your current plan. Saved plans stay as they are.",
+    followNote: "Changing these also changes the set in Plan. The dishes in Orders stay.",
     noDays: "Choose at least one lunch or dinner day.",
     invalid: "Some choices could not be saved. Reload the page and choose again.",
     failed: "Could not save. Please try again.",
@@ -150,7 +145,6 @@ export const en: Messages = {
     setChanged: "The dishes have changed. Please check them again.",
     complete: "Orders has all the meals for the week.",
     toOrders: "See Orders",
-    off: "Suggestions are off. Press to change",
     choose: "What to pick from",
     types: "Type of product",
     kinds: "Type of food",
@@ -159,8 +153,8 @@ export const en: Messages = {
     deadline: (at) => `Order the dishes in Orders by ${at}.`,
     leftOut: (names) =>
       names === null ? "Allergens: not set" : names.length > 0 ? `Left out: ${names.join(", ")}` : "Allergens: nothing left out",
-    effortRaised: "The types you chose need more work than your effort limit, so those are included too.",
-    raise: (amount) => `Allow up to ${yen(amount)} a meal`,
+    raise: (amount, n) => `Allow up to ${yen(amount)} a meal to add ${n}`,
+    missing: (n) => `Nothing else fits for the other ${count(n, "meal")}.`,
     toCurrent: "See the current suggestion",
   },
 
@@ -437,15 +431,5 @@ export const en: Messages = {
       main: "No day has a main dish to go with it.",
       already: "It is already in the suggestion.",
     },
-    shortage: ({ missing, overBudget, raise, noOffer, noVariety, maxProviders }) => [
-      `${count(missing, "meal")} could not be filled.`,
-      ...(overBudget === 0 ? []
-        : raise ? [`Raising the budget to ${yen(raise.budget)} per meal adds ${count(raise.count, "meal")}.`]
-        : [`For ${overBudget}, nothing fits the budget per meal.`]),
-      ...(noOffer > 0 ? [`For ${noOffer}, no meal is available on that day.`] : []),
-      ...(noVariety > 0
-        ? [`For ${noVariety}, there are not enough different dishes (each dish once a week, up to ${maxProviders} shops a week).`]
-        : []),
-    ],
   },
 };

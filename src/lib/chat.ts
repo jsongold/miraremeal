@@ -65,32 +65,23 @@ function pickedFrom(meals: Pick<PlanMeal, "mealTime">[]): Picked {
   return { count: meals.length, meals: times };
 }
 
-/** How many meals are missing and why */
+/** How many meals are missing, and the lowest price of one meal that adds some */
 function findShortage(conditions: SearchConditions, { offers, weekStart, slots, plan: { missing } }: Week, rules: PlanningRules): Shortage | null {
   if (missing === 0) return null;
   const missingAt = (budget: number) => buildPlan({ ...conditions, budget }, offers, weekStart, rules, { slots }).missing;
+  if (missingAt(Infinity) === missing) return { missing, raise: null };
+  // Found by halving. The priciest meal always adds some
   const anyPrice = { ...conditions, budget: Infinity };
   const { bySlot } = findCandidates(anyPrice, usableOffers(anyPrice, offers), slots, rules);
-  const unfillable = Math.min(missing, missingAt(Infinity));
-  const overBudget = missing - unfillable;
-  const noOffer = Math.min(unfillable, bySlot.filter((meals) => meals.length === 0).length);
-  const noVariety = unfillable - noOffer;
-
-  let raise: Shortage["raise"] = null;
-  if (overBudget > 0) {
-    // The lowest price that fills more, found by halving. The priciest meal always does
-    const priciest = Math.max(...bySlot.flat().map((meal) => meal.price));
-    let [low, high] = [0, Math.ceil((priciest - conditions.budget) / BUDGET_STEP)];
-    while (high - low > 1) {
-      const middle = Math.floor((low + high) / 2);
-      if (missingAt(conditions.budget + middle * BUDGET_STEP) < missing) high = middle;
-      else low = middle;
-    }
-    const budget = conditions.budget + high * BUDGET_STEP;
-    raise = { budget, count: missing - missingAt(budget) };
+  const priciest = Math.max(...bySlot.flat().map((meal) => meal.price));
+  let [low, high] = [0, Math.ceil((priciest - conditions.budget) / BUDGET_STEP)];
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (missingAt(conditions.budget + middle * BUDGET_STEP) < missing) high = middle;
+    else low = middle;
   }
-  // Older code reads extraBudget, and shows no advice when it is null
-  return { missing, overBudget, raise, extraBudget: null, noOffer, noVariety, maxProviders: rules.maxProviders };
+  const budget = conditions.budget + high * BUDGET_STEP;
+  return { missing, raise: { budget, count: missing - missingAt(budget) } };
 }
 
 // Write --------------------------------------------------------------------

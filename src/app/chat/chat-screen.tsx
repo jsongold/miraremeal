@@ -28,15 +28,14 @@ export type SetCard = {
   /** The week has all its meals, so there is nothing to add */
   complete: boolean;
   /** The price of one meal that would add dishes */
-  raise: number | null;
+  raise: { budget: number; count: number } | null;
   /** How the allergens are treated */
   allergens: string;
   notes: string[];
 };
 
 type Props = {
-  /** null while the suggestions are switched off */
-  set: SetCard | null;
+  set: SetCard;
   /** When the dishes in Orders must be ordered. null if nothing there has a day */
   deadline: string | null;
   chosen: { levels: Level[]; kinds: FoodType[] };
@@ -66,7 +65,7 @@ export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answe
   const formOpen = change !== null;
   const picking = PREFERENCE_NAMES.find((name) => name === change) ?? null;
 
-  const ids = set?.items.map((item) => item.menuId).join() ?? "";
+  const ids = set.items.map((item) => item.menuId).join();
   const [seen, setSeen] = useState<{ ids: string; changed: string[] }>({ ids, changed: [] });
   if (seen.ids !== ids) setSeen({ ids, changed: ids.split(",").filter((id) => !seen.ids.split(",").includes(id)) });
 
@@ -128,7 +127,7 @@ export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answe
               <section className={styles.block} aria-labelledby="set" aria-busy={pending}>
                 <div className={styles.head}>
                   <h2 id="set">{m.suggestion}</h2>
-                  {set && set.items.length > 0 && (
+                  {set.items.length > 0 && (
                     <>
                       <span role="status">{set.adding ? m.rest(set.items.length) : m.count(set.items.length)} <b>{messages.yen(set.total)}</b></span>
                       <button type="button" className={styles.swap} aria-label={m.swap} disabled={pending}
@@ -136,9 +135,7 @@ export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answe
                     </>
                   )}
                 </div>
-                {!set ? (
-                  <button type="button" className={styles.wide} onClick={() => openForm("weekly")}>{m.off}</button>
-                ) : set.complete ? (
+                {set.complete ? (
                   <>
                     <p className={styles.text}>{m.complete}</p>
                     <Link className="button" href="/orders">{m.toOrders}</Link>
@@ -166,9 +163,9 @@ export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answe
                     <Link className={styles.allergens} href={allergensPath()} scroll={false}>
                       <span>{set.allergens}</span><Icon name="next" size={16} />
                     </Link>
-                    {set.raise !== null && choices.budgets.includes(set.raise) && (
-                      <button type="button" className={styles.wide} disabled={pending} onClick={() => handleTap({ budget: set.raise! })}>
-                        {m.raise(set.raise)}
+                    {set.raise && choices.budgets.includes(set.raise.budget) && (
+                      <button type="button" className={styles.wide} disabled={pending} onClick={() => handleTap({ budget: set.raise!.budget })}>
+                        {m.raise(set.raise.budget, set.raise.count)}
                       </button>
                     )}
                     {error && <p className="error" role="alert">{error}</p>}
@@ -179,7 +176,7 @@ export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answe
                   </>
                 )}
               </section>
-              {set && !set.complete && (
+              {!set.complete && (
                 <section className={styles.block} aria-label={m.choose}>
                   <div className={styles.types} role="group" aria-label={m.types}>
                     {levels.map(({ id, name }) => (

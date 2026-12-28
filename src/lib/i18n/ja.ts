@@ -7,7 +7,7 @@ import type { ReviseFailure } from "../proposals";
 import type { SearchQuery } from "../search";
 import type {
   DateString, FoodType, MealSlot, MealTime, Method, NutritionGoal, Offer, PanelConditions, PlanNotice, Priority,
-  Shortage, Weekday,
+  Weekday,
 } from "../types";
 
 // Japanese text for the UI. Other languages follow this shape (Messages).
@@ -98,14 +98,11 @@ export const ja = {
   preferences: {
     names: {
       allergens: "除くアレルゲン", days: "食べる日", budget: "1食の予算", effort: "手間の上限", priorities: "重視するもの",
-      goal: "栄養の目標", freshMethod: "できたての受け取り", area: "受け取るエリア", weekly: "毎週のおすすめ",
+      goal: "栄養の目標", freshMethod: "できたての受け取り", area: "受け取るエリア",
     } as Record<PreferenceName, string>,
     priorityNames: { price: "価格", quality: "品質", ease: "手間の少なさ" } as Record<Priority, string>,
     methods: { pickup: "お店で受け取り", delivery: "配送" } as Record<Method, string>,
     moreAllergens: (count: number) => `ほかの${count}品目`,
-    weeklyYes: "毎週受け取る",
-    weeklyNo: "受け取らない",
-    suggestionsNote: "好みに合わせて1週間分の食事を提案し、そのまま購入へ進める機能です。いつでも止められます。",
     title: "献立の好み",
     close: "好みを閉じる",
     /** Where the picker needs more than the name of the row */
@@ -117,7 +114,7 @@ export const ja = {
     noPriorities: "特にない",
     upTo: (amount: number) => `${yen(amount)}まで`,
     atMost: (meals: number, total: number) => `${meals}食で最大${yen(total)}。送料は別です。`,
-    followNote: "変えると、今の献立も組み直します。保存した献立は変わりません。",
+    followNote: "変えると、おまかせの品も変わります。Orders の品は変わりません。",
     noDays: "食べる日を、昼か夜から1日以上選んでください。",
     invalid: "保存できない項目がありました。ページを読み込み直して、もう一度選んでください。",
     failed: "保存できませんでした。もう一度試してください。",
@@ -163,7 +160,6 @@ export const ja = {
     setChanged: "品が変わりました。もう一度確かめてください。",
     complete: "1週間分の品が、Orders にそろっています。",
     toOrders: "Orders を見る",
-    off: "おすすめは止めています。押すと変えられます",
     choose: "選び方",
     types: "商品の種類",
     kinds: "食べ物の種類",
@@ -173,8 +169,8 @@ export const ja = {
     /** What is left out. null when not answered yet */
     leftOut: (names: string[] | null) =>
       names === null ? "アレルゲン: 未設定" : names.length > 0 ? `除外: ${names.join("、")}` : "アレルゲン: 除くものなし",
-    effortRaised: "選んだ種類に合わせて、手間の上限より手間のかかる品も入れています。",
-    raise: (amount: number) => `1食${yen(amount)}までにする`,
+    raise: (amount: number, count: number) => `1食${yen(amount)}までにして、${count}品増やす`,
+    missing: (count: number) => `あと${count}品は、条件に合う品がありません。`,
     toCurrent: "今のおすすめを見る",
   },
 
@@ -463,16 +459,6 @@ export const ja = {
       main: "一緒に食べる主菜のある日がありません。",
       already: "もう提案に入っています。",
     },
-    shortage: ({ missing, overBudget, raise, noOffer, noVariety, maxProviders }: Shortage) => [
-      `${missing}食分が足りません。`,
-      ...(overBudget === 0 ? []
-        : raise ? [`1食の予算を${yen(raise.budget)}にすると、${raise.count}食増やせます。`]
-        : [`${overBudget}食分は、1食の予算に収まる食事がありません。`]),
-      ...(noOffer > 0 ? [`${noOffer}食分は、その日に食べられる食事がありません。`] : []),
-      ...(noVariety > 0
-        ? [`${noVariety}食分は、料理の種類が足りません（同じ料理は週1回、お店は週${maxProviders}つまでにしています）。`]
-        : []),
-    ],
   },
 };
 

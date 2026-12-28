@@ -176,18 +176,8 @@ export type Plan = {
   notice: PlanNotice | null;
 };
 
-/** Why meals are missing. overBudget, noOffer and noVariety add up to missing */
-export type Shortage = {
-  missing: number;
-  overBudget: number;
-  /** The lowest price of a meal that fills more, and how many. Suggestions never push a bigger budget. Not in older rows */
-  raise?: { budget: number; count: number } | null;
-  extraBudget?: number | null;
-  noOffer: number;
-  noVariety: number;
-  /** Most shops in a week */
-  maxProviders: number;
-};
+/** How many meals are missing. raise is the lowest price of a meal that adds some, and how many. Older rows hold more */
+export type Shortage = { missing: number; raise: { budget: number; count: number } | null };
 
 /** Why an item did not go into the suggestion */
 export type CartProblem =

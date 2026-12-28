@@ -107,7 +107,7 @@ describe("the set in Plan", () => {
   it("does not blame the budget when there are too few dishes", async () => {
     const everyMeal = { ...PREFS, maxEffort: "none", dinnerDays: PREFS.lunchDays, mealBudget: 2000 } as const;
     // At most 3 shops. Without shrimp, 3 shops with 2 dishes each make 6
-    expect((await plan(everyMeal)).shortage).toMatchObject({ missing: 4, overBudget: 0, raise: null, noVariety: 4 });
+    expect((await plan(everyMeal)).shortage).toEqual({ missing: 4, raise: null });
   });
 
   it("follows the chosen types of food and product", async () => {
