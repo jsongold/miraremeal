@@ -3,12 +3,12 @@ import { allergensPath } from "@/app/me/allergens/path";
 import { MealImage } from "@/components/cards/meal-row";
 import type { Messages } from "@/lib/i18n/messages";
 import { allSlots, type OrderDraft } from "@/lib/order-draft";
-import { sameSlot } from "@/lib/planner";
-import type { Offer, Plan } from "@/lib/types";
+import { misfitOf, sameSlot } from "@/lib/planner";
+import type { Allergen, Offer, Plan, Preferences } from "@/lib/types";
 import { dropPlan, usePlan } from "./actions";
 import styles from "./orders.module.css";
 import { PlanButton } from "./plan-button";
-import { WeekEditor } from "./week-editor";
+import { type Dish, WeekEditor } from "./week-editor";
 
 const isExtra = (role: Offer["role"]) => role === "side" || role === "staple";
 
@@ -37,7 +37,9 @@ function SavedPlans({ plans, m }: { plans: Plan[]; m: Messages }) {
 }
 
 /** Where the week is put together from the liked dishes. top is the heading of the screen */
-export function DecideView({ draft, plans, top, m }: { draft: OrderDraft | null; plans: Plan[]; top: React.ReactNode; m: Messages }) {
+export function DecideView({ draft, plans, prefs, allergens, top, m }: {
+  draft: OrderDraft | null; plans: Plan[]; prefs: Preferences; allergens: Allergen[]; top: React.ReactNode; m: Messages;
+}) {
   const saved = plans.length > 0 && <SavedPlans plans={plans} m={m} />;
   if (!isStarted(draft)) {
     return (
@@ -54,14 +56,24 @@ export function DecideView({ draft, plans, top, m }: { draft: OrderDraft | null;
   }
   const { weekStart, weeks, meals, liked, gone } = draft;
   const all = allSlots(weekStart);
+  const misfit = (offer: Offer | null): Dish["misfit"] => {
+    const problem = offer && misfitOf(offer, prefs);
+    if (!problem) return null;
+    if (problem === "receive") return { short: m.orders.only[offer.method], why: m.orders.onlyWhy[offer.method], include: offer.method };
+    const names = m.list(allergens.filter(({ id }) => prefs.excludedAllergens.includes(id) && offer.allergens.includes(id)).map(({ name }) => name));
+    return { short: names, why: m.orders.excludedWhy(names), include: null };
+  };
+  // What can be chosen comes first
+  const rank = (dish: { closed: boolean; misfit: unknown }) => (dish.closed ? 2 : dish.misfit ? 1 : 0);
   const slots = draft.slots.length > 0 ? draft.slots : all;
   return (
     <WeekEditor all={all} weekStart={weekStart} weeks={weeks} top={top} notice={gone > 0 ? m.checkout.gone(gone) : null}
-      liked={liked.map(({ menuId, name, image, price, role, offer }) => ({ menuId, name, image, price, extra: isExtra(role), closed: offer === null }))}
+      liked={liked.map(({ menuId, name, image, price, role, offer }) => ({ menuId, name, image, price, extra: isExtra(role), closed: offer === null, misfit: misfit(offer) }))
+        .sort((a, b) => rank(a) - rank(b))}
       days={slots.map((slot) => ({
         slot,
-        dishes: meals.find((meal) => sameSlot(meal, slot))?.dishes.map(({ menuId, name, image, price, role }) =>
-          ({ menuId, name, image, price, extra: isExtra(role) })) ?? [],
+        dishes: meals.find((meal) => sameSlot(meal, slot))?.dishes.map((dish) =>
+          ({ menuId: dish.menuId, name: dish.name, image: dish.image, price: dish.price, extra: isExtra(dish.role), misfit: misfit(dish) })) ?? [],
       }))}>
       {saved}
     </WeekEditor>
@@ -73,18 +85,22 @@ export const isStarted = (draft: OrderDraft | null): draft is OrderDraft =>
   draft !== null && (draft.meals.length > 0 || draft.liked.length > 0 || draft.gone > 0);
 
 /** Total and the way to the order review */
-export function DecideFooter({ draft, allergens, m }: {
-  draft: OrderDraft; /** Names of what is left out. null if never answered */ allergens: string[] | null; m: Messages;
+export function DecideFooter({ draft, prefs, allergens, m }: {
+  draft: OrderDraft; prefs: Preferences; /** Names of what is left out. null if never answered */ allergens: string[] | null; m: Messages;
 }) {
   const { proposalId, meals, subtotal, shipping } = draft;
-  const count = meals.reduce((sum, meal) => sum + meal.dishes.length, 0);
+  const dishes = meals.flatMap((meal) => meal.dishes);
+  const count = dishes.length;
+  // The order review checks this again
+  const misfits = dishes.filter((dish) => misfitOf(dish, prefs)).length;
   return (
     <footer className={styles.footer}>
       <Link className={`muted ${styles.allergens}`} href={allergensPath()} scroll={false}>{m.orders.allergens(allergens)}</Link>
+      {misfits > 0 && <p id="misfits" className={styles.closed} role="status">{m.orders.misfits(misfits)}</p>}
       <div className={styles.pay}>
         <p><b>{m.orders.total(subtotal + shipping)}</b><span className="muted">{m.orders.placed(count)} {m.orders.shipping(shipping)}</span></p>
-        {proposalId && count > 0 ? <Link className="button" href={allergens === null ? allergensPath(`/checkout/${proposalId}`) : `/checkout/${proposalId}`}>{m.cards.confirm}</Link>
-          : <button type="button" className="button" disabled>{m.cards.confirm}</button>}
+        {proposalId && count > 0 && misfits === 0 ? <Link className="button" href={allergens === null ? allergensPath(`/checkout/${proposalId}`) : `/checkout/${proposalId}`}>{m.cards.confirm}</Link>
+          : <button type="button" className="button" disabled aria-describedby={misfits > 0 ? "misfits" : undefined}>{m.cards.confirm}</button>}
       </div>
     </footer>
   );

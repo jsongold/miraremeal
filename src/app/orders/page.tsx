@@ -54,7 +54,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
 
   return (
     <>
-      {view === "decide" ? <DecideView draft={draft} plans={plans} top={top} m={messages} /> : (
+      {view === "decide" ? <DecideView draft={draft} plans={plans} prefs={prefs} allergens={allergens} top={top} m={messages} /> : (
       <main className={styles.page}>
         {top}
         {view === "ordered" && <OrderedView rights={rights.filter(isOpen)} receiving={params.by === "receive"} m={messages} />}
@@ -65,7 +65,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
       </main>
       )}
       {view === "decide" && isStarted(draft) && (
-        <DecideFooter draft={draft} allergens={taps?.allergensAnswered ? excluded : null} m={messages} />
+        <DecideFooter draft={draft} prefs={prefs} allergens={taps?.allergensAnswered ? excluded : null} m={messages} />
       )}
       <TabBar current="orders" />
     </>
