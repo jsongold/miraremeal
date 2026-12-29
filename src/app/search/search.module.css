@@ -9,7 +9,10 @@
 .name { font-size: 16px; font-weight: 700; line-height: 24px; overflow-wrap: anywhere; }
 .name::after { content: ""; position: absolute; inset: 0; }
 .plate { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 120px; height: 96px; border-radius: 12px; background: var(--surface); }
-.plate > :global(.error) { position: absolute; z-index: 1; inset: 0 0 auto; padding: 4px; border-radius: 12px; background: #fff; }
+/* Below the whole card, so that the picture and the button stay in sight */
+.items li:has(:global(.error)) { padding-bottom: 60px; }
+.items li:has(:global(.error)) .plate { align-self: flex-end; }
+.plate > :global(.error) { position: absolute; top: calc(100% + 12px); right: 0; width: calc(min(100vw, 480px) - 40px); }
 /* The + stays in its place when the number and the - appear beside it */
 .add { position: absolute; z-index: 1; right: -8px; bottom: -8px; display: flex; align-items: center; border: 3px solid #fff; border-radius: 12px; background: var(--ink); color: #fff; }
 .add button { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -3px; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; }
@@ -49,13 +52,19 @@
   .fields > :not(.tabs):not([data-shown]), .fields > * > span, .fields summary { display: none; }
 }
 
-.allergens { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding: 0 4px; color: var(--muted); font-size: 13px; line-height: 18px; }
+.allergens { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 4px; color: var(--muted); font-size: 13px; line-height: 18px; }
 .allergens span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .allergens svg { flex: none; }
 .picked { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
 .picked p { min-width: 0; font-size: 13px; line-height: 18px; }
 .picked b { display: block; font-size: 16px; }
 .picked a { flex: none; width: auto; min-height: 48px; font-size: 15px; }
+
+@media (max-width: 359px) {
+  .items li { gap: 8px; }
+  .plate { width: 96px; height: 80px; }
+  .plate img { width: 84px; height: auto; }
+}
 
 /* Text for screen readers only */
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

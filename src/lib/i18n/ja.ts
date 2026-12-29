@@ -346,6 +346,7 @@ export const ja = {
     previousWeek: "前の週にする",
     nextWeek: "次の週にする",
     placed: (count: number, total: number) => `${count}品 ${yen(total)}`,
+    total: (total: number) => `合計 ${yen(total)}`,
     shipping: (fee: number) => (fee === 0 ? "送料なし" : `送料 ${yen(fee)}`),
     /** null if never answered */
     allergens: (names: string[] | null) =>

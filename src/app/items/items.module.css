@@ -1,6 +1,9 @@
 .page { display: flex; flex: 1; flex-direction: column; gap: 20px; min-height: 0; padding: 8px 16px 24px; overflow-y: auto; }
 .page > * { flex: none; }
 .hero { display: flex; align-items: center; justify-content: center; margin: 0 -16px; padding: 16px; background: var(--plate); }
+/* In a sheet, the close button lies on the picture instead of above it */
+.page > button:first-child { margin: 0 -8px -64px 0; }
+.page > button:first-child + .hero { margin-top: -8px; }
 .title { display: flex; justify-content: space-between; gap: 16px; font-size: 22px; line-height: 32px; }
 .title h1 { overflow-wrap: anywhere; }
 .title b { flex: none; }

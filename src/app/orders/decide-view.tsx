@@ -70,7 +70,10 @@ export function DecideFooter({ draft, allergens, m }: {
   const count = meals.reduce((sum, meal) => sum + meal.dishes.length, 0);
   return (
     <footer className={styles.footer}>
-      <p className={styles.between}><b>{m.orders.placed(count, subtotal)}</b><span className="muted">{m.orders.shipping(shipping)}</span></p>
+      <p className={styles.between}>
+        <span className="muted">{m.orders.placed(count, subtotal)}<br />{m.orders.shipping(shipping)}</span>
+        <b className={styles.sum}>{m.orders.total(subtotal + shipping)}</b>
+      </p>
       <p className="muted">
         <Link className={styles.allergens} href={allergensPath()} scroll={false}>{m.orders.allergens(allergens)}</Link>
         {undecided.length > 0 && <b>{m.orders.notIncluded(undecided.length)}</b>}

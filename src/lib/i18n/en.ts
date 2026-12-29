@@ -321,6 +321,7 @@ export const en: Messages = {
     previousWeek: "Move to the week before",
     nextWeek: "Move to the week after",
     placed: (n, total) => `${count(n, "item")} ${yen(total)}`,
+    total: (total) => `Total ${yen(total)}`,
     shipping: (fee) => (fee === 0 ? "No delivery fee" : `Delivery ${yen(fee)}`),
     allergens: (names) =>
       names === null ? "Allergens: not set" : names.length === 0 ? "Allergens left out: none" : `Left out: ${names.join(", ")}`,

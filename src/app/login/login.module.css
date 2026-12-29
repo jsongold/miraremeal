@@ -28,7 +28,6 @@
 .title { font-size: 27px; line-height: 1.35; font-weight: 700; white-space: pre-line; }
 
 .form { display: flex; flex-direction: column; gap: 14px; }
-.form :global(.button) { border-radius: 28px; }
 .field { display: flex; flex-direction: column; gap: 8px; }
 .input {
   width: 100%;
@@ -42,7 +41,8 @@
 .input[aria-invalid="true"] { border-color: var(--danger); }
 .devNote { margin-top: auto; }
 
-.order { flex: 1 0 auto; display: flex; flex-direction: column; gap: 16px; padding: 8px 16px 24px; }
+/* The usual grey and red are too weak on salmon */
+.order { --muted: var(--ink); --danger: var(--ink); flex: 1 0 auto; display: flex; flex-direction: column; gap: 16px; padding: 8px 16px 24px; }
 .plan { display: grid; gap: 12px; padding: 16px; }
 .pictures { display: flex; flex-wrap: wrap; gap: 4px; }
 .summary { display: flex; justify-content: space-between; gap: 16px; }
