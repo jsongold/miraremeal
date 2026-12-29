@@ -32,26 +32,22 @@ function Eating({ rights, m }: { rights: Right[]; m: Messages }) {
       <h2>{m.orders.span(week.weekStart, addDays(week.weekStart, 6))}</h2>
       {week.days.map((day) => (
         <div key={day.date} className="card">
-          {day.meals.map((meal) => (
-            <div key={meal[0]!.mealTime}>
-              <h3 className={styles.cardTitle}>{m.meal.title(day.date, meal[0]!.mealTime)}<span className="muted">{m.date(day.date)}</span></h3>
-              <ul className={styles.rows}>
-                {meal.map((right) => (
-                  <RightRow key={right.id} right={right} m={m}>
-                    <p>{right.item.level === 4 ? m.cards.fresh : m.item.effort(right.item)}</p>
-                    <p>{m.orders.from(right.item.providerName, right.item.method)}</p>
-                    <p>{m.orders.window(right.item.pickupStart, right.item.pickupEnd)}</p>
-                  </RightRow>
-                ))}
-              </ul>
-            </div>
-          ))}
+          <h3 className={styles.cardTitle}>{m.date(day.date)}</h3>
+          <ul className={styles.rows}>
+            {day.rights.map((right) => (
+              <RightRow key={right.id} right={right} m={m}>
+                <p>{right.item.level === 4 ? m.cards.fresh : m.item.effort(right.item)}</p>
+                <p>{m.orders.from(right.item.providerName, right.item.method)}</p>
+                <p>{m.orders.window(right.item.pickupStart, right.item.pickupEnd)}</p>
+              </RightRow>
+            ))}
+          </ul>
           <p className={`muted ${styles.total}`}>
             {m.orders.dayTotal(Math.round(day.kcal), Math.round(day.protein), day.salt.toFixed(1))}
           </p>
         </div>
       ))}
-      <p>{m.orders.weekTotal(week.mealCount, m.yen(week.price), m.orders.work(week.minutes))}</p>
+      <p>{m.orders.weekTotal(week.count, m.yen(week.price), m.orders.work(week.minutes))}</p>
     </section>
   ));
 }
@@ -70,7 +66,7 @@ function Receiving({ rights, m }: { rights: Right[]; m: Messages }) {
             <RightRow key={right.id} right={right} m={m}>
               <p>{right.item.level === 4 ? m.cards.fresh : m.orders.keep[right.item.storageId]}</p>
               <p>{m.orders.consumeBy(m.dateTime(right.item.consumeBy))}</p>
-              <p>{m.orders.eatAt(right.date, right.mealTime)}</p>
+              <p>{m.orders.eatAt(right.date)}</p>
             </RightRow>
           ))}
         </ul>

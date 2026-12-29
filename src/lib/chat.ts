@@ -1,15 +1,14 @@
 import "server-only";
-import { mealsIn } from "./budget";
 import { addDays, jstDate, mondayOf } from "./dates";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales";
 import { findOffers, findWeekOffers } from "./offers";
 import {
-  buildPlan, type BuiltPlan, findCandidates, NO_TASTE, sameSlot, usableOffers, wantedSlots, weekStock,
+  buildPlan, type BuiltPlan, findCandidates, NO_TASTE, usableOffers, wantedDates, weekStock,
 } from "./planner";
 import { getDraft } from "./order-draft";
 import { getPlanningRules } from "./settings";
 import type {
-  DateString, Meal, MealSlot, Offer, PlanMeal, PlanningRules, Preferences,
+  DateString, Meal, Offer, PlanMeal, PlanningRules, Preferences,
   SearchConditions, Shortage, Taps,
 } from "./types";
 
@@ -20,10 +19,10 @@ const BUDGET_STEP = 100;
 
 // Find candidates ----------------------------------------------------------
 
-type Week = { weekStart: DateString; offers: Offer[]; slots: MealSlot[]; plan: BuiltPlan };
+type Week = { weekStart: DateString; offers: Offer[]; dates: DateString[]; plan: BuiltPlan };
 
 /** The week to build, when some of it is already decided. count is how many meals to pick */
-type Rest = { weekStart?: DateString; taken?: MealSlot[]; count?: number };
+type Rest = { weekStart?: DateString; taken?: Meal[]; count?: number };
 
 const firstWeek = (now: Date) => addDays(mondayOf(jstDate(now)), 7);
 
@@ -42,8 +41,8 @@ function findWeek(
   const weekAt = (i: number): Week => {
     const weekStart = fixed ?? addDays(firstWeek(now), 7 * i);
     const stock = weekStock(offers, weekStart);
-    const slots = wantedSlots(conditions, weekStart).filter((slot) => !taken.some((t) => sameSlot(t, slot))).slice(0, count);
-    return { weekStart, offers: stock, slots, plan: buildPlan(conditions, stock, weekStart, rules, { slots }) };
+    const dates = wantedDates(conditions, weekStart).filter((date) => !taken.some((meal) => meal.date === date)).slice(0, count);
+    return { weekStart, offers: stock, dates, plan: buildPlan(conditions, stock, weekStart, rules, { dates }) };
   };
 
   let best = weekAt(0);
@@ -57,14 +56,14 @@ function findWeek(
 // Build the result ---------------------------------------------------------
 
 /** How many meals are missing, and the lowest price of one meal that adds some */
-function findShortage(conditions: SearchConditions, { offers, weekStart, slots, plan: { missing } }: Week, rules: PlanningRules): Shortage | null {
+function findShortage(conditions: SearchConditions, { offers, weekStart, dates, plan: { missing } }: Week, rules: PlanningRules): Shortage | null {
   if (missing === 0) return null;
-  const missingAt = (budget: number) => buildPlan({ ...conditions, budget }, offers, weekStart, rules, { slots }).missing;
+  const missingAt = (budget: number) => buildPlan({ ...conditions, budget }, offers, weekStart, rules, { dates }).missing;
   if (missingAt(Infinity) === missing) return { missing, raise: null };
   // Found by halving. The priciest meal always adds some
   const anyPrice = { ...conditions, budget: Infinity };
-  const { bySlot } = findCandidates(anyPrice, usableOffers(anyPrice, offers), slots, rules);
-  const priciest = Math.max(...bySlot.flat().map((meal) => meal.price));
+  const { byDate } = findCandidates(anyPrice, usableOffers(anyPrice, offers), dates, rules);
+  const priciest = Math.max(...byDate.flat().map((meal) => meal.price));
   let [low, high] = [0, Math.ceil((priciest - conditions.budget) / BUDGET_STEP)];
   while (high - low > 1) {
     const middle = Math.floor((low + high) / 2);
@@ -81,8 +80,7 @@ export function weeklyConditions(
 ): SearchConditions {
   return {
     mode: "plan",
-    lunchDays: prefs.lunchDays,
-    dinnerDays: prefs.dinnerDays,
+    days: prefs.days,
     budget: prefs.mealBudget,
     kinds,
     goal: prefs.nutritionGoal,
@@ -99,7 +97,7 @@ export const NOTHING_PICKED: InOrders = { likes: [], placed: [], meals: [] };
 const isExtra = ({ role }: Offer) => role === "side" || role === "staple";
 /** How many meals the week still lacks. Sides and staples alone are not a meal */
 const countMissing = (prefs: Preferences, { meals }: InOrders) =>
-  Math.max(0, mealsIn(prefs) - meals.filter((meal) => !meal.dishes.every(isExtra)).length);
+  Math.max(0, prefs.days.length - meals.filter((meal) => !meal.dishes.every(isExtra)).length);
 
 /** wanted is how many meals the week still lacks, and meals the ones that were found */
 export type PlannedWeek = { wanted: number; meals: PlanMeal[]; shipping: number; shortage: Shortage | null };

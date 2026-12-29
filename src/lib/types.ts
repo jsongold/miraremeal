@@ -5,7 +5,6 @@ export type MealKind = "meat" | "fish" | "vegetable";
 export type Cuisine = "japanese" | "western";
 /** A type of food that can be chosen */
 export type FoodType = MealKind | Cuisine;
-export type MealTime = "lunch" | "dinner";
 
 /** Day of the week. 0 is Monday, 6 is Sunday */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -24,8 +23,8 @@ export type Method = "pickup" | "delivery";
 
 export type Preferences = {
   areaId: string;
-  lunchDays: Weekday[];
-  dinnerDays: Weekday[];
+  /** The days to eat */
+  days: Weekday[];
   /** The highest price of one meal, without delivery (yen) */
   mealBudget: number;
   /** Upper limit for work at home */
@@ -78,7 +77,6 @@ export type Offer = {
   providerId: string;
   providerName: string;
   pickupDate: DateString;
-  mealTime: MealTime;
   pickupStart: Date;
   pickupEnd: Date;
   consumeBy: Date;
@@ -88,8 +86,7 @@ export type Offer = {
 /** Conditions for finding items. Older rows were chosen in a search panel */
 export type PanelConditions = {
   mode: "plan" | "items";
-  lunchDays: Weekday[];
-  dinnerDays: Weekday[];
+  days: Weekday[];
   /** The highest price of one meal or one item, without delivery (yen) */
   budget: number;
   /** Only mains and full meals of these types. None means any */
@@ -131,10 +128,8 @@ export type PlanningRules = {
   minReasonPoints: number;
 };
 
-/** Which meal */
-export type MealSlot = { date: DateString; mealTime: MealTime };
-/** One meal. dishes starts with the main or the full meal */
-export type Meal = MealSlot & { dishes: Offer[] };
+/** What is eaten on a day. dishes starts with the main or the full meal */
+export type Meal = { date: DateString; dishes: Offer[] };
 
 /** Why it was chosen */
 export type ReasonCode = "kind" | "nutrition" | Priority;
@@ -145,11 +140,11 @@ export type PlanMeal = Meal & { price: number; score: number; reason: ReasonCode
 export type PlanStatus = "proposed" | "superseded" | "dismissed";
 
 /** A change the user made. found is false if no meal could change within the conditions */
-export type PlanChange = MealSlot & { priceDiff: number; minutesDiff: number };
+export type PlanChange = { date: DateString; priceDiff: number; minutesDiff: number };
 export type PlanNotice =
   | { action: Priority; found: false }
-  /** movedFrom is set when the meal moved from there to its slot. swapped tells whether another meal went back. dish is the removed one */
-  | ({ action: Priority | "edit" | "remove"; found: true; movedFrom?: MealSlot; swapped?: boolean; dish?: string } & PlanChange)
+  /** movedFrom is set when the meal moved from there to its day. swapped tells whether another meal went back. dish is the removed one */
+  | ({ action: Priority | "edit" | "remove"; found: true; movedFrom?: { date: DateString }; swapped?: boolean; dish?: string } & PlanChange)
   | { action: "save" | "unsave" };
 
 /** A proposed plan. suggestion is the weekly suggestion, panel is the result of a panel search */

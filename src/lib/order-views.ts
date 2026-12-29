@@ -1,5 +1,5 @@
 import { addDays, mondayOf } from "./dates";
-import type { DateString, MealSlot, Offer, Plan } from "./types";
+import type { DateString, Offer, Plan } from "./types";
 
 // How Orders is shown: by day to eat, by day to receive, and as a calendar.
 
@@ -16,7 +16,7 @@ export type RightItem = Pick<
 >;
 
 /** The right to receive a dish. One per dish */
-export type Right = MealSlot & { id: string; offerId: string; status: RightStatus; item: RightItem };
+export type Right = { date: DateString; id: string; offerId: string; status: RightStatus; item: RightItem };
 
 export const isOpen = (right: Right) => OPEN.includes(right.status);
 
@@ -26,21 +26,21 @@ const sum = (rights: Right[], key: "price" | "homeMinutes" | "kcal" | "protein" 
 
 export type OrderedWeek = {
   weekStart: DateString;
-  days: { date: DateString; meals: Right[][]; kcal: number; protein: number; salt: number }[];
-  mealCount: number;
+  days: { date: DateString; rights: Right[]; kcal: number; protein: number; salt: number }[];
+  count: number;
   price: number;
   minutes: number;
 };
 
-/** By day to eat, split into weeks, days and meals */
+/** By day to eat, split into weeks and days */
 export function byEatingDay(rights: Right[]): OrderedWeek[] {
   return groupsBy(rights, (r) => mondayOf(r.date)).map((week) => ({
     weekStart: mondayOf(week[0]!.date),
     days: groupsBy(week, (r) => r.date).map((day) => ({
-      date: day[0]!.date, meals: groupsBy(day, (r) => r.mealTime),
+      date: day[0]!.date, rights: day,
       kcal: sum(day, "kcal"), protein: sum(day, "protein"), salt: sum(day, "salt"),
     })),
-    mealCount: groupsBy(week, (r) => `${r.date} ${r.mealTime}`).length,
+    count: week.length,
     price: sum(week, "price"),
     minutes: sum(week, "homeMinutes"),
   }));
@@ -83,7 +83,8 @@ export function monthDays(month: Month): (DateString | null)[] {
   return days;
 }
 
-export type CalendarEntry = MealSlot & {
+export type CalendarEntry = {
+  date: DateString;
   key: string;
   status: RightStatus | "saved";
   name: string;
@@ -97,15 +98,13 @@ export type CalendarEntry = MealSlot & {
 /** Groups ordered dishes and upcoming dishes of saved plans by day */
 export function calendarEntries(rights: Right[], saved: Plan[], today: DateString): Map<DateString, CalendarEntry[]> {
   const ordered = rights.map((right): CalendarEntry => ({
-    key: right.id, date: right.date, mealTime: right.mealTime, status: right.status, name: right.item.name,
+    key: right.id, date: right.date, status: right.status, name: right.item.name,
     image: right.item.image, right, proposalId: null, deadline: null,
   }));
   const kept = saved.flatMap((plan) => plan.meals.filter((meal) => meal.date >= today).flatMap((meal) => meal.dishes.map((dish, i): CalendarEntry => ({
-    key: `${plan.proposalId} ${meal.date} ${meal.mealTime} ${i}`, date: meal.date, mealTime: meal.mealTime, status: "saved",
+    key: `${plan.proposalId} ${meal.date} ${i}`, date: meal.date, status: "saved",
     name: dish.name, image: dish.image, right: null, proposalId: plan.proposalId,
     deadline: dish.orderDeadline,
   }))));
-  // Ordered dishes first, and lunch before dinner within them
-  const lateness = (entry: CalendarEntry) => Number(entry.mealTime === "dinner");
-  return Map.groupBy([...ordered.sort((a, b) => lateness(a) - lateness(b)), ...kept], (entry) => entry.date);
+  return Map.groupBy([...ordered, ...kept], (entry) => entry.date);
 }

@@ -2,12 +2,12 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { isId, parseSlot } from "@/app/chat/ids";
+import { isId, parseDate } from "@/app/chat/ids";
 import { getUser } from "@/lib/auth";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
 import { getPreferences } from "@/lib/preferences";
-import type { MealSlot, Preferences } from "@/lib/types";
+import type { DateString, Preferences } from "@/lib/types";
 import { repriceDraft } from "@/lib/order-draft";
 import { getCurrentPlan, replaceMeal, repricePlan, type ReviseFailure } from "@/lib/proposals";
 
@@ -26,13 +26,11 @@ export async function reprice(proposalId: string): Promise<string | null> {
 }
 
 /** Replaces a meal that cannot be ordered */
-export async function replace(proposalId: string, slot: MealSlot, offerIds: string[]): Promise<string | null> {
-  const parsed = readSlot(slot);
+export async function replace(proposalId: string, date: DateString, offerIds: string[]): Promise<string | null> {
+  const parsed = parseDate(date);
   const valid = parsed && Array.isArray(offerIds) && offerIds.length <= 3 && offerIds.every(isId);
   return change(proposalId, async (userId, prefs) => (valid ? replaceMeal(userId, prefs, proposalId, parsed, offerIds) : "stale"));
 }
-
-const readSlot = (slot: MealSlot) => parseSlot(`${slot?.date}-${slot?.mealTime}`);
 
 async function change(
   proposalId: string, work: (userId: string, prefs: Preferences) => Promise<string | null>,

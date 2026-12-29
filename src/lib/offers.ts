@@ -14,7 +14,7 @@ const offerColumns = (locale: Locale) => db()`
   end as shipping_fee,
   (select m.cuisine from menus m where m.id = menu_id) as cuisine,
   coalesce(name_translations ->> ${locale}::text, name) as name, kind, price, image, kcal, protein, fat, carbs, salt,
-  allergens, provider_id, provider_name, pickup_date::text as pickup_date, meal_time,
+  allergens, provider_id, provider_name, pickup_date::text as pickup_date,
   pickup_start, pickup_end, consume_by, order_deadline`;
 
 type OfferRow = Offer & { translatedSteps: string[] };
@@ -65,10 +65,14 @@ export async function findOffers(
       and not allergens && ${prefs.excludedAllergens}::text[]
     order by pickup_start, id`;
   const offers = rows.map(toOffer);
-  // When a fresh meal can be both picked up and delivered, keep only the pickup, which has no fee
-  const freshKey = (o: Offer) => `${o.menuId} ${o.pickupDate} ${o.mealTime}`;
-  const pickups = new Set(offers.filter((o) => o.level === 4 && o.method === "pickup").map(freshKey));
-  return offers.filter((o) => o.level < 4 || o.method === "pickup" || !pickups.has(freshKey(o)));
+  // A fresh meal is needed once a day: for pickup if it can be, which has no fee, and then the earliest that can still be ordered
+  const freshKey = (o: Offer) => `${o.menuId} ${o.pickupDate}`;
+  const fresh = new Map<string, Offer>();
+  for (const offer of offers.filter((o) => o.level === 4)) {
+    const kept = fresh.get(freshKey(offer));
+    if (!kept || (kept.method === "delivery" && offer.method === "pickup")) fresh.set(freshKey(offer), offer);
+  }
+  return offers.filter((o) => o.level < 4 || fresh.get(freshKey(o)) === o);
 }
 
 /** Offers for meals in the week starting on Monday, including those delivered the week before */

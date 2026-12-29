@@ -17,7 +17,7 @@ export async function getRights(
   userId: string, from: DateString, until: DateString | null, locale: Locale,
 ): Promise<Right[]> {
   const rows = await db()<Row[]>`
-    select id, offer_id, eat_date::text as date, meal_time, status, item from rights
+    select id, offer_id, eat_date::text as date, status, item from rights
     where user_id = ${userId} and eat_date >= ${from}::date
       and (${until}::date is null or eat_date < ${until}::date)
     order by eat_date, meal_time = 'dinner', created_at, id`;

@@ -1,7 +1,7 @@
 import { addDays } from "./dates";
 import { EFFORTS } from "./options";
 import { canEat } from "./planner";
-import type { Cuisine, DateString, Level, MealKind, MealTime, Offer } from "./types";
+import type { Cuisine, DateString, Level, MealKind, Offer } from "./types";
 
 // Search conditions and sorting. The URL holds the conditions, so going back keeps them.
 
@@ -12,7 +12,6 @@ export type SearchSettings = {
 export const SORTS = ["ease", "price", "protein", "kcal", "salt"] as const;
 export const FOODS: readonly (MealKind | Cuisine)[] = ["meat", "fish", "vegetable", "japanese", "western"];
 const LEVELS: readonly Level[] = [1, 2, 3, 4];
-const MEAL_TIMES: readonly MealTime[] = ["lunch", "dinner"];
 export const STORAGES: readonly Offer["storageId"][] = ["ambient", "chilled", "frozen"];
 const TEXT_MAX = 50;
 
@@ -88,7 +87,6 @@ const MEASURES: Record<SearchQuery["sort"], (offer: Offer) => number> = {
 
 /** Lists the matches, keeping only the earliest offer of each dish on the menu */
 export function searchOffers(query: SearchQuery, offers: Offer[], dates: DateString[]): Offer[] {
-  const slots = dates.flatMap((date) => MEAL_TIMES.map((mealTime) => ({ date, mealTime })));
   const words = plain(query.text).split(/\s+/).filter(Boolean);
   const within = (value: number, limit: number | null) => limit === null || value <= limit;
   const found = new Map<string, Offer>();
@@ -101,7 +99,7 @@ export function searchOffers(query: SearchQuery, offers: Offer[], dates: DateStr
       !within(offer.price, query.price) || !within(offer.homeMinutes, query.minutes) ||
       !within(offer.kcal, query.kcal) || !within(offer.salt, query.salt) ||
       (query.protein !== null && offer.protein < query.protein) ||
-      !words.every((word) => name.includes(word)) || !slots.some((slot) => canEat(offer, slot))
+      !words.every((word) => name.includes(word)) || !dates.some((date) => canEat(offer, date))
     ) continue;
     const earlier = found.get(offer.menuId);
     if (!earlier || offer.pickupStart < earlier.pickupStart) found.set(offer.menuId, offer);

@@ -1,13 +1,13 @@
 import { jstDate } from "./dates";
 import { isOpen, type Right } from "./order-views";
-import { canEat, mealPrice, type Misfit, misfitOf, sameSlot, shippingOf } from "./planner";
-import type { MealSlot, Offer, Plan, Preferences } from "./types";
+import { canEat, mealPrice, type Misfit, misfitOf, shippingOf } from "./planner";
+import type { DateString, Offer, Plan, Preferences } from "./types";
 
 // Order review. Checks stock, prices, deadlines, allergens and the receiving condition again right before ordering (OD-04, PR-02).
 
 /** day means it cannot be eaten on the day it was moved to */
 export type DishProblem = Misfit | "day" | "closed" | "soldOut" | "area";
-export type ReviewLine = MealSlot & { dish: Offer; problem: DishProblem | null };
+export type ReviewLine = { date: DateString; dish: Offer; problem: DishProblem | null };
 
 /** Dishes from one shop that arrive in the same delivery or are picked up at the same time */
 export type ReviewGroup = {
@@ -32,8 +32,8 @@ export type Review = {
   /** Some dishes cannot be ordered */
   blocked: boolean;
   deadline: Date | null;
-  /** Meals already ordered for the same day and mealtime (PN-07) */
-  duplicates: MealSlot[];
+  /** Days that already have an order (PN-07) */
+  duplicates: DateString[];
   needsAddress: boolean;
 };
 
@@ -47,15 +47,15 @@ export function reviewPlan(plan: Plan, checks: Pick<Preferences, "excludedAllerg
   const { meals } = plan;
   const dishes = meals.flatMap((meal) => meal.dishes);
   const used = Map.groupBy(dishes, (d) => d.id);
-  const problemOf = (dish: Offer, slot: MealSlot): DishProblem | null =>
-    misfitOf(dish, checks) ?? (!canEat(dish, slot) ? "day"
+  const problemOf = (dish: Offer, date: DateString): DishProblem | null =>
+    misfitOf(dish, checks) ?? (!canEat(dish, date) ? "day"
     : dish.orderDeadline <= now ? "closed"
     : dish.remaining < used.get(dish.id)!.length ? "soldOut"
     : outOfArea.has(dish.id) ? "area"
     : null);
 
-  const lines = meals.flatMap(({ date, mealTime, dishes: of }) =>
-    of.map((dish): ReviewLine => ({ date, mealTime, dish, problem: problemOf(dish, { date, mealTime }) })));
+  const lines = meals.flatMap(({ date, dishes: of }) =>
+    of.map((dish): ReviewLine => ({ date, dish, problem: problemOf(dish, date) })));
   // Count one delivery per shop and day, the same way as the delivery fee
   const byReceiving = Map.groupBy(lines, ({ dish }) =>
     `${dish.providerId} ${dish.method} ${dish.method === "delivery" ? jstDate(dish.pickupStart) : dish.pickupStart.toISOString()}`);
@@ -76,8 +76,7 @@ export function reviewPlan(plan: Plan, checks: Pick<Preferences, "excludedAllerg
     changed: plan.gone > 0 || plan.repriced || shipping !== plan.shipping,
     blocked: lines.some((l) => l.problem !== null),
     deadline: dishes.length === 0 ? null : new Date(Math.min(...dishes.map((d) => d.orderDeadline.getTime()))),
-    duplicates: meals.filter((meal) => rights.some((r) => isOpen(r) && sameSlot(r, meal)))
-      .map(({ date, mealTime }) => ({ date, mealTime })),
+    duplicates: meals.map((meal) => meal.date).filter((date) => rights.some((r) => isOpen(r) && r.date === date)),
     needsAddress: dishes.some((d) => d.method === "delivery"),
   };
 }

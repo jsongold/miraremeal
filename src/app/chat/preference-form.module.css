@@ -34,10 +34,7 @@
 .options button[aria-pressed="true"]::after { content: "✓"; }
 
 /* Wider than the rest of the picker, so that seven days stay easy to tap on a small phone */
-.week { margin: 0 -11px; border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; }
-.week > div { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.week > div + div { border-top: 1px solid var(--line); }
-.week span { padding: 8px 0; color: var(--muted); font-size: 13px; line-height: 20px; text-align: center; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0 -11px; border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden; }
 .week button { min-height: 52px; padding: 0; border: 0; border-left: 1px solid var(--line); background: none; color: var(--muted); font-size: 13px; }
 .week button:first-child { border-left: 0; }
 .week button[aria-pressed="true"] { background: var(--ink); color: #fff; font-weight: 700; }

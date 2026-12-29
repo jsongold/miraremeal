@@ -7,7 +7,7 @@ import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
 import { useMessages } from "@/lib/i18n/client";
 import {
-  checkChange, lacksStaple, mealMinutes, mealNutrition, mealPrice, sameSlot, shippingOf, tuneWeek, withDish,
+  checkChange, lacksStaple, mealMinutes, mealNutrition, mealPrice, shippingOf, tuneWeek, withDish,
 } from "@/lib/planner";
 import type { MealEditorData } from "@/lib/proposals";
 import type { Level, Meal, Offer, Priority } from "@/lib/types";
@@ -26,12 +26,12 @@ export function MealEditor({ plan, meal, offers, candidates, levels, rules }: Me
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const { date, mealTime } = meal;
-  const selected: Meal = { date, mealTime, dishes };
+  const { date } = meal;
+  const selected: Meal = { date, dishes };
   const main = dishes[0]!;
   const extras = dishes.slice(1);
   const level = main.level;
-  const weekWith = (next: Meal) => plan.meals.map((other): Meal => (sameSlot(other, meal) ? next : other));
+  const weekWith = (next: Meal) => plan.meals.map((other): Meal => (other.date === date ? next : other));
   const change = {
     priceDiff: totalOf(weekWith(selected)) - totalOf(plan.meals),
     minutesDiff: mealMinutes(selected) - mealMinutes(meal),
@@ -70,7 +70,7 @@ export function MealEditor({ plan, meal, offers, candidates, levels, rules }: Me
 
   function tune(by: Priority) {
     const week = weekWith(selected);
-    const found = tuneWeek(week, week.map((m) => (sameSlot(m, meal) ? candidates : [])), by, plan.conditions, rules);
+    const found = tuneWeek(week, week.map((m) => (m.date === date ? candidates : [])), by, plan.conditions, rules);
     if (!found) return setTip(m.noBetter);
     choose(found.meal.dishes);
   }
@@ -79,7 +79,7 @@ export function MealEditor({ plan, meal, offers, candidates, levels, rules }: Me
     setError(null);
     startTransition(async () => {
       try {
-        const message = await changeMeal(plan.proposalId, plan.groupId, { date, mealTime }, offerIds);
+        const message = await changeMeal(plan.proposalId, plan.groupId, date, offerIds);
         startTransition(() => setError(message));
       } catch (thrown) {
         unstable_rethrow(thrown);

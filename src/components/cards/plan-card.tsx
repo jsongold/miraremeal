@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/icon";
 import type { Messages } from "@/lib/i18n/messages";
 import { getMessages } from "@/lib/i18n/server";
-import { lacksStaple, mealMinutes, sameSlot } from "@/lib/planner";
+import { lacksStaple, mealMinutes } from "@/lib/planner";
 import type { Meal, Plan, PlanMeal } from "@/lib/types";
 import { type SaveAction, SaveButton } from "./action-button";
 import styles from "./cards.module.css";
@@ -47,7 +47,7 @@ export async function PlanCard({ plan, now, save }: { plan: Plan; now: Date; sav
   // Moves are made and reported in the order review
   const notice = plan.notice?.action === "edit" && plan.notice.movedFrom ? null : plan.notice;
   const change = notice && "found" in notice && notice.found ? notice : null;
-  const changed = change && meals.find((meal) => sameSlot(meal, change));
+  const changed = change && meals.find((meal) => meal.date === change.date);
 
   return (
     <section className="card" id={plan.groupId} aria-label={m.cards.suggested}>
@@ -57,8 +57,8 @@ export async function PlanCard({ plan, now, save }: { plan: Plan; now: Date; sav
       </div>
       <ul className={styles.rows}>
         {meals.map((meal) => (
-          <MealRow key={`${meal.date} ${meal.mealTime}`} meal={meal} changed={open && meal === changed} m={m}
-            edit={open ? `/chat/${proposalId}/${meal.date}-${meal.mealTime}` : null} />
+          <MealRow key={meal.date} meal={meal} changed={open && meal === changed} m={m}
+            edit={open ? `/chat/${proposalId}/${meal.date}` : null} />
         ))}
       </ul>
       {meals.length > 0 && (

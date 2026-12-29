@@ -17,8 +17,7 @@ export function parsePreferences(
 ): Preferences | PreferencesError {
   const weekdays = [0, 1, 2, 3, 4, 5, 6] as const;
   const one = <T,>(sent: unknown, from: readonly T[]) => from.find((value) => value === sent);
-  const lunchDays = pickAll(input.lunchDays, weekdays);
-  const dinnerDays = pickAll(input.dinnerDays, weekdays);
+  const days = pickAll(input.days, weekdays);
   const excludedAllergens = pickAll(input.excludedAllergens, allowed.allergenIds);
   const priorities = pickAll(input.priorities, PRIORITIES);
   const areaId = one(input.areaId, allowed.areaIds);
@@ -28,12 +27,12 @@ export function parsePreferences(
   const receive = pickAll(input.receive, METHODS);
   const { suggestionsEnabled } = input;
   if (
-    !lunchDays || !dinnerDays || !excludedAllergens || !priorities || areaId === undefined ||
+    !days || !excludedAllergens || !priorities || areaId === undefined ||
     mealBudget === undefined || !maxEffort || !nutritionGoal || !receive || typeof suggestionsEnabled !== "boolean"
   ) return "invalid";
-  if (lunchDays.length + dinnerDays.length === 0) return "noDays";
+  if (days.length === 0) return "noDays";
   return {
-    areaId, lunchDays, dinnerDays, mealBudget, maxEffort, priorities, excludedAllergens, nutritionGoal, receive,
+    areaId, days, mealBudget, maxEffort, priorities, excludedAllergens, nutritionGoal, receive,
     suggestionsEnabled,
   };
 }

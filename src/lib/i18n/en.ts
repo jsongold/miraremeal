@@ -1,5 +1,5 @@
 import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
-import type { DateString, MealTime, PanelConditions, Weekday } from "../types";
+import type { DateString, Weekday } from "../types";
 import type { Messages } from "./ja";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -28,13 +28,6 @@ const difference = ({ priceDiff, minutesDiff }: { priceDiff: number; minutesDiff
     minutesDiff === 0 ? "same effort" : `${Math.abs(minutesDiff)} min ${minutesDiff < 0 ? "less" : "more"} work`;
   return `${price}, ${minutes}.`;
 };
-const mealNames: Record<MealTime, string> = { lunch: "lunch", dinner: "dinner" };
-
-const conditionDays = ({ lunchDays, dinnerDays }: Pick<PanelConditions, "lunchDays" | "dinnerDays">) =>
-  [
-    ...(lunchDays.length ? [`${days(lunchDays)} lunch`] : []),
-    ...(dinnerDays.length ? [`${days(dinnerDays)} dinner`] : []),
-  ].join(" and ");
 
 export const en: Messages = {
   sentenceGap: " ",
@@ -42,13 +35,11 @@ export const en: Messages = {
   yen,
   date,
   dateTime,
-  // Split into two lines to fit a narrow column
-  dayAndMeal: (day, meal) => `${monthDay(day)}\n${meal}`,
-  days: conditionDays,
+  monthDay,
+  days,
   weekdays: WEEKDAYS,
   weekdayNames: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
   weekdayButtons: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
-  mealTimes: { lunch: "Lunch", dinner: "Dinner" },
   kinds,
   goals,
 
@@ -97,12 +88,11 @@ export const en: Messages = {
     done: "Done",
     noAllergens: "Nothing to exclude",
     notAnswered: "Not chosen yet",
-    daysFor: (meal) => (meal === "lunch" ? "Lunch days" : "Dinner days"),
     noPriorities: "Nothing in particular",
     upTo: (amount) => `Up to ${yen(amount)}`,
     atMost: (meals, total) => `At most ${yen(total)} for ${count(meals, "meal")}, plus delivery.`,
     followNote: "Changing these also changes the set in Plan. The dishes in Orders stay.",
-    noDays: "Choose at least one lunch or dinner day.",
+    noDays: "Choose at least one day.",
     invalid: "Some choices could not be saved. Reload the page and choose again.",
     failed: "Could not save. Please try again.",
   },
@@ -196,7 +186,6 @@ export const en: Messages = {
 
   meal: {
     change: "Change the meal",
-    title: (day, meal) => `${new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })} ${mealNames[meal]}`,
     level: "Type of meal",
     main: "Main dish",
     complete: "Meal",
@@ -290,12 +279,12 @@ export const en: Messages = {
     span: (from, to) => `${monthDay(from)} – ${monthDay(to)}`,
     window: (from, to) => `${jstTime(from)}–${jstTime(to)} on ${date(jstDate(from))}`,
     from: (provider, method) => (method === "delivery" ? `Delivery from ${provider}` : `Pick up at ${provider}`),
-    eatAt: (day, meal) => `For ${mealNames[meal]} on ${date(day)}`,
+    eatAt: (day) => `For ${date(day)}`,
     keep: { ambient: "Keep at room temperature", chilled: "Keep in the fridge", frozen: "Keep in the freezer" },
     consumeBy: (at) => `Use by ${at}`,
     cookingSteps: "Needs cooking. See how to finish",
     dayTotal: (kcal, protein, salt) => `Day total: ${kcal}kcal, protein ${protein}g, salt ${salt}g`,
-    weekTotal: (n, price, work) => `${count(n, "meal")}, ${price}. Work at home: ${work}`,
+    weekTotal: (n, price, work) => `${count(n, "item")}, ${price}. Work at home: ${work}`,
     work: (minutes) => (minutes === 0 ? "none" : `${minutes} min`),
     status: {
       valid: "Ordered", shipped: "Shipped", on_sale: "On resale", received: "Received", sold: "Resold",
@@ -322,7 +311,7 @@ export const en: Messages = {
     undo: "Undo",
     auto: "Auto",
     placeAll: "Auto-place liked dishes",
-    dayWith: (day, meal, names) => `${date(day)} ${mealNames[meal]}${names ? `, now ${names}` : ""}`,
+    dayWith: (day, names) => `${date(day)}${names ? `, now ${names}` : ""}`,
     takeOut: (name) => `Remove ${name} from the order`,
     takeOne: (name) => `Take off one ${name}`,
     cannotOrder: "Unavailable",
@@ -373,12 +362,10 @@ export const en: Messages = {
       area: "Cannot be ordered. It is not available in your area.",
     },
     blocked: "Some items cannot be ordered. Please change or remove those meals.",
-    wrongDay: (slot, dish) => {
-      const at = ({ date: day, mealTime }: typeof slot) => `${mealNames[mealTime]} on ${date(day)}`;
-      return dish.level === 4
-        ? `Cannot be ordered. It is not available for ${at(slot)}. This one is for ${at({ date: dish.pickupDate, mealTime: dish.mealTime })}.`
-        : `Cannot be ordered. For ${at(slot)}, it arrives too late or is past its date.`;
-    },
+    wrongDay: (day, dish) =>
+      dish.level === 4
+        ? `Cannot be ordered. It is not available for ${date(day)}. This one is for ${date(dish.pickupDate)}.`
+        : `Cannot be ordered. For ${date(day)}, it arrives too late or is past its date.`,
     replacements: "Meals you can have instead",
     noReplacement: "There is no other meal to choose.",
     replace: "Take this",
@@ -387,7 +374,7 @@ export const en: Messages = {
     gone: (n) => `${count(n, "item")} will be left out because the shop stopped offering ${n === 1 ? "it" : "them"}.`,
     changed: (before, after) => `Something changed after this plan was made. The total goes from ${before} to ${after}.`,
     reprice: "Review with the current details",
-    duplicate: (day, meal) => `You already ordered a meal for ${mealNames[meal]} on ${date(day)}.`,
+    duplicate: (day) => `You already ordered a meal for ${date(day)}.`,
     subtotal: "Items",
     total: "Amount to pay",
     orderBy: (at) => `Order by ${at}. Prices and stock are not reserved yet.`,

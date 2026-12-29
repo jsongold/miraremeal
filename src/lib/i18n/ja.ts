@@ -7,14 +7,13 @@ import type { RightStatus } from "../order-views";
 import type { ReviseFailure } from "../proposals";
 import type { SearchQuery } from "../search";
 import type {
-  DateString, FoodType, MealSlot, MealTime, Method, NutritionGoal, Offer, PanelConditions, PlanNotice, Priority,
+  DateString, FoodType, Method, NutritionGoal, Offer, PlanNotice, Priority,
   Weekday,
 } from "../types";
 
 // Japanese text for the UI. Other languages follow this shape (Messages).
 
 const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"];
-const mealTimes: Record<MealTime, string> = { lunch: "昼", dinner: "夜" };
 const kinds: Record<FoodType, string> = {
   meat: "肉", fish: "魚", vegetable: "野菜", japanese: "和食", western: "洋食",
 };
@@ -39,12 +38,6 @@ const dateTime = (at: Date) => `${date(jstDate(at))} ${jstTime(at)}`;
 const days = (list: Weekday[]) =>
   list.length === 7 ? "毎日" : summarizeDays(list, WEEKDAYS, "〜", "・");
 
-const conditionDays = ({ lunchDays, dinnerDays }: Pick<PanelConditions, "lunchDays" | "dinnerDays">) =>
-  [
-    ...(lunchDays.length ? [`${days(lunchDays)}の昼`] : []),
-    ...(dinnerDays.length ? [`${days(dinnerDays)}の夜`] : []),
-  ].join("と");
-
 export const ja = {
   /** What goes between sentences */
   sentenceGap: "",
@@ -52,14 +45,13 @@ export const ja = {
   yen,
   date,
   dateTime,
-  dayAndMeal: (day: DateString, meal: MealTime) => `${monthAndDay(day).join("/")} ${mealTimes[meal]}`,
-  /** Monday to Friday lunch, and so on */
-  days: conditionDays,
+  monthDay: (day: DateString) => monthAndDay(day).join("/"),
+  /** Monday to Friday, and so on */
+  days,
   weekdays: WEEKDAYS,
   weekdayNames: WEEKDAYS.map((day) => `${day}曜`),
   /** Text for the small day buttons */
   weekdayButtons: WEEKDAYS,
-  mealTimes,
   kinds,
   goals,
 
@@ -111,12 +103,11 @@ export const ja = {
     done: "完了",
     noAllergens: "除くものはない",
     notAnswered: "まだ選んでいません",
-    daysFor: (meal: MealTime) => `${mealTimes[meal]}に食べる日`,
     noPriorities: "特にない",
     upTo: (amount: number) => `${yen(amount)}まで`,
     atMost: (meals: number, total: number) => `${meals}食で最大${yen(total)}。送料は別です。`,
     followNote: "変えると、おまかせの品も変わります。Orders の品は変わりません。",
-    noDays: "食べる日を、昼か夜から1日以上選んでください。",
+    noDays: "食べる日を1日以上選んでください。",
     invalid: "保存できない項目がありました。ページを読み込み直して、もう一度選んでください。",
     failed: "保存できませんでした。もう一度試してください。",
   },
@@ -214,7 +205,6 @@ export const ja = {
 
   /** The screen for changing what is in a meal */
   meal: {
-    title: (day: DateString, meal: MealTime) => `${WEEKDAYS[weekdayOf(day)]}曜の${mealTimes[meal]}`,
     change: "食事を変える",
     level: "食事の種類",
     main: "主菜",
@@ -313,13 +303,13 @@ export const ja = {
     span: (from: DateString, to: DateString) => `${monthAndDay(from).join("/")}〜${monthAndDay(to).join("/")}`,
     window: (from: Date, to: Date) => `${dateTime(from)}〜${jstTime(to)}`,
     from: (provider: string, method: Method) => (method === "delivery" ? `${provider}から配送` : `${provider}で受け取り`),
-    eatAt: (day: DateString, meal: MealTime) => `${date(day)}の${mealTimes[meal]}に食べる`,
+    eatAt: (day: DateString) => `${date(day)}に食べる`,
     keep: { ambient: "常温で保存", chilled: "冷蔵庫へ", frozen: "冷凍庫へ" } as Record<Offer["storageId"], string>,
     consumeBy: (at: string) => `期限 ${at}`,
     cookingSteps: "加熱が必要です。仕上げ方を見る",
     dayTotal: (kcal: number, protein: number, salt: string) =>
       `この日の合計 ${kcal}kcal、たんぱく質${protein}g、食塩相当${salt}g`,
-    weekTotal: (count: number, price: string, work: string) => `${count}食 ${price}、家での手間 ${work}`,
+    weekTotal: (count: number, price: string, work: string) => `${count}品 ${price}、家での手間 ${work}`,
     work: (minutes: number) => (minutes === 0 ? "なし" : `${minutes}分`),
     status: {
       valid: "注文済み", shipped: "発送済み", on_sale: "リセール中", received: "受け取り済み", sold: "リセール済み",
@@ -348,7 +338,7 @@ export const ja = {
     undo: "元に戻す",
     auto: "自動",
     placeAll: "自動で並べる",
-    dayWith: (day: DateString, meal: MealTime, names: string) => `${date(day)}の${mealTimes[meal]}${names ? `、今は${names}` : ""}`,
+    dayWith: (day: DateString, names: string) => `${date(day)}${names ? `、今は${names}` : ""}`,
     takeOut: (name: string) => `${name}を注文から外す`,
     takeOne: (name: string) => `${name}を1つ減らす`,
     cannotOrder: "注文できません",
@@ -402,12 +392,10 @@ export const ja = {
     } as Record<DishProblem, string>,
     blocked: "注文できない品があります。その食事を替えるか、外してください。",
     /** Names the day the item is really for */
-    wrongDay: (slot: MealSlot, dish: Offer) => {
-      const at = ({ date: day, mealTime }: MealSlot) => `${date(day)}の${mealTimes[mealTime]}`;
-      return dish.level === 4
-        ? `注文できません。${at(slot)}の分がありません。この品は${at({ date: dish.pickupDate, mealTime: dish.mealTime })}の分です。`
-        : `注文できません。${at(slot)}は、受け取る前か、期限を過ぎています。`;
-    },
+    wrongDay: (day: DateString, dish: Offer) =>
+      dish.level === 4
+        ? `注文できません。${date(day)}の分がありません。この品は${date(dish.pickupDate)}の分です。`
+        : `注文できません。${date(day)}は、受け取る前か、期限を過ぎています。`,
     replacements: "代わりの食事",
     noReplacement: "代わりに選べる食事がありません。",
     replace: "これにする",
@@ -416,7 +404,7 @@ export const ja = {
     gone: (count: number) => `お店が提供をやめたため、${count}品が外れます。`,
     changed: (before: string, after: string) => `献立を組んだあとに、内容が変わりました。合計は${before}から${after}になります。`,
     reprice: "今の内容で確認し直す",
-    duplicate: (day: DateString, meal: MealTime) => `${date(day)}の${mealTimes[meal]}には、もう注文した食事があります。`,
+    duplicate: (day: DateString) => `${date(day)}には、もう注文した食事があります。`,
     subtotal: "商品の合計",
     total: "支払う額",
     orderBy: (at: string) => `${at}までに注文してください。価格と在庫は、まだ確保されていません。`,

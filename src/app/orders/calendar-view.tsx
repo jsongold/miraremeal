@@ -19,7 +19,6 @@ function Entry({ entry, now, m }: { entry: CalendarEntry; now: Date; m: Messages
         <span className={styles.status}>{m.orders.status[entry.status]}</span>
         <Link href={href}>{entry.name}</Link>
         <div className="muted">
-          <p>{m.meal.title(entry.date, entry.mealTime)}</p>
           {right && <p>{m.orders.from(right.item.providerName, right.item.method)}</p>}
           {right && <p>{m.orders.window(right.item.pickupStart, right.item.pickupEnd)}</p>}
           {right?.item.needsCooking && <p>{m.item.effort(right.item)}</p>}

@@ -15,12 +15,12 @@ function offer(id: string, over: Partial<Offer> = {}): Offer {
     id, menuId: id, name: id, kind: "meat", cuisine: null, level: 4, role: "set", method: "pickup", homeMinutes: 0,
     needsCooking: false, cookingSteps: [], storageId: "chilled", remaining: 1, shippingFee: 0, price: 800, image: null,
     kcal: 500, protein: 20, fat: 10, carbs: 60, salt: 2, allergens: [], providerId: "p", providerName: "まるやま食堂",
-    pickupDate: "2027-01-04", mealTime: "lunch", pickupStart, pickupEnd: pickupStart,
+    pickupDate: "2027-01-04", pickupStart, pickupEnd: pickupStart,
     consumeBy: new Date("2027-01-04T16:00:00+09:00"), orderDeadline: pickupStart, ...over,
   };
 }
 const delivered = (id: string, over: Partial<Offer> = {}) => offer(id, {
-  level: 2, role: "main", method: "delivery", homeMinutes: 5, price: 400, pickupDate: "2027-01-03", mealTime: "dinner",
+  level: 2, role: "main", method: "delivery", homeMinutes: 5, price: 400, pickupDate: "2027-01-03",
   pickupStart: new Date("2027-01-03T18:00:00+09:00"), consumeBy: new Date("2027-01-05T18:00:00+09:00"), ...over,
 });
 const ids = (over: Partial<typeof NO_CONDITIONS>, offers: Offer[]) =>
@@ -70,7 +70,7 @@ describe("Search", () => {
 
 describe("checking preferences", () => {
   const PREFS: Preferences = {
-    areaId: "sample", lunchDays: [0, 1], dinnerDays: [], mealBudget: 6000, maxEffort: "heat", priorities: [],
+    areaId: "sample", days: [0, 1], mealBudget: 6000, maxEffort: "heat", priorities: [],
     excludedAllergens: ["egg"], nutritionGoal: "balance", receive: [], suggestionsEnabled: false,
   };
   const allowed = { budgets: [6000], areaIds: ["sample"], allergenIds: ["egg", "milk"], efforts: ["none", "heat"] as const };
@@ -78,8 +78,8 @@ describe("checking preferences", () => {
 
   it("accepts only values that can be chosen", () => {
     expect(parse({})).toEqual(PREFS);
-    expect(parse({ lunchDays: [1, 0, 1] })).toEqual(PREFS);
-    expect(parse({ lunchDays: [] })).toBe("noDays");
+    expect(parse({ days: [1, 0, 1] })).toEqual(PREFS);
+    expect(parse({ days: [] })).toBe("noDays");
     for (const wrong of [
       { excludedAllergens: ["unknown"] }, { excludedAllergens: null }, { mealBudget: 1 }, { mealBudget: "6000" },
       { suggestionsEnabled: "on" }, { maxEffort: "cook" }, { areaId: undefined },

@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { allergensPath } from "@/app/me/allergens/path";
 import { PlanCard } from "@/components/cards/plan-card";
 import { getInOrders, type InOrders, NOTHING_PICKED, planWeek } from "@/lib/chat";
-import { mealsIn } from "@/lib/budget";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { listLevels } from "@/lib/offers";
 import { getTaps, NO_TAPS } from "@/lib/preferences";
@@ -35,7 +34,7 @@ async function loadSet(
       extras: rest.map(({ id, name }) => ({ id, name })),
     })),
     total: meals.reduce((sum, meal) => sum + meal.price, 0),
-    adding: wanted < mealsIn(prefs),
+    adding: wanted < prefs.days.length,
     complete: wanted === 0,
     raise: shortage?.raise ?? null,
     allergens: m.plan.leftOut(taps.allergensAnswered ? excluded : null),

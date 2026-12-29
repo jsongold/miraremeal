@@ -13,9 +13,9 @@ import { getPreferences, getTaps, listAllergens, listAreas, listEfforts, savePre
 import { needsRegistration } from "@/lib/registration";
 import { removeMeal, replaceMeal, type ReviseFailure, savePlan } from "@/lib/proposals";
 import { getPanelSettings, getStrategies } from "@/lib/settings";
-import type { FoodType, Level, MealSlot, Preferences } from "@/lib/types";
+import type { DateString, FoodType, Level, Preferences } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
-import { isId, parseSlot } from "./ids";
+import { isId, parseDate } from "./ids";
 import { parsePreferences } from "./parse-preferences";
 
 // Every action returns a message to show only when it fails.
@@ -100,7 +100,7 @@ export async function orderSet(shown: string[]): Promise<string | null> {
     const { meals } = await planWeek(prefs, await getTaps(userId), picked, DEFAULT_LOCALE);
     const same = Array.isArray(shown) && meals.length > 0 && meals.map((meal) => meal.dishes[0]!.id).join() === shown.join();
     const failure = same && (await addPlaced(userId, prefs,
-      meals.map(({ date, mealTime, dishes }) => ({ slot: { date, mealTime }, offerIds: dishes.map((d) => d.id) }))));
+      meals.map(({ date, dishes }) => ({ date, offerIds: dishes.map((d) => d.id) }))));
     if (!same || failure) {
       refresh();
       return plan.setChanged;
@@ -141,11 +141,11 @@ export async function save(proposalId: string, saved: boolean): Promise<string |
  * Replaces a meal with the chosen dishes and returns to the plan. Removes the meal if offerIds is null.
  */
 export async function changeMeal(
-  proposalId: string, groupId: string, slot: MealSlot, offerIds: string[] | null,
+  proposalId: string, groupId: string, date: DateString, offerIds: string[] | null,
 ): Promise<string | null> {
   const { userId, prefs } = await requireUser();
   const m = (await getMessages()).meal;
-  const parsed = parseSlot(`${slot?.date}-${slot?.mealTime}`);
+  const parsed = parseDate(date);
   const validIds = offerIds === null || (Array.isArray(offerIds) && offerIds.length <= 3 && offerIds.every(isId));
   if (!isId(proposalId) || !isId(groupId) || !parsed || !validIds) return m.failed;
   const message = await change(

@@ -13,14 +13,13 @@ const RULES: PlanningRules = {
 /** A fresh meal */
 function offer(menu: number, provider: number, day = 0, over: Partial<Offer> = {}): Offer {
   const pickupDate = addDays(MONDAY, day);
-  const mealTime = over.mealTime ?? "lunch";
-  const pickupStart = new Date(`${pickupDate}T${mealTime === "lunch" ? "11" : "17"}:00:00+09:00`);
+  const pickupStart = new Date(`${pickupDate}T11:00:00+09:00`);
   return {
-    id: `${menu}-${day}-${mealTime}`, menuId: `menu-${menu}`, name: `料理${menu}`, kind: "meat",
+    id: `${menu}-${day}`, menuId: `menu-${menu}`, name: `料理${menu}`, kind: "meat",
     level: 4, role: "set", method: "pickup", homeMinutes: 0, needsCooking: false, cookingSteps: [],
     storageId: "chilled", cuisine: null, remaining: 20, shippingFee: 0,
     price: 800, image: null, kcal: 500, protein: 20, fat: 14, carbs: 70, salt: 2, allergens: [],
-    providerId: `provider-${provider}`, providerName: `店${provider}`, pickupDate, mealTime,
+    providerId: `provider-${provider}`, providerName: `店${provider}`, pickupDate,
     pickupStart, pickupEnd: pickupStart, consumeBy: new Date(pickupStart.getTime() + 5 * 60 * 60 * 1000),
     orderDeadline: pickupStart,
     ...over,
@@ -31,7 +30,7 @@ function offer(menu: number, provider: number, day = 0, over: Partial<Offer> = {
 function stocked(menu: number, provider: number, days: number, over: Partial<Offer> = {}): Offer {
   const pickupStart = new Date(`${addDays(MONDAY, -1)}T18:00:00+09:00`);
   return offer(menu, provider, -1, {
-    level: 2, role: "main", method: "delivery", mealTime: "dinner", homeMinutes: 5, shippingFee: 300, price: 400,
+    level: 2, role: "main", method: "delivery", homeMinutes: 5, shippingFee: 300, price: 400,
     pickupStart, consumeBy: new Date(pickupStart.getTime() + days * 24 * 60 * 60 * 1000), ...over,
   });
 }
@@ -42,7 +41,7 @@ const staple = (menu: number, provider: number, over: Partial<Offer> = {}) =>
 
 function conditions(over: Partial<SearchConditions> = {}): SearchConditions {
   return {
-    mode: "plan", lunchDays: [0], dinnerDays: [], budget: 5000, kinds: [], goal: "balance",
+    mode: "plan", days: [0], budget: 5000, kinds: [], goal: "balance",
     maxEffort: "cook", priorities: [], ...over,
   };
 }
@@ -53,13 +52,12 @@ const menus = (meals: Meal[]) => meals.map((m) => m.dishes.map((d) => d.menuId.s
 
 describe("days it can be eaten", () => {
   it("allows fresh meals on the day only, and others from the day after arrival until they expire", () => {
-    const at = (day: number, mealTime: "lunch" | "dinner" = "lunch") => ({ date: addDays(MONDAY, day), mealTime });
+    const at = (day: number) => addDays(MONDAY, day);
     expect([0, 1].map((d) => canEat(offer(1, 1, 0), at(d)))).toEqual([true, false]);
-    expect(canEat(offer(1, 1, 0), at(0, "dinner"))).toBe(false);
-    // Arrives on Sunday at 18:00 and keeps 5 days, so Friday lunch is the last meal
+    // Arrives on Sunday at 18:00 and keeps 5 days, so Friday is the last day
     const chicken = stocked(1, 1, 5);
-    expect(canEat(chicken, at(-1, "dinner"))).toBe(false);
-    expect([canEat(chicken, at(0)), canEat(chicken, at(4)), canEat(chicken, at(4, "dinner"))]).toEqual([true, true, false]);
+    expect(canEat(chicken, at(-1))).toBe(false);
+    expect([canEat(chicken, at(0)), canEat(chicken, at(4)), canEat(chicken, at(5))]).toEqual([true, true, false]);
   });
 
   it("receives a week from one shop in the last delivery before it", () => {
@@ -71,20 +69,16 @@ describe("days it can be eaten", () => {
 });
 
 describe("buildPlan", () => {
-  it("fills the wanted days and mealtimes, earliest first", () => {
-    const offers = [0, 1, 2].flatMap((day) =>
-      [1, 2, 3, 4].flatMap((n) => [offer(n, n, day), offer(n, n, day, { mealTime: "dinner" })]),
-    );
-    const { meals, missing } = build({ lunchDays: [2, 0], dinnerDays: [0] }, offers);
+  it("fills the wanted days, earliest first", () => {
+    const offers = [0, 1, 2].flatMap((day) => [1, 2, 3, 4].map((n) => offer(n, n, day)));
+    const { meals, missing } = build({ days: [2, 0] }, offers);
     expect(missing).toBe(0);
-    expect(meals.map((m) => [m.date, m.mealTime])).toEqual([
-      ["2027-01-04", "lunch"], ["2027-01-04", "dinner"], ["2027-01-06", "lunch"],
-    ]);
+    expect(meals.map((m) => m.date)).toEqual(["2027-01-04", "2027-01-06"]);
   });
 
   it("combines a main with a side and staple, and reuses sides and staples within the week", () => {
     const { meals, shipping } = build(
-      { lunchDays: [0, 1] }, [stocked(1, 1, 6), stocked(2, 1, 6), side(3, 1), staple(4, 1)],
+      { days: [0, 1] }, [stocked(1, 1, 6), stocked(2, 1, 6), side(3, 1), staple(4, 1)],
     );
     expect(menus(meals).sort()).toEqual(["1+3+4", "2+3+4"]);
     expect(meals.map((m) => [m.price, mealMinutes(m)])).toEqual([[700, 10], [700, 10]]);
@@ -99,27 +93,27 @@ describe("buildPlan", () => {
 
   it("limits the price of one meal with all its dishes, but not delivery or the week", () => {
     const offers = [stocked(1, 1, 6), side(2, 1), stocked(3, 1, 6)];
-    expect(build({ budget: 600, lunchDays: [0, 1] }, offers)).toMatchObject({ missing: 0, shipping: 300 });
-    expect(build({ budget: 599, lunchDays: [0, 1] }, offers).meals).toHaveLength(0);
+    expect(build({ budget: 600, days: [0, 1] }, offers)).toMatchObject({ missing: 0, shipping: 300 });
+    expect(build({ budget: 599, days: [0, 1] }, offers).meals).toHaveLength(0);
   });
 
   it("uses a dish once and 3 shops at most a week, choosing the shops that fill the most", () => {
     const days = [0, 1, 2, 3, 4] as const;
-    expect(build({ lunchDays: [...days] }, days.map((d) => offer(1, 1, d)))).toMatchObject({ missing: 4 });
+    expect(build({ days: [...days] }, days.map((d) => offer(1, 1, d)))).toMatchObject({ missing: 4 });
     // Four high-scoring shops have one dish each, the low-scoring shop 5 has three
     const offers = days.flatMap((d) => [
       ...[1, 2, 3, 4].map((n) => offer(n, n, d, { price: 700 })), ...[5, 6, 7].map((n) => offer(n, 5, d)),
     ]);
-    const plan = build({ lunchDays: [...days] }, offers);
+    const plan = build({ days: [...days] }, offers);
     expect(plan.missing).toBe(0);
     expect(new Set(plan.meals.flatMap((m) => m.dishes.map((o) => o.providerId))).size).toBe(3);
   });
 
   it("respects the limits for frozen meals and stock", () => {
     const frozen = [1, 2, 3].map((n) => stocked(n, 1, 30, { level: 3, role: "set", storageId: "frozen" }));
-    expect(build({ lunchDays: [0, 1, 2] }, frozen, { ...RULES, maxFrozen: 2 }).meals).toHaveLength(2);
+    expect(build({ days: [0, 1, 2] }, frozen, { ...RULES, maxFrozen: 2 }).meals).toHaveLength(2);
     const offers = [stocked(1, 1, 6), stocked(2, 1, 6), side(3, 1, { remaining: 1 })];
-    expect(build({ lunchDays: [0, 1] }, offers).meals).toHaveLength(1);
+    expect(build({ days: [0, 1] }, offers).meals).toHaveLength(1);
   });
 
   it("eats what expires first and leaves frozen meals for later", () => {
@@ -127,7 +121,7 @@ describe("buildPlan", () => {
       stocked(1, 1, 30, { level: 3, role: "set", storageId: "frozen", price: 700, homeMinutes: 5 }),
       stocked(2, 1, 6, { level: 3, role: "set", price: 700 }),
     ];
-    expect(menus(build({ lunchDays: [0, 3] }, offers).meals)).toEqual(["2", "1"]);
+    expect(menus(build({ days: [0, 3] }, offers).meals)).toEqual(["2", "1"]);
   });
 
   it("finds an affordable meal behind many that score higher but cost too much", () => {
@@ -137,7 +131,7 @@ describe("buildPlan", () => {
 
   it("does not use a dish early when a later day has no other choice", () => {
     const offers = [offer(1, 1, 0, { protein: 40 }), offer(2, 2, 0), offer(1, 1, 1, { protein: 40 })];
-    expect(menus(build({ lunchDays: [0, 1], goal: "protein" }, offers).meals)).toEqual(["2", "1"]);
+    expect(menus(build({ days: [0, 1], goal: "protein" }, offers).meals)).toEqual(["2", "1"]);
   });
 
   it("chooses different meals for different priorities", () => {
@@ -163,14 +157,14 @@ describe("buildPlan", () => {
     const offers = [0, 1, 2].flatMap((d) =>
       [1, 2, 3, 4, 5].map((n) => offer(n, n % 3, d, { price: n === 4 ? 700 : 800 })),
     );
-    const plan = build({ lunchDays: [0, 1, 2] }, offers);
+    const plan = build({ days: [0, 1, 2] }, offers);
     expect(menus(plan.meals).sort()).toEqual(["1", "2", "4"]);
-    expect(build({ lunchDays: [0, 1, 2] }, offers.toReversed())).toEqual(plan);
+    expect(build({ days: [0, 1, 2] }, offers.toReversed())).toEqual(plan);
   });
 
   it("returns an empty plan without candidates or days", () => {
     expect(build({}, [])).toEqual({ meals: [], shipping: 0, missing: 1 });
-    expect(build({ lunchDays: [] }, [offer(1, 1)])).toEqual({ meals: [], shipping: 0, missing: 0 });
+    expect(build({ days: [] }, [offer(1, 1)])).toEqual({ meals: [], shipping: 0, missing: 0 });
   });
 });
 
@@ -182,7 +176,7 @@ describe("taps", () => {
     price: 700 + n * 50, kind: n < 3 ? "meat" : "fish",
   })));
   const pick = (taste: Partial<Taste>, over: Partial<SearchConditions> = {}, from = offers) =>
-    menus(build({ lunchDays: [...days], taste: { ...NONE, ...taste }, ...over }, from).meals).sort();
+    menus(build({ days: [...days], taste: { ...NONE, ...taste }, ...over }, from).meals).sort();
 
   it("never picks a dish that was passed over, even a liked one", () => {
     expect(pick({})).toEqual(["1", "2"]);
@@ -196,9 +190,9 @@ describe("taps", () => {
     expect(pick({ swapped: ["menu-3"] }, { kinds: ["fish", "western"] }, cuisines)).toEqual(["2", "4"]);
   });
 
-  it("fills only the given slots", () => {
-    const slots = [{ date: addDays(MONDAY, 1), mealTime: "lunch" as const }];
-    expect(buildPlan(conditions({ lunchDays: [...days] }), offers, MONDAY, RULES, { slots })).toMatchObject({ missing: 0, meals: slots });
+  it("fills only the given days", () => {
+    const dates = [addDays(MONDAY, 1)];
+    expect(buildPlan(conditions({ days: [...days] }), offers, MONDAY, RULES, { dates })).toMatchObject({ missing: 0, meals: [{ date: dates[0] }] });
   });
 
   it("slightly favours the kind of a liked dish", () => {
@@ -219,14 +213,14 @@ describe("the strategy that picks the items", () => {
     const [good, pricey, unknown] = [offer(1, 1, 0), offer(2, 1, 1, { price: 1500 }), offer(9, 1, 2)];
     const days: Weekday[] = [0, 1, 2, 3, 4];
     const at = (day: number, ...dishes: Offer[]) =>
-      ({ date: addDays(MONDAY, day), mealTime: "lunch" as const, dishes, price: 1, score: 99, reason: null });
+      ({ date: addDays(MONDAY, day), dishes, price: 1, score: 99, reason: null });
     const again = offer(1, 1, 3);
     const offers = [good, pricey, again, side(5, 1)];
     const bad: PickItems = ({ offers: given }) => {
       expect(given).not.toContain(pricey);
       return [at(0, good), at(1, pricey), at(2, unknown), at(3, again), at(4, good), at(6, good)];
     };
-    const plan = buildPlan(conditions({ lunchDays: days, budget: 1000 }), offers, MONDAY, RULES, { pick: bad });
+    const plan = buildPlan(conditions({ days, budget: 1000 }), offers, MONDAY, RULES, { pick: bad });
     expect(plan).toMatchObject({ missing: 4, meals: [{ price: 800 }] });
     expect(menus(plan.meals)).toEqual(["1"]);
     expect(buildPlan(conditions(), offers, MONDAY, RULES, { pick: () => [at(0, side(5, 1))] }).meals).toEqual([]);
@@ -234,8 +228,7 @@ describe("the strategy that picks the items", () => {
 });
 
 describe("tuneWeek", () => {
-  const slot = { date: MONDAY, mealTime: "lunch" } as const;
-  const meal = (...dishes: Offer[]): Meal => ({ ...slot, dishes });
+  const meal = (...dishes: Offer[]): Meal => ({ date: MONDAY, dishes });
   const rules = { maxProviders: 3, maxFrozen: 5 };
 
   it("replaces the most effective meal, and never one that costs more through delivery", () => {
@@ -264,7 +257,7 @@ describe("rules for a meal and a week", () => {
   });
 
   it("returns the rule that is broken", () => {
-    const week = [0, 1, 2, 3].map((n) => ({ date: addDays(MONDAY, n), mealTime: "lunch" as const, dishes: [offer(n, n, n)] }));
+    const week = [0, 1, 2, 3].map((n) => ({ date: addDays(MONDAY, n), dishes: [offer(n, n, n)] }));
     expect(checkWeek(week, { ...RULES, budget: 9000 })).toBe("providers");
     expect(checkWeek(week.slice(1), { ...RULES, budget: 799 })).toBe("budget");
     expect(checkWeek(week.slice(1), { ...RULES, budget: 800 })).toMatchObject({ price: 2400, shipping: 0 });

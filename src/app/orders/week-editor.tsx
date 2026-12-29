@@ -9,7 +9,7 @@ import { Icon } from "@/components/icon";
 import { addDays, weekdayOf } from "@/lib/dates";
 import { useMessages } from "@/lib/i18n/client";
 import { METHODS } from "@/lib/options";
-import type { DateString, MealSlot, Method } from "@/lib/types";
+import type { DateString, Method } from "@/lib/types";
 import { changeWeek, fillRest, moveTo, place, remove, takeBack } from "./actions";
 import styles from "./orders.module.css";
 
@@ -21,14 +21,11 @@ export type Dish = {
 };
 /** closed means it cannot be ordered now */
 export type LikedDish = Dish & { closed: boolean };
-export type Day = { slot: MealSlot; dishes: Dish[] };
+export type Day = { date: DateString; dishes: Dish[] };
 
-const same = (a: MealSlot, b: MealSlot) => a.date === b.date && a.mealTime === b.mealTime;
-/** Sorts by day, and lunch before dinner */
-const keyOf = ({ date, mealTime }: MealSlot) => `${date} ${mealTime === "lunch" ? 0 : 1}`;
-const dishesOn = (days: Day[], slot: MealSlot) => days.find((day) => same(day.slot, slot))?.dishes ?? [];
-const withDay = (days: Day[], slot: MealSlot, dishes: Dish[]): Day[] =>
-  [...days.filter((day) => !same(day.slot, slot)), { slot, dishes }].sort((a, b) => (keyOf(a.slot) < keyOf(b.slot) ? -1 : 1));
+const dishesOn = (days: Day[], date: DateString) => days.find((day) => day.date === date)?.dishes ?? [];
+const withDay = (days: Day[], date: DateString, dishes: Dish[]): Day[] =>
+  [...days.filter((day) => day.date !== date), { date, dishes }].sort((a, b) => (a.date < b.date ? -1 : 1));
 
 /** The dishes of a day, each once with how many there are */
 const counted = (dishes: Dish[]) =>
@@ -37,8 +34,8 @@ const counted = (dishes: Dish[]) =>
 /** The week to read on top, and below it the editor that fills a day with liked dishes */
 export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice, top, children }: {
   days: Day[];
-  /** Every day and mealtime of the week, to move a meal to */
-  all: MealSlot[];
+  /** Every day of the week, to move a day to */
+  all: DateString[];
   liked: LikedDish[]; weekStart: DateString; weeks: DateString[]; canUndo: boolean; notice: string | null;
   /** Shown before the week, and children after it */
   top: React.ReactNode; children: React.ReactNode;
@@ -56,9 +53,8 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
   const [shown, show] = useOptimistic(days, (now, change: (days: Day[]) => Day[]) => change(now));
 
   const empty = shown.filter((day) => day.dishes.length === 0);
-  const day = shown.find(({ slot }) => keyOf(slot) === chosen) ?? empty[0] ?? shown[0]!;
-  const { slot: current, dishes } = day;
-  const currentKey = keyOf(current);
+  const day = shown.find(({ date }) => date === chosen) ?? empty[0] ?? shown[0]!;
+  const { date: current, dishes } = day;
   const inWeek = shown.flatMap((other) => other.dishes.map((dish) => dish.menuId));
   const canFill = empty.length > 0 && liked.some((dish) => !dish.extra && !dish.closed && !dish.misfit && !inWeek.includes(dish.menuId));
   const nameOf = (name: string, times: number) => (times > 1 ? `${name} ×${times}` : name);
@@ -84,10 +80,10 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
     const observer = new ResizeObserver(keep);
     observer.observe(main.current!);
     return () => observer.disconnect();
-  }, [currentKey]);
+  }, [current]);
   useEffect(() => {
     dayRow.current?.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [currentKey, moving, open]);
+  }, [current, moving, open]);
 
   function run(work: () => Promise<string | null>, change?: (days: Day[]) => Day[]) {
     setMessage(null);
@@ -106,24 +102,24 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
   }
 
   function put(dish: Dish) {
-    setChosen(currentKey);
+    setChosen(current);
     run(() => place(dish.menuId, current), (now) => withDay(now, current,
       [...dishesOn(now, current), dish].sort((a, b) => Number(a.extra) - Number(b.extra))));
   }
 
-  function chooseDay(slot: MealSlot) {
-    setChosen(keyOf(slot));
+  function chooseDay(date: DateString) {
+    setChosen(date);
     if (!moving) return;
     setMoving(false);
-    if (!same(slot, current)) {
-      run(() => moveTo(current, slot), (now) => withDay(withDay(now, slot, dishesOn(now, current)), current, dishesOn(now, slot)));
+    if (date !== current) {
+      run(() => moveTo(current, date), (now) => withDay(withDay(now, date, dishesOn(now, current)), current, dishesOn(now, date)));
     }
   }
 
   const focusDay = () => dayRow.current?.querySelector<HTMLElement>("[aria-pressed=true]")?.focus();
   /** Empties the day, or takes one of a dish from it */
   function take(dish?: Dish) {
-    setChosen(currentKey);
+    setChosen(current);
     // The button that was pressed goes away with the last one
     if (!dish || dishes.filter((d) => d.menuId === dish.menuId).length === 1) focusDay();
     run(() => remove(current, dish?.menuId ?? null), (now) => {
@@ -140,7 +136,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
       ? <button type="button" aria-label={label} disabled={pending} onClick={() => run(() => changeWeek(to))}><Icon name={icon} /></button>
       : <span />;
   };
-  const title = m.dayWith(current.date, current.mealTime, "");
+  const title = m.dayWith(current, "");
 
   return (
     <>
@@ -152,11 +148,11 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
         </div>
         {notice && <p className={styles.closed}>{notice}</p>}
         <ul className={`card ${styles.days}`} aria-busy={pending}>
-          {shown.map(({ slot, dishes: there }) => (
-            <li key={keyOf(slot)}>
-              <button type="button" aria-current={same(slot, current) ? "date" : undefined}
-                onClick={() => { setChosen(keyOf(slot)); setMoving(false); setOpen(true); }}>
-                <span className={styles.day}><b>{messages.weekdays[weekdayOf(slot.date)]}</b>{messages.dayAndMeal(slot.date, slot.mealTime)}</span>
+          {shown.map(({ date, dishes: there }) => (
+            <li key={date}>
+              <button type="button" aria-current={date === current ? "date" : undefined}
+                onClick={() => { setChosen(date); setMoving(false); setOpen(true); }}>
+                <span className={styles.day}><b>{messages.weekdays[weekdayOf(date)]}</b>{messages.monthDay(date)}</span>
                 {there.length > 0 ? (
                   <span className={styles.meal} data-many={new Set(there.map((dish) => dish.menuId)).size > 1 || undefined}>
                     <span className={styles.plates}>{counted(there).map(({ dish }) => (
@@ -196,10 +192,10 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
         {open && (
           <>
             <div ref={dayRow} className={styles.dayRow} role="group" aria-label={moving ? m.moveWhere : m.dayToEdit}>
-              {(moving ? all : shown.map(({ slot }) => slot)).map((slot) => (
-                <button key={keyOf(slot)} type="button" aria-pressed={same(slot, current)} data-to={moving || undefined}
-                  aria-label={m.dayWith(slot.date, slot.mealTime, names(dishesOn(shown, slot)))} onClick={() => chooseDay(slot)}>
-                  <b>{messages.weekdays[weekdayOf(slot.date)]}</b>{messages.dayAndMeal(slot.date, slot.mealTime)}
+              {(moving ? all : shown.map(({ date }) => date)).map((date) => (
+                <button key={date} type="button" aria-pressed={date === current} data-to={moving || undefined}
+                  aria-label={m.dayWith(date, names(dishesOn(shown, date)))} onClick={() => chooseDay(date)}>
+                  <b>{messages.weekdays[weekdayOf(date)]}</b>{messages.monthDay(date)}
                 </button>
               ))}
             </div>

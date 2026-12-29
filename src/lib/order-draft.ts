@@ -5,11 +5,11 @@ import { db } from "./db";
 import { fromStored, type Stored } from "./budget";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales";
 import { findOffers, getOffers } from "./offers";
-import { canEat, mealPrice, misfitOf, sameSlot, shippingOf, wantedSlots, weekStock } from "./planner";
+import { canEat, mealPrice, misfitOf, shippingOf, wantedDates, weekStock } from "./planner";
 import { addVersion, insertProposal } from "./proposals";
 import { getLikedItems, getLikes, type LikedItem } from "./saved";
 import { getPanelSettings } from "./settings";
-import type { DateString, Meal, MealSlot, Offer, Preferences, SearchConditions } from "./types";
+import type { DateString, Meal, Offer, Preferences, SearchConditions } from "./types";
 
 // The week being put together in Orders. It is one proposal with conditions.draft, so that the order review works on it
 // like on any plan. Its dishes are chosen among the liked ones, but a like and the week never change each other.
@@ -51,15 +51,13 @@ async function readDraft(userId: string, locale: Locale, version?: string): Prom
     select id as proposal_id, group_id, version, week_start::text as week_start, conditions, shipping from proposals
     where id = ${version} and user_id = ${userId} and conditions ->> 'draft' = 'true'`;
   if (!row) return null;
-  const lines = await db()<(MealSlot & { offerId: string; menuId: string; price: number })[]>`
-    select l.offer_id, o.menu_id, l.price, l.eat_date::text as date, l.meal_time
+  const lines = await db()<({ date: DateString; offerId: string; menuId: string; price: number })[]>`
+    select l.offer_id, o.menu_id, l.price, l.eat_date::text as date
     from proposal_lines l join offers o on o.id = l.offer_id where l.proposal_id = ${row.proposalId}
     order by l.eat_date, l.meal_time = 'dinner', l.position`;
   const offers = new Map((await getOffers(lines.map((l) => l.offerId), locale)).map((o) => [o.id, o]));
-  const meals = [...Map.groupBy(lines, (l) => `${l.date} ${l.mealTime}`).values()].flatMap((own): Meal[] => {
-    const dishes = own.flatMap((l) => offers.get(l.offerId) ?? []);
-    return dishes.length === 0 ? [] : [{ date: own[0]!.date, mealTime: own[0]!.mealTime, dishes }];
-  });
+  const meals = [...Map.groupBy(lines, (l) => l.date)].map(([date, own]): Meal => ({ date, dishes: own.flatMap((l) => offers.get(l.offerId) ?? []) }))
+    .filter((meal) => meal.dishes.length > 0);
   return {
     ...row, conditions: fromStored(row.conditions, (await getPanelSettings()).budgets.plan), meals, prices: new Map(lines.map((l) => [l.menuId, l.price])),
     gone: lines.filter((l) => !offers.has(l.offerId)).map((l) => l.menuId),
@@ -73,7 +71,7 @@ export type OrderDraft = {
   /** The weeks it can be ordered for */
   weeks: DateString[];
   /** The days to eat from the preferences, and the others that have a dish, earliest first */
-  slots: MealSlot[];
+  dates: DateString[];
   meals: Meal[];
   /** How many dishes the shops stopped offering since they were put in */
   gone: number;
@@ -87,11 +85,8 @@ export type OrderDraft = {
 const isStarted = (draft: Draft | null): draft is Draft => draft !== null && draft.meals.length + draft.gone.length > 0;
 const firstWeek = (now: Date) => addDays(mondayOf(jstDate(now)), 7);
 const weeksFrom = (now: Date) => Array.from({ length: WEEKS_AHEAD }, (_, i) => addDays(firstWeek(now), 7 * i));
-const key = ({ date, mealTime }: MealSlot) => `${date} ${mealTime === "lunch" ? 0 : 1}`;
-
-/** Every day and mealtime of the week */
-export const allSlots = (weekStart: DateString): MealSlot[] =>
-  wantedSlots({ lunchDays: [0, 1, 2, 3, 4, 5, 6], dinnerDays: [0, 1, 2, 3, 4, 5, 6] }, weekStart);
+/** Every day of the week */
+export const allDates = (weekStart: DateString): DateString[] => wantedDates({ days: [0, 1, 2, 3, 4, 5, 6] }, weekStart);
 
 export async function getDraft(userId: string, prefs: Preferences, locale: Locale, now = new Date()): Promise<OrderDraft> {
   let draft = await readDraft(userId, locale);
@@ -109,11 +104,9 @@ export async function getDraft(userId: string, prefs: Preferences, locale: Local
   const meals = draft?.meals ?? [];
   const weekStart = isStarted(draft) ? draft.weekStart
     : pickWeek(await findPickable(prefs, now), liked.map((item) => item.menuId), prefs, now);
-  const wanted = wantedSlots(prefs, weekStart);
-  const others = meals.filter((meal) => !wanted.some((slot) => sameSlot(slot, meal)));
   return {
     proposalId: meals.length > 0 ? draft!.proposalId : null, weekStart, canUndo: draft?.conditions.previous !== undefined, weeks: weeksFrom(now), meals, gone: draft?.gone.length ?? 0, liked,
-    slots: [...wanted, ...others.map(({ date, mealTime }) => ({ date, mealTime }))].sort((a, b) => (key(a) < key(b) ? -1 : 1)),
+    dates: [...new Set([...wantedDates(prefs, weekStart), ...meals.map((meal) => meal.date)])].sort(),
     subtotal: meals.reduce((sum, meal) => sum + mealPrice(meal), 0), shipping: shippingOf(meals),
   };
 }
@@ -169,35 +162,34 @@ const findPickable = (prefs: Preferences, now: Date) =>
 function pickWeek(offers: Offer[], menuIds: string[], prefs: Preferences, now: Date): DateString {
   const count = (week: DateString) => {
     const stock = weekStock(offers, week);
-    const slots = wantedSlots(prefs, week);
+    const dates = wantedDates(prefs, week);
     // Without dishes, the week with the most days that anything can be ordered for
-    return menuIds.length === 0 ? slots.filter((slot) => stock.some((o) => canEat(o, slot))).length
-      : menuIds.filter((id) => stock.some((o) => o.menuId === id && slots.some((slot) => canEat(o, slot)))).length;
+    return menuIds.length === 0 ? dates.filter((date) => stock.some((o) => canEat(o, date))).length
+      : menuIds.filter((id) => stock.some((o) => o.menuId === id && dates.some((date) => canEat(o, date)))).length;
   };
   const counts = weeksFrom(now).map((week) => ({ week, count: count(week) }));
   return counts.reduce((best, next) => (next.count > best.count ? next : best)).week;
 }
 
 const conditionsOf = (prefs: Preferences): SearchConditions => ({
-  mode: "plan", lunchDays: prefs.lunchDays, dinnerDays: prefs.dinnerDays, budget: prefs.mealBudget, kinds: [],
+  mode: "plan", days: prefs.days, budget: prefs.mealBudget, kinds: [],
   goal: prefs.nutritionGoal, maxEffort: prefs.maxEffort, priorities: prefs.priorities, draft: true,
 });
 
-/** Finds the offer of a dish for a slot. Without one for that day it is another offer, which the order review reports */
-type Seat = (menuId: string, slot: MealSlot, now?: Offer) => Offer | undefined;
+/** Finds the offer of a dish for a day. Without one for that day it is another offer, which the order review reports */
+type Seat = (menuId: string, date: DateString, now?: Offer) => Offer | undefined;
 const seatIn = (offers: Offer[], weekStart: DateString): Seat => {
   const stock = weekStock(offers, weekStart);
-  return (menuId, slot, held) => (held && canEat(held, slot) ? held : undefined)
-    ?? stock.find((o) => o.menuId === menuId && canEat(o, slot))
+  return (menuId, date, held) => (held && canEat(held, date) ? held : undefined)
+    ?? stock.find((o) => o.menuId === menuId && canEat(o, date))
     ?? held ?? stock.find((o) => o.menuId === menuId) ?? offers.find((o) => o.menuId === menuId);
 };
 
-/** Adds a dish to a slot, also one that is there already. Sides and staples come last */
-function put(meals: Meal[], dish: Offer, { date, mealTime }: MealSlot): Meal[] {
-  const slot = { date, mealTime };
-  const there = meals.find((meal) => sameSlot(meal, slot))?.dishes ?? [];
+/** Adds a dish to a day, also one that is there already. Sides and staples come last */
+function put(meals: Meal[], dish: Offer, date: DateString): Meal[] {
+  const there = meals.find((meal) => meal.date === date)?.dishes ?? [];
   const dishes = [...there, dish].sort((a, b) => Number(isExtra(a)) - Number(isExtra(b)));
-  return [...meals.filter((meal) => !sameSlot(meal, slot)), { ...slot, dishes }];
+  return [...meals.filter((meal) => meal.date !== date), { date, dishes }];
 }
 
 type Edit = { draft: Pick<Draft, "weekStart" | "meals"> & { conditions: SearchConditions }; offers: Offer[]; seat: Seat };
@@ -215,36 +207,35 @@ async function edit(
   });
 }
 
-const inWeek = (slot: MealSlot, weekStart: DateString) => slot.date >= weekStart && slot.date < addDays(weekStart, 7);
+const inWeek = (date: DateString, weekStart: DateString) => date >= weekStart && date < addDays(weekStart, 7);
 
 /** Adds one of a liked dish, or of one that is in the week, to a day. There is no limit, and the order review checks the stock */
 export async function placeDish(
-  userId: string, prefs: Preferences, menuId: string, to: MealSlot, now = new Date(),
+  userId: string, prefs: Preferences, menuId: string, to: DateString, now = new Date(),
 ): Promise<DraftFailure | null> {
   const likes = await getLikes(userId);
   return edit(userId, prefs, now, likes, ({ draft: { weekStart, meals }, seat }) => {
     if (!inWeek(to, weekStart) || ![...likes, ...menusOf(meals)].includes(menuId)) return "stale";
     const dish = seat(menuId, to);
     return dish ? put(meals, dish, to) : "unavailable";
-  }, { weekStart: mondayOf(to.date) });
+  }, { weekStart: mondayOf(to) });
 }
 
 /** Moves everything on a day to another one, and swaps it with what is there */
 export async function moveDay(
-  userId: string, prefs: Preferences, from: MealSlot, to: MealSlot, now = new Date(),
+  userId: string, prefs: Preferences, from: DateString, to: DateString, now = new Date(),
 ): Promise<DraftFailure | null> {
   return edit(userId, prefs, now, [], ({ draft: { weekStart, meals }, seat }) => {
-    if (sameSlot(from, to) || !inWeek(to, weekStart) || !meals.some((meal) => sameSlot(meal, from))) return "stale";
-    const reseat = (meal: Meal, { date, mealTime }: MealSlot): Meal =>
-      ({ date, mealTime, dishes: meal.dishes.map((dish) => seat(dish.menuId, { date, mealTime }, dish)!) });
-    return meals.map((meal) => (sameSlot(meal, from) ? reseat(meal, to) : sameSlot(meal, to) ? reseat(meal, from) : meal));
+    if (from === to || !inWeek(to, weekStart) || !meals.some((meal) => meal.date === from)) return "stale";
+    const reseat = (meal: Meal, date: DateString): Meal => ({ date, dishes: meal.dishes.map((dish) => seat(dish.menuId, date, dish)!) });
+    return meals.map((meal) => (meal.date === from ? reseat(meal, to) : meal.date === to ? reseat(meal, from) : meal));
   });
 }
 
 /** Empties a day, or takes one of a dish from it */
-export const takeOff = (userId: string, from: MealSlot, menuId?: string, now = new Date()) =>
+export const takeOff = (userId: string, from: DateString, menuId?: string, now = new Date()) =>
   change(userId, now, (draft) => {
-    const day = draft?.meals.find((meal) => sameSlot(meal, from));
+    const day = draft?.meals.find((meal) => meal.date === from);
     const last = day?.dishes.findLastIndex((dish) => dish.menuId === menuId);
     if (!draft || !day || (menuId !== undefined && last === -1)) return "stale";
     const left = menuId === undefined ? [] : day.dishes.filter((_, i) => i !== last);
@@ -256,16 +247,16 @@ export async function fillWeek(userId: string, prefs: Preferences, now = new Dat
   const likes = await getLikes(userId);
   return edit(userId, prefs, now, likes, ({ draft: { weekStart, meals, conditions }, offers }) => {
     const stock = weekStock(offers, weekStart);
-    const slots = wantedSlots(conditions, weekStart).filter((slot) => !meals.some((meal) => sameSlot(meal, slot)));
+    const dates = wantedDates(conditions, weekStart).filter((date) => !meals.some((meal) => meal.date === date));
     const choices = likes.filter((id) => !menusOf(meals).includes(id)).map((menuId) => {
       const own = stock.filter((o) => o.menuId === menuId && !isExtra(o));
-      return { own, days: slots.filter((slot) => own.some((o) => canEat(o, slot))) };
+      return { own, days: dates.filter((date) => own.some((o) => canEat(o, date))) };
     // The dishes with the fewest days choose first
     }).sort((a, b) => a.days.length - b.days.length);
     let filled = meals;
     for (const { own, days } of choices) {
-      const slot = days.find((day) => !filled.some((meal) => sameSlot(meal, day)));
-      if (slot) filled = put(filled, own.find((o) => canEat(o, slot))!, slot);
+      const date = days.find((day) => !filled.some((meal) => meal.date === day));
+      if (date) filled = put(filled, own.find((o) => canEat(o, date))!, date);
     }
     return filled === meals ? "noDay" : filled;
   });
@@ -281,9 +272,9 @@ export async function setWeek(
     const isOpen = weeksFrom(now).includes(weekStart);
     const week = isOpen ? weekStart : pickWeek(offers, menusOf(draft.meals), prefs, now);
     const seat = seatIn(offers, week);
-    const meals = draft.meals.map(({ date, mealTime, dishes }): Meal => {
-      const slot = { date: addDays(week, weekdayOf(date)), mealTime };
-      return { ...slot, dishes: dishes.map((dish) => seat(dish.menuId, slot, week === draft.weekStart ? dish : undefined) ?? dish) };
+    const meals = draft.meals.map((meal): Meal => {
+      const date = addDays(week, weekdayOf(meal.date));
+      return { date, dishes: meal.dishes.map((dish) => seat(dish.menuId, date, week === draft.weekStart ? dish : undefined) ?? dish) };
     });
     // Leaving a week that has begun is not a change of the person
     return { weekStart: week, conditions: conditionsOf(prefs), meals, ...(!isOpen && { back: draft.conditions.previous }) };
@@ -298,7 +289,7 @@ async function refit(userId: string, prefs: Preferences, now: Date): Promise<Dra
     const stock = weekStock(offers, draft.weekStart);
     let changed = false;
     const meals = draft.meals.map((meal) => ({ ...meal, dishes: meal.dishes.map((dish) => {
-      const other = misfitOf(dish, prefs) === "receive" && stock.find((o) => o.menuId === dish.menuId && canEat(o, meal));
+      const other = misfitOf(dish, prefs) === "receive" && stock.find((o) => o.menuId === dish.menuId && canEat(o, meal.date));
       changed ||= Boolean(other);
       return other || dish;
     }) }));
@@ -320,9 +311,9 @@ export async function undo(userId: string, prefs: Preferences, now = new Date())
     const isOpen = weeksFrom(now).includes(target.weekStart);
     const week = isOpen ? target.weekStart : pickWeek(offers, menusOf(target.meals), prefs, now);
     const seat = seatIn(offers, week);
-    const meals = target.meals.map(({ date, mealTime, dishes }): Meal => {
-      const slot = { date: addDays(week, weekdayOf(date)), mealTime };
-      return { ...slot, dishes: dishes.flatMap((dish) => seat(dish.menuId, slot, isOpen ? dish : undefined) ?? []) };
+    const meals = target.meals.map((meal): Meal => {
+      const date = addDays(week, weekdayOf(meal.date));
+      return { date, dishes: meal.dishes.flatMap((dish) => seat(dish.menuId, date, isOpen ? dish : undefined) ?? []) };
     });
     return { weekStart: week, conditions: conditionsOf(prefs), meals, back: target.conditions.previous };
   });
@@ -338,25 +329,25 @@ export const repriceDraft = (userId: string, now = new Date()) =>
  * Changes nothing if a dish cannot be ordered.
  */
 export async function addPlaced(
-  userId: string, prefs: Preferences, meals: { slot: MealSlot; offerIds: string[] }[], now = new Date(),
+  userId: string, prefs: Preferences, meals: { date: DateString; offerIds: string[] }[], now = new Date(),
 ): Promise<DraftFailure | null> {
   const chosen = new Map((await getOffers(meals.flatMap((meal) => meal.offerIds), DEFAULT_LOCALE)).map((o) => [o.id, o]));
   if (meals.length === 0 || meals.some((meal) => meal.offerIds.some((id) => !chosen.has(id)))) return "unavailable";
   return edit(userId, prefs, now, [], ({ draft, offers }) => {
     const { weekStart, conditions } = draft;
     const stock = weekStock(offers, weekStart);
-    const free = [...wantedSlots(conditions, weekStart), ...allSlots(weekStart)];
+    const free = [...wantedDates(conditions, weekStart), ...allDates(weekStart)];
     const had = menusOf(draft.meals);
     let all = draft.meals;
-    for (const { slot, offerIds } of meals) {
+    for (const { date, offerIds } of meals) {
       const menus = offerIds.map((id) => chosen.get(id)!.menuId);
       if (!menus[0] || had.includes(menus[0])) continue;
-      const at = { date: addDays(weekStart, weekdayOf(slot.date)), mealTime: slot.mealTime };
-      const seats = (to: MealSlot) => menus.map((id) => stock.find((o) => o.menuId === id && canEat(o, to)));
-      const to = [at, ...free].find((s) => !all.some((meal) => sameSlot(meal, s)) && seats(s).every(Boolean));
+      const at = addDays(weekStart, weekdayOf(date));
+      const seats = (to: DateString) => menus.map((id) => stock.find((o) => o.menuId === id && canEat(o, to)));
+      const to = [at, ...free].find((day) => !all.some((meal) => meal.date === day) && seats(day).every(Boolean));
       if (!to) return "unavailable";
-      all = [...all, { date: to.date, mealTime: to.mealTime, dishes: seats(to) as Offer[] }];
+      all = [...all, { date: to, dishes: seats(to) as Offer[] }];
     }
     return all;
-  }, { weekStart: meals[0] && mondayOf(meals[0].slot.date) });
+  }, { weekStart: meals[0] && mondayOf(meals[0].date) });
 }

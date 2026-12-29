@@ -15,7 +15,7 @@ import { storedPlans, storePlan } from "./stored-plans";
 const SUNDAY = new Date("2027-01-03T18:00:00+09:00");
 function right(id: string, date: string, over: Partial<Right> = {}, item: Partial<Right["item"]> = {}): Right {
   return {
-    id, offerId: id, date, mealTime: "lunch", status: "valid", ...over,
+    id, offerId: id, date, status: "valid", ...over,
     item: {
       name: id, price: 400, image: null, level: 2, method: "delivery", homeMinutes: 5, needsCooking: false,
       cookingSteps: [], storageId: "chilled", kcal: 300, protein: 20, salt: 1, providerName: "惣菜ひなた",
@@ -33,8 +33,8 @@ describe("ordered view", () => {
 
   it("shows daily nutrition and the weekly total by day to eat", () => {
     const [week, next] = byEatingDay(rights);
-    expect(week).toMatchObject({ weekStart: "2027-01-04", mealCount: 2, price: 940, minutes: 12 });
-    expect(week!.days.map((d) => [d.date, d.kcal, d.meals.length])).toEqual([["2027-01-05", 600, 1], ["2027-01-06", 300, 1]]);
+    expect(week).toMatchObject({ weekStart: "2027-01-04", count: 3, price: 940, minutes: 12 });
+    expect(week!.days.map((d) => [d.date, d.kcal, d.rights.length])).toEqual([["2027-01-05", 600, 2], ["2027-01-06", 300, 1]]);
     expect(next!.weekStart).toBe("2027-01-11");
   });
 
@@ -63,11 +63,11 @@ describe("saved items and rights", () => {
   const MONDAY = addDays(mondayOf(jstDate(new Date())), 7);
   const EARLY = new Date(`${addDays(MONDAY, -5)}T09:00:00+09:00`);
   const PREFS: Preferences = {
-    areaId: "sample", lunchDays: [0, 1, 2], dinnerDays: [], mealBudget: 1200, maxEffort: "heat", priorities: [],
+    areaId: "sample", days: [0, 1, 2], mealBudget: 1200, maxEffort: "heat", priorities: [],
     excludedAllergens: [], nutritionGoal: "balance", receive: [], suggestionsEnabled: false,
   };
   const CONDITIONS: PanelConditions = {
-    mode: "plan", lunchDays: [0, 1, 2], dinnerDays: [], budget: 1200, kinds: [], goal: "balance", maxEffort: "heat",
+    mode: "plan", days: [0, 1, 2], budget: 1200, kinds: [], goal: "balance", maxEffort: "heat",
     priorities: [],
   };
   let db: typeof Db;

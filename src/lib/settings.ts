@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { db } from "./db";
+import type { StoredDays } from "./budget";
 import type { SearchSettings } from "./search";
 import type { PlanningRules, Preferences } from "./types";
 
@@ -36,7 +37,7 @@ export const getPlanningRules = cache(async () =>
 );
 
 /** The preferences of someone who has not stored any */
-export type PreferenceSettings = { initial: Omit<Preferences, "areaId" | "receive"> };
+export type PreferenceSettings = { initial: Omit<Preferences, "areaId" | "receive" | "days"> & StoredDays };
 
 export const getPreferenceSettings = cache(() => readSetting<PreferenceSettings>("preferences"));
 

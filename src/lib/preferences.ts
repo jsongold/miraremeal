@@ -1,29 +1,30 @@
 import "server-only";
 import { cache } from "react";
-import { mealBudgetOf, mealsIn } from "./budget";
+import { daysOf, mealBudgetOf, mealsIn, type StoredDays } from "./budget";
 import { db } from "./db";
 import type { Locale } from "./i18n/locales";
 import { getPanelSettings } from "./settings";
 import type { Allergen, Area, Effort, EffortOption, Preferences, Taps } from "./types";
 
 export async function getPreferences(userId: string): Promise<Preferences | null> {
-  const [row] = await db()<(Preferences & { weeklyBudget: number })[]>`
+  const [row] = await db()<(Omit<Preferences, "days"> & StoredDays & { weeklyBudget: number })[]>`
     select area_id, lunch_days, dinner_days, weekly_budget, meal_budget, max_effort, priorities,
       excluded_allergens, nutrition_goal, suggestions_enabled,
       coalesce(taps -> 'receive', '[]') as receive
     from preferences where user_id = ${userId}`;
   if (!row) return null;
-  const { weeklyBudget, mealBudget, ...prefs } = row;
+  const { weeklyBudget, mealBudget, lunchDays, dinnerDays, ...prefs } = row;
+  const stored = { lunchDays, dinnerDays };
   // Older code changes only the weekly budget, or the days without it
-  const current = mealBudget !== null && mealBudget * mealsIn(prefs) === weeklyBudget;
-  return { ...prefs, mealBudget: current ? mealBudget : mealBudgetOf(weeklyBudget, prefs, (await getPanelSettings()).budgets.plan) };
+  const current = mealBudget !== null && mealBudget * mealsIn(stored) === weeklyBudget;
+  return { ...prefs, days: daysOf(stored), mealBudget: current ? mealBudget : mealBudgetOf(weeklyBudget, stored, (await getPanelSettings()).budgets.plan) };
 }
 
 export async function savePreferences(userId: string, p: Preferences): Promise<void> {
   await db()`
     insert into preferences (user_id, area_id, lunch_days, dinner_days, weekly_budget, meal_budget,
       max_effort, priorities, excluded_allergens, nutrition_goal, suggestions_enabled, taps)
-    values (${userId}, ${p.areaId}, ${p.lunchDays}, ${p.dinnerDays}, ${p.mealBudget * mealsIn(p)}, ${p.mealBudget},
+    values (${userId}, ${p.areaId}, ${p.days}, '{}', ${p.mealBudget * p.days.length}, ${p.mealBudget},
       ${p.maxEffort}, ${p.priorities}, ${p.excludedAllergens}, ${p.nutritionGoal},
       ${p.suggestionsEnabled}, ${db().json({ receive: p.receive })})
     on conflict (user_id) do update set

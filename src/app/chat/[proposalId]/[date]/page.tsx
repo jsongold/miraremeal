@@ -4,7 +4,7 @@ import { getUser } from "@/lib/auth";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { getPreferences } from "@/lib/preferences";
 import { getMealEditor } from "@/lib/proposals";
-import { isId, parseSlot } from "../../ids";
+import { isId, parseDate } from "../../ids";
 import { MealEditor } from "./meal-editor";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -12,14 +12,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Change what is in a meal */
-export default async function MealPage({ params }: PageProps<"/chat/[proposalId]/[slot]">) {
-  const { proposalId, slot: slotText } = await params;
-  const slot = parseSlot(slotText);
-  if (!slot || !isId(proposalId)) notFound();
+export default async function MealPage({ params }: PageProps<"/chat/[proposalId]/[date]">) {
+  const { proposalId, date: text } = await params;
+  const date = parseDate(text);
+  if (!date || !isId(proposalId)) notFound();
   const user = await getUser();
   const prefs = user && (await getPreferences(user.id));
   if (!prefs) redirect("/chat");
-  const editor = await getMealEditor(user.id, prefs, proposalId, slot, await getLocale());
+  const editor = await getMealEditor(user.id, prefs, proposalId, date, await getLocale());
   // There is a newer version, or the proposal was skipped
   if (!editor) redirect("/chat");
   return <MealEditor {...editor} />;

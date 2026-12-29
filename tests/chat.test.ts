@@ -5,7 +5,7 @@ import { addDays, jstDate, mondayOf } from "@/lib/dates";
 import type { db as Db } from "@/lib/db";
 import type * as Drafts from "@/lib/order-draft";
 import type * as Proposals from "@/lib/proposals";
-import type { Level, Offer, Preferences, SearchConditions, Taps } from "@/lib/types";
+import type { Plan, Level, Offer, Preferences, SearchConditions, Taps } from "@/lib/types";
 import { resetDatabase } from "../scripts/reset";
 import { storedPlans, storePlan } from "./stored-plans";
 
@@ -16,13 +16,13 @@ const DEADLINE = new Date(`${addDays(MONDAY, -3)}T18:00:00+09:00`);
 const NOW = new Date(DEADLINE.getTime() - 60_000);
 
 const PREFS: Preferences = {
-  areaId: "sample", lunchDays: [0, 1, 2, 3, 4], dinnerDays: [], mealBudget: 900,
+  areaId: "sample", days: [0, 1, 2, 3, 4], mealBudget: 900,
   maxEffort: "heat", priorities: [],
   excludedAllergens: ["shrimp"], nutritionGoal: "protein", receive: [], suggestionsEnabled: true,
 };
 const NO_TAPS: Taps = { levels: [], kinds: [], swapped: [], allergensAnswered: false };
 const CONDITIONS: SearchConditions = {
-  mode: "plan", lunchDays: [0, 1, 2, 3, 4], dinnerDays: [], budget: 900, kinds: [], goal: "salt",
+  mode: "plan", days: [0, 1, 2, 3, 4], budget: 900, kinds: [], goal: "salt",
   maxEffort: "none", priorities: [],
 };
 
@@ -81,7 +81,7 @@ describe("the set in Plan", () => {
     expect(meals.every((m) => m.dishes.every((d) => d.orderDeadline > DEADLINE))).toBe(true);
   });
 
-  it("prefers a later complete week over an earlier one that only looks full slot by slot", async () => {
+  it("prefers a later complete week over an earlier one that only looks full day by day", async () => {
     // Every day of the first week has a candidate, but all share one main dish, which is allowed once a week
     await db()`update offers set status = 'stopped'
       where (pickup_start at time zone 'Asia/Tokyo')::date between ${MONDAY}::date and ${addDays(MONDAY, 6)}::date
@@ -104,9 +104,9 @@ describe("the set in Plan", () => {
   });
 
   it("does not blame the budget when there are too few dishes", async () => {
-    const everyMeal = { ...PREFS, maxEffort: "none", dinnerDays: PREFS.lunchDays, mealBudget: 2000 } as const;
+    const everyMeal: Preferences = { ...PREFS, maxEffort: "none", days: [0, 1, 2, 3, 4, 5, 6], mealBudget: 2000 };
     // At most 3 shops. Without shrimp, 3 shops with 2 dishes each make 6
-    expect((await plan(everyMeal)).shortage).toEqual({ missing: 4, raise: null });
+    expect((await plan(everyMeal)).shortage).toEqual({ missing: 1, raise: null });
   });
 
   it("follows the chosen types of food and product", async () => {
@@ -146,8 +146,7 @@ describe("the set in Plan", () => {
     expect(mainsOf(liked.meals).some((id) => mainsOf(all).includes(id))).toBe(true);
     // One dish on three days leaves two
     const [menuId] = mainsOf(all);
-    const slots = all.map(({ date, mealTime }) => ({ date, mealTime }));
-    for (const slot of slots.slice(0, 3)) expect(await drafts.placeDish(userId, PREFS, menuId!, slot, EARLY)).toBeNull();
+    for (const { date } of all.slice(0, 3)) expect(await drafts.placeDish(userId, PREFS, menuId!, date, EARLY)).toBeNull();
     const rest = await plan(PREFS, {}, EARLY, await chat.getInOrders(userId, PREFS, "ja", EARLY));
     expect([rest.wanted, rest.meals.length]).toEqual([2, 2]);
     expect(mainsOf(rest.meals)).not.toContain(menuId);
@@ -159,7 +158,7 @@ describe("the set in Plan", () => {
     const all = (await plan(PREFS, {}, EARLY)).meals;
     const two = all[1]!;
     const add = (meals: typeof all) => drafts.addPlaced(userId, PREFS,
-      meals.map(({ date, mealTime, dishes }) => ({ slot: { date, mealTime }, offerIds: dishes.map((d) => d.id) })), EARLY);
+      meals.map(({ date, dishes }) => ({ date, offerIds: dishes.map((d) => d.id) })), EARLY);
     expect(await add([two])).toBeNull();
 
     const rest = await plan(PREFS, {}, EARLY, await chat.getInOrders(userId, PREFS, "ja", EARLY));
@@ -184,12 +183,30 @@ describe("a stored plan", () => {
       select group_id, 2, user_id, source, week_start, conditions
       from proposals where id = ${first!.proposalId} returning id`;
     await db()`insert into proposal_lines (proposal_id, offer_id, eat_date, meal_time, price, score)
-      values (${second!.id}, ${kept.dishes[0]!.id}, ${kept.date}::date, ${kept.mealTime}, 123, 50)`;
+      values (${second!.id}, ${kept.dishes[0]!.id}, ${kept.date}::date, 'lunch', 123, 50)`;
     const plans = await storedPlans(userId);
     expect(plans).toHaveLength(1);
     expect(plans[0]).toMatchObject({ proposalId: second!.id, status: "proposed", total: 123, missing: 4 });
   });
 
+  it("reads an older lunch and dinner as one day, and hides only the one with a stopped dish", async () => {
+    await storePlan(userId, PREFS, CONDITIONS, NOW);
+    const [{ proposalId, meals, total }] = await storedPlans(userId) as [Plan];
+    const [first, second] = meals;
+    await db()`update proposal_lines set eat_date = ${first!.date}::date, meal_time = 'dinner'
+      where proposal_id = ${proposalId} and eat_date = ${second!.date}::date`;
+    const [merged] = await storedPlans(userId);
+    expect(merged).toMatchObject({ total, gone: 0 });
+    expect(merged!.meals[0]!.dishes).toHaveLength(first!.dishes.length + second!.dishes.length);
+    await db()`update offers set status = 'stopped' where id = ${second!.dishes[0]!.id}`;
+    try {
+      const [left] = await storedPlans(userId);
+      expect(left!.meals[0]!.dishes.map((d) => d.id)).toEqual(first!.dishes.map((d) => d.id));
+      expect(left!.gone).toBe(second!.dishes.length);
+    } finally {
+      await db()`update offers set status = 'open'`;
+    }
+  });
 });
 
 describe("plans with several dishes and adjustments", () => {
@@ -215,20 +232,20 @@ describe("plans with several dishes and adjustments", () => {
     const plan = await suggest({ ...HOME, maxEffort: "none" });
     expect(plan.meals.every((m) => m.dishes.every((d) => d.level === 4))).toBe(true);
     const [meal] = plan.meals;
-    const editor = await proposals.getMealEditor(userId, HOME, plan.proposalId, meal!, "ja", EARLY);
+    const editor = await proposals.getMealEditor(userId, HOME, plan.proposalId, meal!.date, "ja", EARLY);
     expect(editor!.offers.every((o) => o.level === 4)).toBe(true);
   });
 
   it("does not change old versions, other people's proposals or skipped ones", async () => {
     const plan = await suggest();
-    const slot = plan.meals[0]!;
+    const { date } = plan.meals[0]!;
     const other = await newUser();
     expect(await proposals.savePlan(other, plan.proposalId, true)).toBe("stale");
-    expect(await proposals.removeMeal(other, plan.proposalId, slot)).toBe("stale");
-    expect(await proposals.getMealEditor(other, HOME, plan.proposalId, slot, "ja", EARLY)).toBeNull();
+    expect(await proposals.removeMeal(other, plan.proposalId, date)).toBe("stale");
+    expect(await proposals.getMealEditor(other, HOME, plan.proposalId, date, "ja", EARLY)).toBeNull();
     expect((await current())!.proposalId).toBe(plan.proposalId);
 
-    expect(await proposals.removeMeal(userId, plan.proposalId, slot)).toBeNull();
+    expect(await proposals.removeMeal(userId, plan.proposalId, date)).toBeNull();
     const next = (await current())!;
     expect([next.meals.length, next.missing, next.notice]).toMatchObject([4, 1, { action: "remove", found: true }]);
     await db()`update proposals set status = 'dismissed' where id = ${next.proposalId}`;
@@ -237,18 +254,18 @@ describe("plans with several dishes and adjustments", () => {
 
   it("advances one version even when pressed twice at once", async () => {
     const plan = await suggest();
-    const results = await Promise.all([1, 2].map(() => proposals.removeMeal(userId, plan.proposalId, plan.meals[0]!)));
+    const results = await Promise.all([1, 2].map(() => proposals.removeMeal(userId, plan.proposalId, plan.meals[0]!.date)));
     expect(results.toSorted()).toEqual([null, "stale"].toSorted());
     expect((await current())!.meals).toHaveLength(4);
   });
 
   it("replaces a meal with the chosen dishes, but refuses unavailable, excluded or over-budget ones", async () => {
     const plan = await suggest();
-    const slot = plan.meals[0]!;
-    const { offers } = (await proposals.getMealEditor(userId, HOME, plan.proposalId, slot, "ja", EARLY))!;
+    const { date } = plan.meals[0]!;
+    const { offers } = (await proposals.getMealEditor(userId, HOME, plan.proposalId, date, "ja", EARLY))!;
     const id = (name: string) => offers.find((o) => o.name === name)!.id;
     const replace = (ids: string[], prefs = HOME, p = plan) =>
-      proposals.replaceMeal(userId, prefs, p.proposalId, slot, ids, EARLY);
+      proposals.replaceMeal(userId, prefs, p.proposalId, date, ids, EARLY);
     const black = id("銀だらの西京漬け");
     expect(await replace([id("五目ひじき煮")])).toBe("unavailable");
     expect(await replace([plan.meals[1]!.dishes[0]!.id, crypto.randomUUID()])).toBe("unavailable");
@@ -257,7 +274,7 @@ describe("plans with several dishes and adjustments", () => {
 
     expect(await replace([black, id("雑穀ごはん")])).toBeNull();
     const next = (await current())!;
-    expect(next.meals[0]).toMatchObject({ date: slot.date, price: 1120 });
+    expect(next.meals[0]).toMatchObject({ date, price: 1120 });
     expect(next.meals[0]!.dishes.map((d) => d.name)).toEqual(["銀だらの西京漬け", "雑穀ごはん"]);
     expect(next.meals[0]!.dishes[0]!.cookingSteps).toHaveLength(3);
     expect(next.meals.slice(1)).toEqual(plan.meals.slice(1));
@@ -270,7 +287,7 @@ describe("plans with several dishes and adjustments", () => {
     const plan = await suggest();
     await proposals.savePlan(userId, plan.proposalId, true);
     expect(await current()).toMatchObject({ saved: true, notice: { action: "save" } });
-    await proposals.removeMeal(userId, plan.proposalId, plan.meals[0]!);
+    await proposals.removeMeal(userId, plan.proposalId, plan.meals[0]!.date);
     const next = (await current())!;
     expect(next.saved).toBe(true);
     await proposals.savePlan(userId, next.proposalId, false);
@@ -294,7 +311,7 @@ describe("budgets from before the price per meal", () => {
     };
     expect(await old(7600)).toBe(1600);
     expect(await old(2000)).toBe(priciest);
-    expect(await proposals.removeMeal(userId, plan!.proposalId, plan!.meals[0]!, EARLY)).toBeNull();
+    expect(await proposals.removeMeal(userId, plan!.proposalId, plan!.meals[0]!.date, EARLY)).toBeNull();
     // The next version is stored in the new form
     const [next] = await storedPlans(userId);
     const [row] = await db()`select conditions ->> 'mealBudget' as meal, conditions ->> 'budget' as week from proposals where id = ${next!.proposalId}`;

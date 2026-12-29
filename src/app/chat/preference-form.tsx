@@ -5,7 +5,6 @@ import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransit
 import { allergensPath } from "@/app/me/allergens/path";
 import { Icon } from "@/components/icon";
 import { Sheet, useCloseSheet } from "@/components/sheet";
-import { mealsIn } from "@/lib/budget";
 import { useMessages } from "@/lib/i18n/client";
 import { GOALS, METHODS, PRIORITIES } from "@/lib/options";
 import type { Preferences, Weekday } from "@/lib/types";
@@ -76,7 +75,7 @@ export function PreferenceForm({ prefs, answered, choices, picking, onPick, onCl
       case "allergens":
         return messages.list(choices.allergens.filter(({ id }) => shown.excludedAllergens.includes(id)).map((a) => a.name))
           || (answered ? m.noAllergens : m.notAnswered);
-      case "days": return messages.days(shown);
+      case "days": return messages.days(shown.days);
       case "budget": return m.upTo(shown.mealBudget);
       case "effort": return choices.efforts.find(({ id }) => id === shown.maxEffort)?.name ?? "";
       case "priorities": return messages.list(shown.priorities.map((p) => m.priorityNames[p])) || m.noPriorities;
@@ -151,7 +150,7 @@ function Picker({ name, prefs, choices, onSave }: {
       case "allergens": return null;
       case "days": return <Week draft={draft} onChange={change} />;
       case "budget":
-        return <Amounts amounts={choices.budgets} chosen={draft.mealBudget} meals={mealsIn(draft)}
+        return <Amounts amounts={choices.budgets} chosen={draft.mealBudget} meals={draft.days.length}
           onChange={(mealBudget) => change({ mealBudget })} />;
       case "priorities":
         return (
@@ -185,29 +184,19 @@ function Picker({ name, prefs, choices, onSave }: {
   );
 }
 
-/** Lunch and dinner for each day of the week, laid out like a calendar. At least one stays chosen */
+/** The days of the week to eat. At least one stays chosen */
 function Week({ draft, onChange }: { draft: Preferences; onChange: (change: Change) => void }) {
   const messages = useMessages();
-  const only = mealsIn(draft) === 1;
   return (
-    <div className={styles.week}>
-      <div aria-hidden="true">{DAYS.map((day) => <span key={day}>{messages.weekdays[day]}</span>)}</div>
-      {(["lunch", "dinner"] as const).map((meal) => {
-        const key = meal === "lunch" ? "lunchDays" : "dinnerDays";
+    <div className={styles.week} role="group" aria-label={messages.preferences.names.days}>
+      {DAYS.map((day) => {
+        const pressed = draft.days.includes(day);
+        const locked = pressed && draft.days.length === 1;
         return (
-          <div key={meal} role="group" aria-label={messages.preferences.daysFor(meal)}>
-            {DAYS.map((day) => {
-              const pressed = draft[key].includes(day);
-              const locked = pressed && only;
-              return (
-                <button key={day} type="button" aria-pressed={pressed} aria-disabled={locked}
-                  aria-label={`${messages.weekdayNames[day]} ${messages.mealTimes[meal]}`}
-                  onClick={() => { if (!locked) onChange({ [key]: toggle(draft[key], day).sort((a, b) => a - b) }); }}>
-                  {messages.mealTimes[meal]}
-                </button>
-              );
-            })}
-          </div>
+          <button key={day} type="button" aria-pressed={pressed} aria-disabled={locked} aria-label={messages.weekdayNames[day]}
+            onClick={() => { if (!locked) onChange({ days: toggle(draft.days, day).sort((a, b) => a - b) }); }}>
+            {messages.weekdays[day]}
+          </button>
         );
       })}
     </div>

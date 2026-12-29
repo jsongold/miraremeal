@@ -43,11 +43,11 @@ describe("order review", () => {
   const MONDAY = addDays(mondayOf(jstDate(new Date())), 7);
   const EARLY = new Date(`${addDays(MONDAY, -5)}T09:00:00+09:00`);
   const PREFS: Preferences = {
-    areaId: "sample", lunchDays: [0, 1, 2], dinnerDays: [], mealBudget: 1200, maxEffort: "heat", priorities: [],
+    areaId: "sample", days: [0, 1, 2], mealBudget: 1200, maxEffort: "heat", priorities: [],
     excludedAllergens: [], nutritionGoal: "balance", receive: ["delivery"], suggestionsEnabled: true,
   };
   const CONDITIONS: SearchConditions = {
-    mode: "plan", lunchDays: [0, 1, 2], dinnerDays: [], budget: 1200, kinds: [], goal: "balance", maxEffort: "heat",
+    mode: "plan", days: [0, 1, 2], budget: 1200, kinds: [], goal: "balance", maxEffort: "heat",
     priorities: [],
   };
   let db: typeof Db;
@@ -109,9 +109,9 @@ describe("order review", () => {
   });
 
   it("warns about a meal that is already ordered, but not about finished orders", () => {
-    const slot = { date: plan.meals[0]!.date, mealTime: plan.meals[0]!.mealTime };
-    const right = { ...slot, id: "x", offerId: "x", status: "valid", item: {} } as Right;
-    expect(check({ rights: [right] }).duplicates).toEqual([slot]);
+    const { date } = plan.meals[0]!;
+    const right = { date, id: "x", offerId: "x", status: "valid", item: {} } as Right;
+    expect(check({ rights: [right] }).duplicates).toEqual([date]);
     expect(check({ rights: [{ ...right, status: "sold" }] }).duplicates).toEqual([]);
   });
 
@@ -137,7 +137,7 @@ describe("order review", () => {
     // One meal made of a main with sides, so that no other meal shares the dishes
     await db()`update offers set status = 'stopped' where menu_id in (select id from menus where role = 'set')`;
     try {
-      await storePlan(userId, PREFS, { ...CONDITIONS, lunchDays: [0] }, EARLY);
+      await storePlan(userId, PREFS, { ...CONDITIONS, days: [0] }, EARLY);
     } finally {
       await db()`update offers set status = 'open'`;
     }
@@ -160,10 +160,9 @@ describe("order review", () => {
 
   it("keeps a stopped meal in the count after another change", async () => {
     const [first, second] = plan.meals;
-    const slot = ({ date, mealTime }: Plan["meals"][number]) => ({ date, mealTime });
     await db()`update offers set status = 'stopped' where id = ${second!.dishes[0]!.id}`;
     try {
-      expect(await proposals.removeMeal(userId, plan.proposalId, slot(first!), EARLY)).toBeNull();
+      expect(await proposals.removeMeal(userId, plan.proposalId, first!.date, EARLY)).toBeNull();
       const next = (await plansOf(userId)).at(-1)!;
       expect(next.gone).toBeGreaterThan(0);
       expect(check({}, next).changed).toBe(true);

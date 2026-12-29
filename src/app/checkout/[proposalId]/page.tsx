@@ -14,7 +14,7 @@ import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOutOfArea } from "@/lib/offers";
 import { getRights } from "@/lib/orders";
 import { getPreferences, getTaps, listAllergens } from "@/lib/preferences";
-import { isMeal, sameSlot } from "@/lib/planner";
+import { isMeal } from "@/lib/planner";
 import { findReplacements, getCurrentPlan, getNewestId } from "@/lib/proposals";
 import { getCheckoutSettings } from "@/lib/settings";
 import { ReplaceButton } from "../replace-button";
@@ -33,20 +33,20 @@ function Groups({ review, names, m }: { review: Review; names: Map<string, strin
         <p className="muted">{m.checkout.receive(group.method, m.orders.window(group.start, group.end))}</p>
       </div>
       <ul className={styles.rows}>
-        {group.lines.map(({ date, mealTime, dish, problem }, i) => (
+        {group.lines.map(({ date, dish, problem }, i) => (
           <li key={i}>
             <MealImage src={dish.image} width={64} />
             <div className={styles.text}>
               <Link href={`/items/${dish.id}`}>{dish.name}</Link>
               <div className="muted">
-                <p>{m.orders.eatAt(date, mealTime)}</p>
+                <p>{m.orders.eatAt(date)}</p>
                 <p>{m.item.work(dish)}</p>
                 <p>{m.checkout.allergens(m.list(dish.allergens.map((id) => names.get(id) ?? id)))}</p>
                 <p>{m.orders.consumeBy(m.dateTime(dish.consumeBy))}</p>
               </div>
               {problem && (
                 <p className={styles.warning}>
-                  {problem === "day" ? m.checkout.wrongDay({ date, mealTime }, dish) : m.checkout.problems[problem]}
+                  {problem === "day" ? m.checkout.wrongDay(date, dish) : m.checkout.problems[problem]}
                 </p>
               )}
             </div>
@@ -100,9 +100,9 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
   ]);
   const review = reviewPlan(plan, { ...prefs, outOfArea, rights, now });
   // A day with more dishes than a meal is changed in Orders
-  const wrong = plan.meals.filter((meal) => (isMeal(meal.dishes) || !plan.conditions.draft) &&
-    review.groups.some((g) => g.lines.some((l) => l.problem !== null && sameSlot(l, meal))));
-  const replacements = await findReplacements(prefs, plan, wrong, locale, now);
+  const wrong = plan.meals.filter((meal) => isMeal(meal.dishes) &&
+    review.groups.some((g) => g.lines.some((l) => l.problem !== null && l.date === meal.date)));
+  const replacements = await findReplacements(prefs, plan, wrong.map((meal) => meal.date), locale, now);
   const names = new Map(allergens.map(({ id, name }) => [id, name]));
   const from = plan.conditions.draft ? "/orders" : `/chat#${plan.groupId}`;
   const status = review.blocked || plan.meals.length === 0 ? "blocked"
@@ -119,16 +119,16 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
           <section className="card">
             <h2 className={styles.head}>{m.checkout.replacements}</h2>
             <ul className={styles.rows}>
-              {wrong.map(({ date, mealTime }) => {
-                const other = replacements.find((r) => sameSlot(r, { date, mealTime }));
+              {wrong.map(({ date }) => {
+                const other = replacements.find((r) => r.date === date);
                 const name = other ? m.list(other.dishes.map((d) => d.name)) : "";
                 return (
-                  <li key={`${date} ${mealTime}`} className={styles.replacement}>
+                  <li key={date} className={styles.replacement}>
                     <div className={styles.text}>
-                      <p className="muted">{m.orders.eatAt(date, mealTime)}</p>
+                      <p className="muted">{m.orders.eatAt(date)}</p>
                       {other ? <p><b>{name}</b> {m.yen(other.price)}</p> : <p>{m.checkout.noReplacement}</p>}
                     </div>
-                    {other && <ReplaceButton proposalId={proposalId} slot={{ date, mealTime }} offerIds={other.dishes.map((d) => d.id)} name={name} />}
+                    {other && <ReplaceButton proposalId={proposalId} date={date} offerIds={other.dishes.map((d) => d.id)} name={name} />}
                   </li>
                 );
               })}
@@ -141,8 +141,8 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
             <p>{m.checkout.changed(m.yen(review.proposedTotal), m.yen(review.total))}</p>
           </div>
         )}
-        {review.duplicates.map(({ date, mealTime }) => (
-          <p key={`${date} ${mealTime}`} className={styles.warning}>{m.checkout.duplicate(date, mealTime)}</p>
+        {review.duplicates.map((date) => (
+          <p key={date} className={styles.warning}>{m.checkout.duplicate(date)}</p>
         ))}
         <Groups review={review} names={names} m={m} />
         {review.needsAddress && (

@@ -2,8 +2,8 @@ import Link from "next/link";
 import { allergensPath } from "@/app/me/allergens/path";
 import { MealImage } from "@/components/cards/meal-row";
 import type { Messages } from "@/lib/i18n/messages";
-import { allSlots, type OrderDraft } from "@/lib/order-draft";
-import { misfitOf, sameSlot } from "@/lib/planner";
+import { allDates, type OrderDraft } from "@/lib/order-draft";
+import { misfitOf } from "@/lib/planner";
 import type { Allergen, Offer, Plan, Preferences } from "@/lib/types";
 import { dropPlan, usePlan } from "./actions";
 import styles from "./orders.module.css";
@@ -56,7 +56,7 @@ export function DecideView({ draft, plans, prefs, allergens, top, m }: {
     );
   }
   const { weekStart, weeks, meals, liked, gone } = draft;
-  const all = allSlots(weekStart);
+  const all = allDates(weekStart);
   const misfit = (offer: Offer | null): Dish["misfit"] => {
     const problem = offer && misfitOf(offer, prefs);
     if (!problem) return null;
@@ -66,14 +66,14 @@ export function DecideView({ draft, plans, prefs, allergens, top, m }: {
   };
   // What can be chosen comes first
   const rank = (dish: { closed: boolean; misfit: unknown }) => (dish.closed ? 2 : dish.misfit ? 1 : 0);
-  const slots = draft.slots.length > 0 ? draft.slots : all;
+  const dates = draft.dates.length > 0 ? draft.dates : all;
   return (
     <WeekEditor all={all} weekStart={weekStart} weeks={weeks} canUndo={draft.canUndo} top={top} notice={gone > 0 ? m.checkout.gone(gone) : null}
       liked={liked.map(({ menuId, name, image, price, role, offer }) => ({ menuId, name, image, price, extra: isExtra(role), closed: offer === null, misfit: misfit(offer) }))
         .sort((a, b) => rank(a) - rank(b))}
-      days={slots.map((slot) => ({
-        slot,
-        dishes: meals.find((meal) => sameSlot(meal, slot))?.dishes.map((dish) =>
+      days={dates.map((date) => ({
+        date,
+        dishes: meals.find((meal) => meal.date === date)?.dishes.map((dish) =>
           ({ menuId: dish.menuId, name: dish.name, image: dish.image, price: dish.price, extra: isExtra(dish.role), misfit: misfit(dish) })) ?? [],
       }))}>
       {saved}

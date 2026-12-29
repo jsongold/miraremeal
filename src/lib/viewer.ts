@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { getUser } from "./auth";
+import { daysOf } from "./budget";
 import { DEFAULT_LOCALE } from "./i18n/locales";
 import { getPreferences, listAreas } from "./preferences";
 import { needsRegistration } from "./registration";
@@ -14,5 +15,5 @@ export async function getViewer(): Promise<{ userId: string | null; prefs: Prefe
   const saved = user && (await getPreferences(user.id));
   if (saved) return { userId: user.id, prefs: saved, answered: true };
   const [{ initial }, [area]] = await Promise.all([getPreferenceSettings(), listAreas(DEFAULT_LOCALE)]);
-  return { userId: user?.id ?? null, prefs: { ...initial, receive: [], areaId: area?.id ?? "" }, answered: false };
+  return { userId: user?.id ?? null, prefs: { ...initial, days: daysOf(initial), receive: [], areaId: area?.id ?? "" }, answered: false };
 }
