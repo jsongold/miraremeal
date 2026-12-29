@@ -110,6 +110,8 @@ export type SearchConditions = PanelConditions & {
   taste?: Taste;
   /** The order in Orders, which the person filled. It has no message, so it never counts as a suggestion */
   draft?: true;
+  /** The version of the order before the last change, to undo to. null was an empty week, and without it there is nothing to undo */
+  previous?: string | null;
 };
 
 /** Settings for building plans (planning:<name> in settings) */

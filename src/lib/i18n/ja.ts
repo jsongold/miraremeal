@@ -345,6 +345,7 @@ export const ja = {
     include: { pickup: "店舗も含める", delivery: "配送も含める" } as Record<Method, string>,
     excludedWhy: (names: string) => `除いているアレルゲン（${names}）を含むので、選べません。`,
     misfits: (count: number) => `合わない${count}品を替えるか外してください。`,
+    undo: "元に戻す",
     auto: "自動",
     placeAll: "自動で並べる",
     dayWith: (day: DateString, meal: MealTime, names: string) => `${date(day)}の${mealTimes[meal]}${names ? `、今は${names}` : ""}`,

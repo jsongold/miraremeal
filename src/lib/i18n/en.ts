@@ -319,6 +319,7 @@ export const en: Messages = {
     include: { pickup: "Include pickup", delivery: "Include delivery" },
     excludedWhy: (names) => `It contains an allergen you leave out (${names}), so you cannot choose it.`,
     misfits: (n) => `Change or remove ${count(n, "item")} that ${n === 1 ? "does" : "do"} not fit.`,
+    undo: "Undo",
     auto: "Auto",
     placeAll: "Auto-place liked dishes",
     dayWith: (day, meal, names) => `${date(day)} ${mealNames[meal]}${names ? `, now ${names}` : ""}`,

@@ -28,7 +28,8 @@ type Draft = {
   /** Menus the shops stopped offering */
   gone: string[];
 };
-type Next = Pick<Draft, "weekStart" | "conditions" | "meals"> & { reprice?: boolean };
+/** back is what undo goes to afterwards. Without it, that is the order before this change */
+type Next = Pick<Draft, "weekStart" | "conditions" | "meals"> & { reprice?: boolean; back?: string | null | undefined };
 type Row = { proposalId: string; groupId: string; version: number; weekStart: DateString; conditions: Stored<SearchConditions>; shipping: number };
 
 /** noDay means that no liked dish fits an empty day */
@@ -44,8 +45,11 @@ const currentRow = (userId: string, sql: Pick<ReturnType<typeof db>, "unsafe"> =
   where user_id = $1 and status = 'proposed' and conditions ->> 'draft' = 'true'
   order by created_at desc, id limit 1`, [userId]);
 
-async function readDraft(userId: string, locale: Locale): Promise<(Draft & Pick<Row, "groupId">) | null> {
-  const [row] = await currentRow(userId);
+/** The current order, or an earlier version of it */
+async function readDraft(userId: string, locale: Locale, version?: string): Promise<(Draft & Pick<Row, "groupId">) | null> {
+  const [row] = version === undefined ? await currentRow(userId) : await db()<Row[]>`
+    select id as proposal_id, group_id, version, week_start::text as week_start, conditions, shipping from proposals
+    where id = ${version} and user_id = ${userId} and conditions ->> 'draft' = 'true'`;
   if (!row) return null;
   const lines = await db()<(MealSlot & { offerId: string; menuId: string; price: number })[]>`
     select l.offer_id, o.menu_id, l.price, l.eat_date::text as date, l.meal_time
@@ -74,10 +78,13 @@ export type OrderDraft = {
   /** How many dishes the shops stopped offering since they were put in */
   gone: number;
   liked: LikedItem[];
+  canUndo: boolean;
   subtotal: number;
   shipping: number;
 };
 
+/** An order that was emptied has no week of its own */
+const isStarted = (draft: Draft | null): draft is Draft => draft !== null && draft.meals.length + draft.gone.length > 0;
 const firstWeek = (now: Date) => addDays(mondayOf(jstDate(now)), 7);
 const weeksFrom = (now: Date) => Array.from({ length: WEEKS_AHEAD }, (_, i) => addDays(firstWeek(now), 7 * i));
 const key = ({ date, mealTime }: MealSlot) => `${date} ${mealTime === "lunch" ? 0 : 1}`;
@@ -89,7 +96,7 @@ export const allSlots = (weekStart: DateString): MealSlot[] =>
 export async function getDraft(userId: string, prefs: Preferences, locale: Locale, now = new Date()): Promise<OrderDraft> {
   let draft = await readDraft(userId, locale);
   // A week that has begun moves to the next one that can be ordered
-  if (draft && draft.weekStart < firstWeek(now)) {
+  if (isStarted(draft) && draft.weekStart < firstWeek(now)) {
     await setWeek(userId, prefs, draft.weekStart, now);
     draft = await readDraft(userId, locale);
   }
@@ -100,12 +107,12 @@ export async function getDraft(userId: string, prefs: Preferences, locale: Local
   }
   const liked = await getLikedItems(userId, prefs, locale, now);
   const meals = draft?.meals ?? [];
-  const weekStart = draft?.weekStart
-    ?? pickWeek(await findPickable(prefs, now), liked.map((item) => item.menuId), prefs, now);
+  const weekStart = isStarted(draft) ? draft.weekStart
+    : pickWeek(await findPickable(prefs, now), liked.map((item) => item.menuId), prefs, now);
   const wanted = wantedSlots(prefs, weekStart);
   const others = meals.filter((meal) => !wanted.some((slot) => sameSlot(slot, meal)));
   return {
-    proposalId: draft?.proposalId ?? null, weekStart, weeks: weeksFrom(now), meals, gone: draft?.gone.length ?? 0, liked,
+    proposalId: meals.length > 0 ? draft!.proposalId : null, weekStart, canUndo: draft?.conditions.previous !== undefined, weeks: weeksFrom(now), meals, gone: draft?.gone.length ?? 0, liked,
     slots: [...wanted, ...others.map(({ date, mealTime }) => ({ date, mealTime }))].sort((a, b) => (key(a) < key(b) ? -1 : 1)),
     subtotal: meals.reduce((sum, meal) => sum + mealPrice(meal), 0), shipping: shippingOf(meals),
   };
@@ -115,11 +122,11 @@ export async function getDraft(userId: string, prefs: Preferences, locale: Local
 
 /** Stores a change as a new version. If something else changed the order meanwhile, decides again on the new one */
 async function change(
-  userId: string, now: Date, decide: (draft: Draft | null) => Next | DraftFailure | null,
+  userId: string, now: Date, decide: (draft: Draft | null) => Next | DraftFailure | null | Promise<Next | DraftFailure | null>,
 ): Promise<DraftFailure | null> {
   for (let i = 0; i < ATTEMPTS; i++) {
     const draft = await readDraft(userId, DEFAULT_LOCALE);
-    const next = decide(draft);
+    const next = await decide(draft);
     if (next === null || typeof next === "string") return next;
     const stored = await db().begin(async (tx) => {
       // One change at a time per user, also when there is no order yet
@@ -127,15 +134,15 @@ async function change(
       const [current] = await currentRow(userId, tx);
       if (current?.proposalId !== draft?.proposalId) return false;
 
-      const { weekStart, conditions, reprice } = next;
+      const { weekStart, reprice } = next;
+      const conditions = { ...next.conditions, previous: "back" in next ? next.back : draft?.proposalId ?? null };
       const meals = next.meals.filter((meal) => meal.dishes.length > 0).map((meal) =>
         ({ ...meal, price: mealPrice(meal), score: 0, reason: null }));
       let shipping = shippingOf(meals);
       // The order review reports what the shops changed, so an unchanged delivery keeps its old fee
       if (draft && !reprice && shippingOf(draft.meals) === shipping) ({ shipping } = draft);
       const version = { groupId: current?.groupId ?? randomUUID(), source: "panel", weekStart, conditions, meals, shipping } as const;
-      if (current && meals.length > 0) await addVersion(tx, userId, now, current.proposalId, version);
-      else if (current) await tx`update proposals set status = 'superseded' where id = ${current.proposalId}`;
+      if (current) await addVersion(tx, userId, now, current.proposalId, version);
       else if (meals.length > 0) await insertProposal(tx, userId, now, { ...version, version: 1, savedAt: null });
       if (draft && !reprice && meals.length > 0) {
         const [created] = await currentRow(userId, tx);
@@ -201,7 +208,7 @@ async function edit(
 ): Promise<DraftFailure | null> {
   const offers = await findPickable(prefs, now);
   return change(userId, now, (draft) => {
-    const week = draft?.weekStart ?? weekStart ?? pickWeek(offers, likes, prefs, now);
+    const week = (isStarted(draft) ? draft.weekStart : weekStart) ?? pickWeek(offers, likes, prefs, now);
     const conditions = conditionsOf(prefs);
     const meals = work({ draft: { weekStart: week, meals: draft?.meals ?? [], conditions }, offers, seat: seatIn(offers, week) });
     return meals === null || typeof meals === "string" ? meals : { weekStart: week, conditions, meals };
@@ -269,14 +276,16 @@ export async function setWeek(
 ): Promise<DraftFailure | null> {
   const offers = await findPickable(prefs, now);
   return change(userId, now, (draft) => {
-    if (!draft) return null;
-    const week = weeksFrom(now).includes(weekStart) ? weekStart : pickWeek(offers, menusOf(draft.meals), prefs, now);
+    if (!isStarted(draft)) return null;
+    const isOpen = weeksFrom(now).includes(weekStart);
+    const week = isOpen ? weekStart : pickWeek(offers, menusOf(draft.meals), prefs, now);
     const seat = seatIn(offers, week);
     const meals = draft.meals.map(({ date, mealTime, dishes }): Meal => {
       const slot = { date: addDays(week, weekdayOf(date)), mealTime };
       return { ...slot, dishes: dishes.map((dish) => seat(dish.menuId, slot, week === draft.weekStart ? dish : undefined) ?? dish) };
     });
-    return { weekStart: week, conditions: conditionsOf(prefs), meals };
+    // Leaving a week that has begun is not a change of the person
+    return { weekStart: week, conditions: conditionsOf(prefs), meals, ...(!isOpen && { back: draft.conditions.previous }) };
   });
 }
 
@@ -292,13 +301,35 @@ async function refit(userId: string, prefs: Preferences, now: Date): Promise<Dra
       changed ||= Boolean(other);
       return other || dish;
     }) }));
-    return changed ? { ...draft, meals } : null;
+    return changed ? { ...draft, meals, back: draft.conditions.previous } : null;
+  });
+}
+
+/**
+ * Takes the last change back, one more each time. Dishes the shops stopped do not come back,
+ * and dishes of a week that can no longer be ordered come back on the same weekdays of one that can.
+ */
+export async function undo(userId: string, prefs: Preferences, now = new Date()): Promise<DraftFailure | null> {
+  const offers = await findPickable(prefs, now);
+  return change(userId, now, async (draft) => {
+    const version = draft?.conditions.previous;
+    if (!draft || version === undefined) return "stale";
+    const target = version === null ? null : await readDraft(userId, DEFAULT_LOCALE, version);
+    if (!target) return { ...draft, meals: [], back: undefined };
+    const isOpen = weeksFrom(now).includes(target.weekStart);
+    const week = isOpen ? target.weekStart : pickWeek(offers, menusOf(target.meals), prefs, now);
+    const seat = seatIn(offers, week);
+    const meals = target.meals.map(({ date, mealTime, dishes }): Meal => {
+      const slot = { date: addDays(week, weekdayOf(date)), mealTime };
+      return { ...slot, dishes: dishes.flatMap((dish) => seat(dish.menuId, slot, isOpen ? dish : undefined) ?? []) };
+    });
+    return { weekStart: week, conditions: conditionsOf(prefs), meals, back: target.conditions.previous };
   });
 }
 
 /** Accepts the current prices and fees */
 export const repriceDraft = (userId: string, now = new Date()) =>
-  change(userId, now, (draft) => draft && { ...draft, reprice: true });
+  change(userId, now, (draft) => draft && { ...draft, reprice: true, back: draft.conditions.previous });
 
 /**
  * Adds meals already on days, as Plan does. A meal whose main already had a day is not added again.

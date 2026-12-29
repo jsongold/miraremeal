@@ -288,6 +288,79 @@ describe("order draft", () => {
       expect(await methods(PREFS)).toEqual(["delivery"]);
       expect(await methods(pickup)).toEqual(["pickup"]);
       expect(await problems(pickup)).toEqual({ blocked: false, of: [null] });
+      // It is not a change of the person, so undo still takes back the placing
+      expect(await draft.undo(userId, pickup, EARLY)).toBeNull();
+      expect(await methods(pickup)).toEqual([]);
+    });
+  });
+
+  describe("undo", () => {
+    const undo = () => draft.undo(userId, PREFS, EARLY);
+
+    it("takes back every kind of change, one after the other, and leaves the likes alone", async () => {
+      await like(fresh[0]!, fresh[1]!, fresh[2]!);
+      const states = [await days()];
+      const planned = (await offerOn(fresh[3]!, lunch(2)));
+      for (const change of [
+        () => place(fresh[0]!, lunch(0)),
+        () => place(fresh[1]!, lunch(0)),
+        () => draft.moveDay(userId, PREFS, lunch(0), lunch(1), EARLY),
+        () => draft.fillWeek(userId, PREFS, EARLY),
+        () => draft.takeOff(userId, lunch(1), undefined, EARLY),
+        () => draft.takeOff(userId, lunch(0), undefined, EARLY),
+        () => draft.takeOff(userId, lunch(2), undefined, EARLY),
+        () => draft.addPlaced(userId, PREFS, [{ slot: lunch(2), offerIds: [planned] }], EARLY),
+        () => draft.setWeek(userId, PREFS, addDays(MONDAY, 7), EARLY),
+      ]) {
+        expect(await change()).toBeNull();
+        states.push(await days());
+      }
+      const before = await likes();
+      for (const state of states.reverse().slice(1)) {
+        expect((await get()).canUndo).toBe(true);
+        expect(await undo()).toBeNull();
+        expect(await days()).toEqual(state);
+      }
+      expect((await get()).canUndo).toBe(false);
+      expect(await undo()).toBe("stale");
+      expect(await likes()).toEqual(before);
+      // Goes on from there
+      await draft.fillWeek(userId, PREFS, EARLY);
+      expect(await days()).toHaveLength(3);
+      await undo();
+      expect(await days()).toEqual([]);
+    });
+
+    it("brings back neither a dish the shop stopped nor a week that is over", async () => {
+      await like(fresh[0]!, fresh[1]!);
+      await place(fresh[0]!, lunch(0));
+      await place(fresh[1]!, lunch(1));
+      await draft.takeOff(userId, lunch(0), undefined, EARLY);
+      await db()`update menus set status = 'stopped' where id = ${fresh[0]!}`;
+      try {
+        await undo();
+        expect(await days()).toEqual([[lunch(1).date, fresh[1]]]);
+      } finally {
+        await db()`update menus set status = 'published' where id = ${fresh[0]!}`;
+      }
+      const later = new Date(EARLY.getTime() + 7 * 24 * 60 * 60 * 1000);
+      expect((await draft.getDraft(userId, PREFS, "ja", later)).weekStart > MONDAY).toBe(true);
+      expect(await draft.undo(userId, PREFS, later)).toBeNull();
+      expect((await draft.getDraft(userId, PREFS, "ja", later)).weekStart > MONDAY).toBe(true);
+    });
+
+    it("never reaches the order of someone else", async () => {
+      await like(fresh[0]!);
+      await place(fresh[0]!, lunch(0));
+      const { proposalId } = await get();
+      const other = await newUser();
+      expect(await draft.undo(other, PREFS, EARLY)).toBe("stale");
+      await saved.setLike(other, fresh[1]!, true);
+      await draft.placeDish(other, PREFS, fresh[1]!, lunch(0), EARLY);
+      await db()`update proposals set conditions = conditions || ${db().json({ previous: proposalId })} where user_id = ${other}`;
+      await draft.undo(other, PREFS, EARLY);
+      expect((await draft.getDraft(other, PREFS, "ja", EARLY)).meals).toEqual([]);
+      expect(await days()).toEqual([[lunch(0).date, fresh[0]]]);
     });
   });
 

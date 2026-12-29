@@ -10,7 +10,7 @@ import { addDays, weekdayOf } from "@/lib/dates";
 import { useMessages } from "@/lib/i18n/client";
 import { METHODS } from "@/lib/options";
 import type { DateString, MealSlot, Method } from "@/lib/types";
-import { changeWeek, fillRest, moveTo, place, remove } from "./actions";
+import { changeWeek, fillRest, moveTo, place, remove, takeBack } from "./actions";
 import styles from "./orders.module.css";
 
 /** Sides and staples are extra. They join a meal, everything else replaces it */
@@ -31,11 +31,11 @@ const withDay = (days: Day[], slot: MealSlot, dishes: Dish[]): Day[] =>
   [...days.filter((day) => !same(day.slot, slot)), { slot, dishes }].sort((a, b) => (keyOf(a.slot) < keyOf(b.slot) ? -1 : 1));
 
 /** The week to read on top, and below it the editor that fills one day after the other with liked dishes */
-export function WeekEditor({ days, all, liked, weekStart, weeks, notice, top, children }: {
+export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice, top, children }: {
   days: Day[];
   /** Every day and mealtime of the week, to move a meal to */
   all: MealSlot[];
-  liked: LikedDish[]; weekStart: DateString; weeks: DateString[]; notice: string | null;
+  liked: LikedDish[]; weekStart: DateString; weeks: DateString[]; canUndo: boolean; notice: string | null;
   /** Shown before the week, and children after it */
   top: React.ReactNode; children: React.ReactNode;
 }) {
@@ -175,6 +175,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, notice, top, ch
               <button type="button" className="chip" aria-label={m.takeOut(names(dishes))} onClick={() => take()}><Icon name="remove" /></button>
             </>
           )}
+          {open && <button type="button" className="chip" aria-label={m.undo} disabled={!canUndo} onClick={() => run(takeBack)}><Icon name="undo" /></button>}
           <button type="button" className={styles.fold} aria-expanded={open} aria-label={open ? m.fold : m.unfold}
             onClick={() => { setOpen(!open); setMoving(false); }}><Icon name="down" /></button>
         </div>

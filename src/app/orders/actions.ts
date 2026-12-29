@@ -6,7 +6,7 @@ import { isId, parseSlot } from "@/app/chat/ids";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
 import {
-  addPlaced, type DraftFailure, fillWeek, moveDay, placeDish, setWeek, takeOff,
+  addPlaced, type DraftFailure, fillWeek, moveDay, placeDish, setWeek, takeOff, undo,
 } from "@/lib/order-draft";
 import { getCurrentPlan, savePlan } from "@/lib/proposals";
 import type { MealSlot, Preferences } from "@/lib/types";
@@ -52,6 +52,10 @@ export async function remove(from: MealSlot, menuId: string | null): Promise<str
 
 export async function fillRest(): Promise<string | null> {
   return change(true, (userId, prefs) => fillWeek(userId, prefs));
+}
+
+export async function takeBack(): Promise<string | null> {
+  return change(true, (userId, prefs) => undo(userId, prefs));
 }
 
 export async function changeWeek(weekStart: string): Promise<string | null> {

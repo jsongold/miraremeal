@@ -67,7 +67,7 @@ export function DecideView({ draft, plans, prefs, allergens, top, m }: {
   const rank = (dish: { closed: boolean; misfit: unknown }) => (dish.closed ? 2 : dish.misfit ? 1 : 0);
   const slots = draft.slots.length > 0 ? draft.slots : all;
   return (
-    <WeekEditor all={all} weekStart={weekStart} weeks={weeks} top={top} notice={gone > 0 ? m.checkout.gone(gone) : null}
+    <WeekEditor all={all} weekStart={weekStart} weeks={weeks} canUndo={draft.canUndo} top={top} notice={gone > 0 ? m.checkout.gone(gone) : null}
       liked={liked.map(({ menuId, name, image, price, role, offer }) => ({ menuId, name, image, price, extra: isExtra(role), closed: offer === null, misfit: misfit(offer) }))
         .sort((a, b) => rank(a) - rank(b))}
       days={slots.map((slot) => ({
@@ -80,9 +80,9 @@ export function DecideView({ draft, plans, prefs, allergens, top, m }: {
   );
 }
 
-/** Whether there is anything to put together: a liked dish, or one in the week */
+/** Whether there is anything to put together: a liked dish, one in the week, or a change to take back */
 export const isStarted = (draft: OrderDraft | null): draft is OrderDraft =>
-  draft !== null && (draft.meals.length > 0 || draft.liked.length > 0 || draft.gone > 0);
+  draft !== null && (draft.meals.length > 0 || draft.liked.length > 0 || draft.gone > 0 || draft.canUndo);
 
 /** Total and the way to the order review */
 export function DecideFooter({ draft, prefs, allergens, m }: {

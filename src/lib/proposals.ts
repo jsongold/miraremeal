@@ -114,6 +114,8 @@ export async function insertProposal(
     on conflict do nothing
     returning id`;
   if (!created) return null;
+  // Only an order can be empty
+  if (meals.length === 0) return created.id;
   await tx`insert into proposal_lines ${tx(
     meals.flatMap(({ date, mealTime, dishes, score, reason }) =>
       dishes.map((dish, position) => ({
@@ -196,7 +198,8 @@ async function revise(
     };
     await tx`update proposals set status = 'superseded' where id = ${proposalId}`;
     const created = await insertProposal(tx, userId, now, {
-      ...plan, meals, shipping, version: locked.version + 1, savedAt: locked.savedAt,
+      ...plan, conditions: plan.conditions.draft ? { ...plan.conditions, previous: proposalId } : plan.conditions,
+      meals, shipping, version: locked.version + 1, savedAt: locked.savedAt,
     });
     await keepReports(tx, plan, created!);
     await addEvent(tx, created!, action, now, { found: true, ...change, ...note });
