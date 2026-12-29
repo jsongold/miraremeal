@@ -64,11 +64,11 @@ describe("saved items and rights", () => {
   const EARLY = new Date(`${addDays(MONDAY, -5)}T09:00:00+09:00`);
   const PREFS: Preferences = {
     areaId: "sample", lunchDays: [0, 1, 2], dinnerDays: [], mealBudget: 1200, maxEffort: "heat", priorities: [],
-    excludedAllergens: [], nutritionGoal: "balance", freshMethod: "pickup", suggestionsEnabled: false,
+    excludedAllergens: [], nutritionGoal: "balance", receive: [], suggestionsEnabled: false,
   };
   const CONDITIONS: PanelConditions = {
     mode: "plan", lunchDays: [0, 1, 2], dinnerDays: [], budget: 1200, kinds: [], goal: "balance", maxEffort: "heat",
-    priorities: [], method: "any",
+    priorities: [],
   };
   let db: typeof Db;
   let proposals: typeof Proposals;
@@ -105,16 +105,16 @@ describe("saved items and rights", () => {
     expect(item).toMatchObject({ menuId: menu!.menuId, offer: { menuId: menu!.menuId } });
     expect(await saved.getLikedItems(await newUser(), PREFS, "ja", EARLY)).toEqual([]);
 
-    // An item that now has an excluded allergen stays, but is marked as not orderable
+    // An item that now has an excluded allergen stays, but says so
     const [excluded] = await saved.getLikedItems(userId, { ...PREFS, excludedAllergens: menu!.allergens }, "ja", EARLY);
-    expect(excluded!.offer).toBeNull();
+    expect(excluded!.misfit).toBe("excluded");
 
     expect(await saved.setLike(userId, menu!.menuId, false)).toBe(true);
     expect(await saved.getLikedItems(userId, PREFS, "ja", EARLY)).toEqual([]);
   });
 
   it("lists only saved plans", async () => {
-    await storePlan(userId, PREFS, { ...CONDITIONS, freshMethod: PREFS.freshMethod }, EARLY);
+    await storePlan(userId, PREFS, CONDITIONS, EARLY);
     expect(await proposals.getSavedPlans(userId, "ja")).toEqual([]);
     const [entry] = await storedPlans(userId);
     expect(await proposals.savePlan(userId, entry!.proposalId, true, EARLY)).toBeNull();

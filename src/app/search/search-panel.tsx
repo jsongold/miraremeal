@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/icon";
 import { useMessages } from "@/lib/i18n/client";
-import { EFFORTS, PANEL_METHODS } from "@/lib/options";
+import { EFFORTS } from "@/lib/options";
 import { FOODS, NO_CONDITIONS, queryString, type SearchQuery, type SearchSettings, SORTS, STORAGES } from "@/lib/search";
 import type { EffortOption, LevelOption } from "@/lib/types";
 import styles from "./search.module.css";
@@ -12,7 +12,7 @@ import styles from "./search.module.css";
 const TYPING_PAUSE = 300;
 const FIELDS = ["level", "price", "text", "more"] as const;
 /** Conditions behind the last field */
-const MORE = ["effort", "minutes", "method", "storage", "kcal", "protein", "salt"] as const;
+const MORE = ["effort", "minutes", "storage", "kcal", "protein", "salt"] as const;
 
 function Select<T extends string | number>({ label, value, options, onPick }: {
   label: string;
@@ -78,8 +78,6 @@ export function SearchPanel({ query: stored, settings, prices, levels, efforts, 
           options={[any, ...EFFORTS.map((id) => [id, m.upTo(efforts.find((e) => e.id === id)?.name ?? id)] as const)]} />;
       case "minutes":
         return <Select {...props} value={query.minutes} options={limits(settings.minutes, (v) => m.upTo(m.minutes(v)))} />;
-      case "method":
-        return <Select {...props} value={query.method} options={PANEL_METHODS.map((w) => [w, m.methods[w]] as const)} />;
       case "storage":
         return <Select {...props} value={query.storage}
           options={[any, ...STORAGES.map((s) => [s, messages.item.storages[s]] as const)]} />;

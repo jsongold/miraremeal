@@ -44,12 +44,11 @@ describe("order review", () => {
   const EARLY = new Date(`${addDays(MONDAY, -5)}T09:00:00+09:00`);
   const PREFS: Preferences = {
     areaId: "sample", lunchDays: [0, 1, 2], dinnerDays: [], mealBudget: 1200, maxEffort: "heat", priorities: [],
-    excludedAllergens: [], nutritionGoal: "balance", freshMethod: "delivery", suggestionsEnabled: true,
+    excludedAllergens: [], nutritionGoal: "balance", receive: ["delivery"], suggestionsEnabled: true,
   };
   const CONDITIONS: SearchConditions = {
-    freshMethod: PREFS.freshMethod,
     mode: "plan", lunchDays: [0, 1, 2], dinnerDays: [], budget: 1200, kinds: [], goal: "balance", maxEffort: "heat",
-    priorities: [], method: "delivery",
+    priorities: [],
   };
   let db: typeof Db;
   let auth: typeof Auth;
@@ -61,7 +60,7 @@ describe("order review", () => {
   let plan: Plan;
   const plansOf = (id: string) => storedPlans(id);
   const check = (over: Partial<Parameters<typeof reviewPlan>[1]> = {}, of = plan) =>
-    reviewPlan(of, { excludedAllergens: [], outOfArea: new Set(), rights: [], now: EARLY, ...over });
+    reviewPlan(of, { excludedAllergens: [], receive: [], outOfArea: new Set(), rights: [], now: EARLY, ...over });
 
   beforeAll(async () => {
     if (existsSync(".env.local")) process.loadEnvFile(".env.local");

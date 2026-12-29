@@ -50,7 +50,10 @@
   .fields > :not(.tabs):not([data-shown]), .fields > * > span, .fields summary { display: none; }
 }
 
-.allergens { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 4px; color: var(--muted); font-size: 13px; line-height: 18px; }
+.saved { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.saved > div { display: flex; flex: none; gap: 4px; }
+.saved button { padding: 0 8px; }
+.allergens { display: flex; flex: 1; align-items: center; justify-content: flex-end; min-width: 0; min-height: 44px; padding: 0 4px; color: var(--muted); font-size: 13px; line-height: 18px; }
 .allergens span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .allergens svg { flex: none; }
 .liked { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px; }

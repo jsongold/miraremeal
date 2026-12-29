@@ -18,13 +18,12 @@ const NOW = new Date(DEADLINE.getTime() - 60_000);
 const PREFS: Preferences = {
   areaId: "sample", lunchDays: [0, 1, 2, 3, 4], dinnerDays: [], mealBudget: 900,
   maxEffort: "heat", priorities: [],
-  excludedAllergens: ["shrimp"], nutritionGoal: "protein", freshMethod: "pickup", suggestionsEnabled: true,
+  excludedAllergens: ["shrimp"], nutritionGoal: "protein", receive: [], suggestionsEnabled: true,
 };
 const NO_TAPS: Taps = { levels: [], kinds: [], swapped: [], allergensAnswered: false };
 const CONDITIONS: SearchConditions = {
-  freshMethod: "pickup",
   mode: "plan", lunchDays: [0, 1, 2, 3, 4], dinnerDays: [], budget: 900, kinds: [], goal: "salt",
-  maxEffort: "none", priorities: [], method: "any",
+  maxEffort: "none", priorities: [],
 };
 
 /** Before the deadline of items that arrive on Sunday */
@@ -318,7 +317,7 @@ describe("taps", () => {
   it("puts a chosen type above the effort limit, with only the work that type needs", async () => {
     const { findWeekOffers } = await import("@/lib/offers");
     const levels = async (chosen: Level[]) => [...new Set((await findWeekOffers(PREFS,
-      { maxEffort: "none", method: "any", freshMethod: "pickup", taste: { likes: [], swapped: [], levels: chosen } }, MONDAY, EARLY, "ja",
+      { maxEffort: "none", taste: { likes: [], swapped: [], levels: chosen } }, MONDAY, EARLY, "ja",
     )).map((o) => o.level))].sort();
     expect([await levels([]), await levels([3]), await levels([1])]).toEqual([[4], [2, 3, 4], [1, 2, 3, 4]]);
   });
@@ -341,7 +340,7 @@ describe("taps", () => {
 describe("item details", () => {
   it("shows allergen names, ingredients and cooking steps in the item details", async () => {
     const offers = await import("@/lib/offers");
-    const all = await offers.findWeekOffers(PREFS, { maxEffort: "cook", method: "any", freshMethod: "pickup" }, MONDAY, EARLY, "en");
+    const all = await offers.findWeekOffers(PREFS, { maxEffort: "cook" }, MONDAY, EARLY, "en");
     const raw = all.find((o) => o.needsCooking)!;
     const details = await offers.getOfferDetails(raw.id, "en");
     expect(details!.cookingSteps.length).toBeGreaterThan(0);

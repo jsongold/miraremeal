@@ -88,8 +88,6 @@ export function weeklyConditions(
     goal: prefs.nutritionGoal,
     maxEffort: prefs.maxEffort,
     priorities: prefs.priorities,
-    method: "any",
-    freshMethod: prefs.freshMethod,
     taste: { likes, swapped, levels },
   };
 }

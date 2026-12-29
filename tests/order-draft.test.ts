@@ -24,7 +24,7 @@ const MONDAY = addDays(mondayOf(jstDate(new Date())), 7);
 const EARLY = new Date(`${addDays(MONDAY, -5)}T09:00:00+09:00`);
 const PREFS: Preferences = {
   areaId: "sample", lunchDays: [0, 1, 2], dinnerDays: [], mealBudget: 1200, maxEffort: "heat", priorities: [],
-  excludedAllergens: [], nutritionGoal: "balance", freshMethod: "delivery", suggestionsEnabled: true,
+  excludedAllergens: [], nutritionGoal: "balance", receive: ["delivery"], suggestionsEnabled: true,
 };
 const lunch = (day: number): MealSlot => ({ date: addDays(MONDAY, day), mealTime: "lunch" });
 
@@ -141,7 +141,7 @@ describe("order draft", () => {
       expect(await place(fresh[0]!, lunch(1))).toBeNull();
       const { proposalId } = await get();
       const plan = (await proposals.getCurrentPlan(userId, proposalId!, "ja"))!;
-      const review = reviewPlan(plan, { excludedAllergens: [], outOfArea: new Set(), rights: [], now: EARLY });
+      const review = reviewPlan(plan, { excludedAllergens: [], receive: [], outOfArea: new Set(), rights: [], now: EARLY });
       expect(review.groups[0]!.lines[0]).toMatchObject({ ...lunch(1), problem: "day" });
       const [other] = await proposals.findReplacements(PREFS, plan, [lunch(1)], "ja", EARLY);
       expect(await proposals.replaceMeal(userId, PREFS, proposalId!, lunch(1), other!.dishes.map((d) => d.id), EARLY)).toBeNull();
@@ -218,11 +218,77 @@ describe("order draft", () => {
     await place(main, lunch(0));
     await place(main, lunch(1));
     const plan = (await proposals.getCurrentPlan(userId, (await get()).proposalId!, "ja"))!;
-    const checks = { excludedAllergens: [], outOfArea: new Set<string>(), rights: [], now: EARLY };
+    const checks = { excludedAllergens: [], receive: [], outOfArea: new Set<string>(), rights: [], now: EARLY };
     expect(reviewPlan(plan, checks)).toMatchObject({ blocked: false, subtotal: plan.meals.reduce((sum, m) => sum + m.price, 0) });
     plan.meals.forEach((meal) => { meal.dishes[0]!.remaining = 1; });
     const lines = reviewPlan(plan, checks).groups.flatMap((group) => group.lines);
     expect(lines.map((line) => line.problem)).toEqual(["soldOut", "soldOut"]);
+  });
+
+  describe("the receiving condition", () => {
+    const either = { ...PREFS, receive: [] };
+    const pickup: Preferences = { ...PREFS, receive: ["pickup"] };
+    const methods = async (prefs: Preferences) =>
+      (await draft.getDraft(userId, prefs, "ja", EARLY)).meals.flatMap((meal) => meal.dishes.map((dish) => dish.method));
+    const problems = async (prefs: Preferences) => {
+      const { proposalId } = await draft.getDraft(userId, prefs, "ja", EARLY);
+      const plan = (await proposals.getCurrentPlan(userId, proposalId!, "ja"))!;
+      const review = reviewPlan(plan, { ...prefs, outOfArea: new Set(), rights: [], now: EARLY });
+      return { blocked: review.blocked, of: review.groups.flatMap((group) => group.lines.map((line) => line.problem)) };
+    };
+
+    it("is saved for guests and members, apart from the taps in Plan", async () => {
+      const { getPreferences, getTaps, savePreferences, saveTaps, NO_TAPS } = await import("@/lib/preferences");
+      const { id: memberId } = (await db()<{ id: string }[]>`
+        insert into profiles (email) values (${`${crypto.randomUUID()}@example.com`}) returning id`)[0]!;
+      for (const id of [userId, memberId]) {
+        await savePreferences(id, PREFS);
+        await saveTaps(id, { ...NO_TAPS, levels: [4] });
+        await savePreferences(id, pickup);
+        expect([(await getPreferences(id))!.receive, (await getTaps(id)).levels]).toEqual([["pickup"], [4]]);
+      }
+      // Rows from before have none, which means both
+      await db()`update preferences set taps = '{}' where user_id = ${userId}`;
+      expect((await getPreferences(userId))!.receive).toEqual([]);
+    });
+
+    it("limits what is found, what Plan suggests and what is placed", async () => {
+      const { findWeekOffers } = await import("@/lib/offers");
+      const { planWeek, NOTHING_PICKED } = await import("@/lib/chat");
+      const { NO_TAPS } = await import("@/lib/preferences");
+      for (const way of ["pickup", "delivery"] as const) {
+        const prefs = { ...PREFS, receive: [way] };
+        const found = await findWeekOffers(prefs, { maxEffort: "cook" }, MONDAY, EARLY, "ja");
+        const { meals } = await planWeek(prefs, NO_TAPS, NOTHING_PICKED, "ja", EARLY);
+        for (const dishes of [found, meals.flatMap((meal) => meal.dishes)]) {
+          expect([...new Set(dishes.map((dish) => dish.method))]).toEqual([way]);
+        }
+      }
+      await like(main, fresh[0]!);
+      const liked = await saved.getLikedItems(userId, pickup, "ja", EARLY);
+      expect(Object.fromEntries(liked.map((item) => [item.menuId, item.misfit]))).toEqual({ [main]: "receive", [fresh[0]!]: null });
+      expect(await draft.placeDish(userId, pickup, main, lunch(1), EARLY)).toBe("unavailable");
+      expect(await draft.fillWeek(userId, pickup, EARLY)).toBeNull();
+      expect(await methods(pickup)).toEqual(["pickup"]);
+    });
+
+    it("keeps a placed dish that stops fitting, but the review does not let it be ordered", async () => {
+      await like(main);
+      await place(main, lunch(1));
+      expect(await problems(PREFS)).toEqual({ blocked: false, of: [null] });
+      expect(await problems(pickup)).toEqual({ blocked: true, of: ["receive"] });
+      expect(await problems(either)).toEqual({ blocked: false, of: [null] });
+      const { allergens } = (await get()).meals[0]!.dishes[0]!;
+      if (allergens.length > 0) expect(await problems({ ...either, excludedAllergens: allergens })).toEqual({ blocked: true, of: ["excluded"] });
+    });
+
+    it("receives a placed dish the other way when it can be", async () => {
+      await like(fresh[0]!);
+      await place(fresh[0]!, lunch(1));
+      expect(await methods(PREFS)).toEqual(["delivery"]);
+      expect(await methods(pickup)).toEqual(["pickup"]);
+      expect(await problems(pickup)).toEqual({ blocked: false, of: [null] });
+    });
   });
 
   it("is neither the suggestion nor a saved plan, and other people cannot change it", async () => {

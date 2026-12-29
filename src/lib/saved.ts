@@ -3,6 +3,7 @@ import { addDays, jstDate } from "./dates";
 import { db } from "./db";
 import type { Locale } from "./i18n/locales";
 import { findOffers } from "./offers";
+import { type Misfit, misfitOf } from "./planner";
 import { getSearchSettings } from "./settings";
 import type { Offer, Preferences } from "./types";
 
@@ -28,20 +29,29 @@ export async function getLikes(userId: string): Promise<string[]> {
   return rows.map((row) => row.menuId);
 }
 
-/** offer is the earliest one that can be ordered now, or null */
-export type LikedItem = { menuId: string; name: string; image: string | null; price: number; role: Offer["role"]; offer: Offer | null };
+/**
+ * offer is the earliest one that can be ordered now, or null. Without one that matches the allergens and the receiving
+ * condition, it is another one and misfit tells why
+ */
+export type LikedItem = { menuId: string; name: string; image: string | null; price: number; role: Offer["role"]; offer: Offer | null; misfit: Misfit | null };
 
 export async function getLikedItems(
   userId: string, prefs: Preferences, locale: Locale, now = new Date(),
 ): Promise<LikedItem[]> {
-  const rows = await db()<Omit<LikedItem, "offer">[]>`
+  const rows = await db()<Omit<LikedItem, "offer" | "misfit">[]>`
     select m.id as menu_id, coalesce(m.name_translations ->> ${locale}::text, m.name) as name, m.image, m.price, m.role
     from saved_items s join menus m on m.id = s.menu_id
     where s.user_id = ${userId} order by s.created_at, m.id`;
   if (rows.length === 0) return [];
   const today = jstDate(now);
   const { days } = await getSearchSettings();
-  const offers = await findOffers(prefs, { maxEffort: "cook", method: "any", freshMethod: prefs.freshMethod },
+  const offers = await findOffers({ ...prefs, excludedAllergens: [], receive: [] }, { maxEffort: "cook" },
     today, addDays(today, days + 1), now, locale);
-  return rows.map((row) => ({ ...row, offer: offers.find((o) => o.menuId === row.menuId) ?? null }));
+  // A dish with both ways of receiving comes as pickup, unless only delivery is asked for
+  const fitting = await findOffers(prefs, { maxEffort: "cook" }, today, addDays(today, days + 1), now, locale);
+  return rows.map((row) => {
+    const own = (of: Offer[]) => of.find((o) => o.menuId === row.menuId);
+    const offer = own(fitting) ?? own(offers) ?? null;
+    return { ...row, offer, misfit: offer && misfitOf(offer, prefs) };
+  });
 }

@@ -25,15 +25,15 @@ export function parsePreferences(
   const mealBudget = one(input.mealBudget, allowed.budgets);
   const maxEffort = one(input.maxEffort, allowed.efforts);
   const nutritionGoal = one(input.nutritionGoal, GOALS);
-  const freshMethod = one(input.freshMethod, METHODS);
+  const receive = pickAll(input.receive, METHODS);
   const { suggestionsEnabled } = input;
   if (
     !lunchDays || !dinnerDays || !excludedAllergens || !priorities || areaId === undefined ||
-    mealBudget === undefined || !maxEffort || !nutritionGoal || !freshMethod || typeof suggestionsEnabled !== "boolean"
+    mealBudget === undefined || !maxEffort || !nutritionGoal || !receive || typeof suggestionsEnabled !== "boolean"
   ) return "invalid";
   if (lunchDays.length + dinnerDays.length === 0) return "noDays";
   return {
-    areaId, lunchDays, dinnerDays, mealBudget, maxEffort, priorities, excludedAllergens, nutritionGoal, freshMethod,
+    areaId, lunchDays, dinnerDays, mealBudget, maxEffort, priorities, excludedAllergens, nutritionGoal, receive,
     suggestionsEnabled,
   };
 }

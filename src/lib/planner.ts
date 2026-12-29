@@ -1,6 +1,6 @@
 import { addDays } from "./dates";
 import type {
-  Meal, MealSlot, MealTime, NutritionGoal, Offer, PlanningRules, Priority, ReasonCode,
+  Meal, MealSlot, MealTime, NutritionGoal, Offer, PlanningRules, Preferences, Priority, ReasonCode,
   SearchConditions, Taste, Weekday,
 } from "./types";
 
@@ -58,6 +58,14 @@ export function weekStock(offers: Offer[], weekStart: string): Offer[] {
     ...offers.filter((o) => o.level === 4 && o.pickupDate >= weekStart && o.pickupDate < addDays(weekStart, 7)),
   ];
 }
+
+/** Why a dish does not match what the person set: it has an excluded allergen, or cannot be received that way */
+export type Misfit = "excluded" | "receive";
+export const misfitOf = (
+  { allergens, method }: Pick<Offer, "allergens" | "method">, { excludedAllergens, receive }: Pick<Preferences, "excludedAllergens" | "receive">,
+): Misfit | null =>
+  allergens.some((id) => excludedAllergens.includes(id)) ? "excluded"
+  : receive.length > 0 && !receive.includes(method) ? "receive" : null;
 
 // Properties of a meal -----------------------------------------------------
 

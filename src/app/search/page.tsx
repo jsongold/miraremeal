@@ -15,6 +15,7 @@ import { parseQuery, queryString, searchDates, searchOffers } from "@/lib/search
 import { getLikes } from "@/lib/saved";
 import { getPanelSettings, getSearchSettings } from "@/lib/settings";
 import { getViewer } from "@/lib/viewer";
+import { ReceiveChoice } from "./receive-choice";
 import { SearchPanel } from "./search-panel";
 import styles from "./search.module.css";
 
@@ -34,7 +35,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const query = parseQuery(await searchParams, settings, prices);
   const [offers, levels, efforts, excluded, likes] = await Promise.all([
     // Items delivered earlier can still be eaten, so look at receiving days from a week before
-    findOffers(prefs, { maxEffort: query.effort ?? "cook", method: query.method, freshMethod: prefs.freshMethod },
+    findOffers(prefs, { maxEffort: query.effort ?? "cook" },
       addDays(dates[0]!, -7), addDays(dates.at(-1)!, 1), now, locale),
     listLevels(locale), listEfforts(locale), loadExcludedNames(), userId ? getLikes(userId) : ([] as string[]),
   ]);
@@ -45,7 +46,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
     <>
       <h1 className={styles.hidden}>{m.title}</h1>
       {/* Other conditions start from the top of the list */}
-      <main key={conditions} className={styles.page}>
+      <main key={`${conditions} ${prefs.receive}`} className={styles.page}>
         {found.length === 0 && (
           <div className={styles.empty}>
             <p>{conditions ? m.noMatch : m.empty}</p>
@@ -74,9 +75,11 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         </ul>
       </main>
       <SearchPanel query={query} settings={settings} prices={prices} levels={levels} efforts={efforts} count={found.length}>
-        <Link className={styles.allergens} href={allergensPath()} scroll={false}>
-          <span>{m.excluded(excluded)}</span><Icon name="next" size={16} />
-        </Link>
+        <ReceiveChoice receive={prefs.receive}>
+          <Link className={styles.allergens} href={allergensPath()} scroll={false}>
+            <span>{m.excluded(excluded)}</span><Icon name="next" size={16} />
+          </Link>
+        </ReceiveChoice>
         {likes.length > 0 && (
           <Link className={styles.liked} href="/orders">
             <Icon name="heart" />{m.liked(likes.length)}<b>{m.toOrders}</b><Icon name="next" size={16} />

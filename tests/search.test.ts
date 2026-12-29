@@ -71,7 +71,7 @@ describe("Search", () => {
 describe("checking preferences", () => {
   const PREFS: Preferences = {
     areaId: "sample", lunchDays: [0, 1], dinnerDays: [], mealBudget: 6000, maxEffort: "heat", priorities: [],
-    excludedAllergens: ["egg"], nutritionGoal: "balance", freshMethod: "pickup", suggestionsEnabled: false,
+    excludedAllergens: ["egg"], nutritionGoal: "balance", receive: [], suggestionsEnabled: false,
   };
   const allowed = { budgets: [6000], areaIds: ["sample"], allergenIds: ["egg", "milk"], efforts: ["none", "heat"] as const };
   const parse = (over: object) => parsePreferences({ ...PREFS, ...over }, { ...allowed, efforts: [...allowed.efforts] });

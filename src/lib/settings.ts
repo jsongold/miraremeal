@@ -36,7 +36,7 @@ export const getPlanningRules = cache(async () =>
 );
 
 /** The preferences of someone who has not stored any */
-export type PreferenceSettings = { initial: Omit<Preferences, "areaId"> };
+export type PreferenceSettings = { initial: Omit<Preferences, "areaId" | "receive"> };
 
 export const getPreferenceSettings = cache(() => readSetting<PreferenceSettings>("preferences"));
 

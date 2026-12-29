@@ -1,12 +1,12 @@
 import { jstDate } from "./dates";
 import { isOpen, type Right } from "./order-views";
-import { canEat, mealPrice, sameSlot, shippingOf } from "./planner";
-import type { MealSlot, Offer, Plan } from "./types";
+import { canEat, mealPrice, type Misfit, misfitOf, sameSlot, shippingOf } from "./planner";
+import type { MealSlot, Offer, Plan, Preferences } from "./types";
 
-// Order review. Checks stock, prices, deadlines and allergens again right before ordering (OD-04, PR-02).
+// Order review. Checks stock, prices, deadlines, allergens and the receiving condition again right before ordering (OD-04, PR-02).
 
 /** day means it cannot be eaten on the day it was moved to */
-export type DishProblem = "excluded" | "day" | "closed" | "soldOut" | "area";
+export type DishProblem = Misfit | "day" | "closed" | "soldOut" | "area";
 export type ReviewLine = MealSlot & { dish: Offer; problem: DishProblem | null };
 
 /** Dishes from one shop that arrive in the same delivery or are picked up at the same time */
@@ -37,24 +37,22 @@ export type Review = {
   needsAddress: boolean;
 };
 
-export function reviewPlan(plan: Plan, checks: {
-  excludedAllergens: string[];
+export function reviewPlan(plan: Plan, checks: Pick<Preferences, "excludedAllergens" | "receive"> & {
   /** IDs of dishes that cannot be received in the current area */
   outOfArea: Set<string>;
   rights: Right[];
   now: Date;
 }): Review {
-  const { excludedAllergens, outOfArea, rights, now } = checks;
+  const { outOfArea, rights, now } = checks;
   const { meals } = plan;
   const dishes = meals.flatMap((meal) => meal.dishes);
   const used = Map.groupBy(dishes, (d) => d.id);
   const problemOf = (dish: Offer, slot: MealSlot): DishProblem | null =>
-    dish.allergens.some((id) => excludedAllergens.includes(id)) ? "excluded"
-    : !canEat(dish, slot) ? "day"
+    misfitOf(dish, checks) ?? (!canEat(dish, slot) ? "day"
     : dish.orderDeadline <= now ? "closed"
     : dish.remaining < used.get(dish.id)!.length ? "soldOut"
     : outOfArea.has(dish.id) ? "area"
-    : null;
+    : null);
 
   const lines = meals.flatMap(({ date, mealTime, dishes: of }) =>
     of.map((dish): ReviewLine => ({ date, mealTime, dish, problem: problemOf(dish, { date, mealTime }) })));

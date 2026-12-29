@@ -17,7 +17,7 @@ const EXTRAS_SHOWN = 3;
 async function findExtras(item: Offer, prefs: Awaited<ReturnType<typeof getViewer>>["prefs"], now: Date): Promise<Offer[]> {
   if (item.role !== "main") return [];
   const until = new Date(item.pickupStart.getTime() + DAY);
-  const offers = await findOffers(prefs, { ...prefs, method: "any" }, item.pickupDate, jstDate(until), now, await getLocale());
+  const offers = await findOffers(prefs, prefs, item.pickupDate, jstDate(until), now, await getLocale());
   const extras = new Map(offers.filter((o) => o.role === "side" || o.role === "staple").map((o) => [o.menuId, o]));
   return [...extras.values()].slice(0, EXTRAS_SHOWN);
 }

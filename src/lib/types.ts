@@ -34,8 +34,8 @@ export type Preferences = {
   priorities: Priority[];
   excludedAllergens: string[];
   nutritionGoal: NutritionGoal;
-  /** How to receive fresh meals */
-  freshMethod: Method;
+  /** The ways to receive a dish that are fine. None or both means any */
+  receive: Method[];
   suggestionsEnabled: boolean;
 };
 
@@ -97,8 +97,6 @@ export type PanelConditions = {
   goal: NutritionGoal;
   maxEffort: Effort;
   priorities: Priority[];
-  /** any prefers the saved method for fresh meals. registered uses only the saved method (for suggestions) */
-  method: Method | "any" | "registered";
 };
 
 /** likes are the dishes the person likes and swapped the ones passed over, as menu IDs. No levels means any */
@@ -108,7 +106,7 @@ export type Taste = { likes: string[]; swapped: string[]; levels: Level[] };
 export type Taps = Pick<Taste, "levels" | "swapped"> & { kinds: FoodType[]; allergensAnswered: boolean };
 
 /** Conditions for building a plan. Whatever the panel lacks comes from the preferences. Older rows have no taste, or one without swapped */
-export type SearchConditions = PanelConditions & Pick<Preferences, "freshMethod"> & {
+export type SearchConditions = PanelConditions & {
   taste?: Taste;
   /** The order in Orders, which the person filled. It has no message, so it never counts as a suggestion */
   draft?: true;

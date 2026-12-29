@@ -2,11 +2,13 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { addDays, jstDate, mondayOf, weekdayOf } from "./dates";
 import { db } from "./db";
+import { fromStored, type Stored } from "./budget";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales";
 import { findOffers, getOffers } from "./offers";
-import { canEat, mealPrice, sameSlot, shippingOf, wantedSlots, weekStock } from "./planner";
+import { canEat, mealPrice, misfitOf, sameSlot, shippingOf, wantedSlots, weekStock } from "./planner";
 import { addVersion, insertProposal } from "./proposals";
 import { getLikedItems, getLikes, type LikedItem } from "./saved";
+import { getPanelSettings } from "./settings";
 import type { DateString, Meal, MealSlot, Offer, Preferences, SearchConditions } from "./types";
 
 // The week being put together in Orders. It is one proposal with conditions.draft, so that the order review works on it
@@ -27,7 +29,7 @@ type Draft = {
   gone: string[];
 };
 type Next = Pick<Draft, "weekStart" | "conditions" | "meals"> & { reprice?: boolean };
-type Row = { proposalId: string; groupId: string; version: number; weekStart: DateString; conditions: SearchConditions; shipping: number };
+type Row = { proposalId: string; groupId: string; version: number; weekStart: DateString; conditions: Stored<SearchConditions>; shipping: number };
 
 /** noDay means that no liked dish fits an empty day */
 export type DraftFailure = "stale" | "unavailable" | "noDay";
@@ -55,7 +57,7 @@ async function readDraft(userId: string, locale: Locale): Promise<(Draft & Pick<
     return dishes.length === 0 ? [] : [{ date: own[0]!.date, mealTime: own[0]!.mealTime, dishes }];
   });
   return {
-    ...row, meals, prices: new Map(lines.map((l) => [l.menuId, l.price])),
+    ...row, conditions: fromStored(row.conditions, (await getPanelSettings()).budgets.plan), meals, prices: new Map(lines.map((l) => [l.menuId, l.price])),
     gone: lines.filter((l) => !offers.has(l.offerId)).map((l) => l.menuId),
   };
 }
@@ -89,6 +91,11 @@ export async function getDraft(userId: string, prefs: Preferences, locale: Local
   // A week that has begun moves to the next one that can be ordered
   if (draft && draft.weekStart < firstWeek(now)) {
     await setWeek(userId, prefs, draft.weekStart, now);
+    draft = await readDraft(userId, locale);
+  }
+  // A dish that can also be received the way the person now wants stays, received that way
+  if (draft?.meals.some((meal) => meal.dishes.some((dish) => misfitOf(dish, prefs) === "receive"))) {
+    await refit(userId, prefs, now);
     draft = await readDraft(userId, locale);
   }
   const liked = await getLikedItems(userId, prefs, locale, now);
@@ -148,7 +155,7 @@ async function change(
 
 /** Everything that can be ordered for the coming weeks. Work at home does not count, because the person picked the dishes */
 const findPickable = (prefs: Preferences, now: Date) =>
-  findOffers(prefs, { maxEffort: "cook", method: "any", freshMethod: prefs.freshMethod },
+  findOffers(prefs, { maxEffort: "cook" },
     addDays(firstWeek(now), -7), addDays(firstWeek(now), 7 * WEEKS_AHEAD), now, DEFAULT_LOCALE);
 
 /** The first week in which the most of the dishes can be eaten on a wanted day */
@@ -166,8 +173,7 @@ function pickWeek(offers: Offer[], menuIds: string[], prefs: Preferences, now: D
 
 const conditionsOf = (prefs: Preferences): SearchConditions => ({
   mode: "plan", lunchDays: prefs.lunchDays, dinnerDays: prefs.dinnerDays, budget: prefs.mealBudget, kinds: [],
-  goal: prefs.nutritionGoal, maxEffort: prefs.maxEffort, priorities: prefs.priorities, method: "any",
-  freshMethod: prefs.freshMethod, draft: true,
+  goal: prefs.nutritionGoal, maxEffort: prefs.maxEffort, priorities: prefs.priorities, draft: true,
 });
 
 /** Finds the offer of a dish for a slot. Without one for that day it is another offer, which the order review reports */
@@ -190,7 +196,7 @@ function put(meals: Meal[], dish: Offer, { date, mealTime }: MealSlot): Meal[] {
 type Edit = { draft: Pick<Draft, "weekStart" | "meals"> & { conditions: SearchConditions }; offers: Offer[]; seat: Seat };
 
 async function edit(
-  userId: string, prefs: Preferences, now: Date, likes: string[], work: (edit: Edit) => Meal[] | DraftFailure,
+  userId: string, prefs: Preferences, now: Date, likes: string[], work: (edit: Edit) => Meal[] | DraftFailure | null,
   { weekStart }: { weekStart?: DateString } = {},
 ): Promise<DraftFailure | null> {
   const offers = await findPickable(prefs, now);
@@ -198,7 +204,7 @@ async function edit(
     const week = draft?.weekStart ?? weekStart ?? pickWeek(offers, likes, prefs, now);
     const conditions = conditionsOf(prefs);
     const meals = work({ draft: { weekStart: week, meals: draft?.meals ?? [], conditions }, offers, seat: seatIn(offers, week) });
-    return typeof meals === "string" ? meals : { weekStart: week, conditions, meals };
+    return meals === null || typeof meals === "string" ? meals : { weekStart: week, conditions, meals };
   });
 }
 
@@ -271,6 +277,22 @@ export async function setWeek(
       return { ...slot, dishes: dishes.map((dish) => seat(dish.menuId, slot, week === draft.weekStart ? dish : undefined) ?? dish) };
     });
     return { weekStart: week, conditions: conditionsOf(prefs), meals };
+  });
+}
+
+/** Changes dishes that cannot be received as the person wants to the same dish received that way, where there is one */
+async function refit(userId: string, prefs: Preferences, now: Date): Promise<DraftFailure | null> {
+  const offers = await findPickable(prefs, now);
+  return change(userId, now, (draft) => {
+    if (!draft) return null;
+    const stock = weekStock(offers, draft.weekStart);
+    let changed = false;
+    const meals = draft.meals.map((meal) => ({ ...meal, dishes: meal.dishes.map((dish) => {
+      const other = misfitOf(dish, prefs) === "receive" && stock.find((o) => o.menuId === dish.menuId && canEat(o, meal));
+      changed ||= Boolean(other);
+      return other || dish;
+    }) }));
+    return changed ? { ...draft, meals } : null;
   });
 }
 

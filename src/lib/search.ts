@@ -1,5 +1,5 @@
 import { addDays } from "./dates";
-import { EFFORTS, PANEL_METHODS } from "./options";
+import { EFFORTS } from "./options";
 import { canEat } from "./planner";
 import type { Cuisine, DateString, Level, MealKind, MealTime, Offer } from "./types";
 
@@ -24,7 +24,6 @@ export type SearchQuery = {
   level: Level[];
   effort: (typeof EFFORTS)[number] | null;
   storage: Offer["storageId"] | null;
-  method: (typeof PANEL_METHODS)[number];
   /** price, minutes, kcal and salt are upper limits, protein is a lower limit */
   price: number | null;
   minutes: number | null;
@@ -35,7 +34,7 @@ export type SearchQuery = {
 };
 
 export const NO_CONDITIONS: SearchQuery = {
-  text: "", kind: [], level: [], effort: null, storage: null, method: "any",
+  text: "", kind: [], level: [], effort: null, storage: null,
   price: null, minutes: null, kcal: null, protein: null, salt: null, sort: "ease",
 };
 
@@ -63,7 +62,6 @@ export function parseQuery(params: Params, settings: SearchSettings, prices: num
     level: many("level", LEVELS),
     effort: one("effort", EFFORTS),
     storage: one("storage", STORAGES),
-    method: one("method", PANEL_METHODS) ?? "any",
     price: one("price", [...prices, ...settings.prices]),
     minutes: one("minutes", settings.minutes),
     kcal: one("kcal", settings.kcals),

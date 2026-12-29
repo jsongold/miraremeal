@@ -98,7 +98,7 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
     findOutOfArea(offerIds, prefs.areaId), getRights(user.id, jstDate(now), null, locale), getAddress(user.id),
     listAllergens(locale), getCheckoutSettings(),
   ]);
-  const review = reviewPlan(plan, { excludedAllergens: prefs.excludedAllergens, outOfArea, rights, now });
+  const review = reviewPlan(plan, { ...prefs, outOfArea, rights, now });
   const wrong = plan.meals.filter((meal) =>
     review.groups.some((g) => g.lines.some((l) => l.problem !== null && sameSlot(l, meal))));
   const replacements = await findReplacements(prefs, plan, wrong, locale, now);

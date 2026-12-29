@@ -42,11 +42,11 @@ export async function findOutOfArea(ids: string[], areaId: string): Promise<Set<
 /**
  * Offers that can be received from `from` until the day before `until`, and ordered now.
  * A chosen type raises the effort limit to the work that type needs.
- * Excluded allergens, effort limit, deadlines, stock and delivery areas are always enforced here, whatever the settings.
+ * Excluded allergens, the receiving condition, effort limit, deadlines, stock and delivery areas are always enforced here, whatever the settings.
  */
 export async function findOffers(
-  prefs: Pick<Preferences, "areaId" | "excludedAllergens">,
-  conditions: Pick<SearchConditions, "maxEffort" | "method" | "freshMethod" | "taste">,
+  prefs: Pick<Preferences, "areaId" | "excludedAllergens" | "receive">,
+  conditions: Pick<SearchConditions, "maxEffort" | "taste">,
   from: DateString, until: DateString, now: Date, locale: Locale,
 ): Promise<Offer[]> {
   const rows = await db()<OfferRow[]>`
@@ -56,10 +56,7 @@ export async function findOffers(
         where rank <= greatest((select rank from efforts where id = ${conditions.maxEffort}),
           (select max(e.rank) from levels l join efforts e on e.id = l.effort
             where l.id = any(${conditions.taste?.levels ?? []}::smallint[]))))
-      and case ${conditions.method}::text
-        when 'any' then true
-        when 'registered' then level < 4 or method = ${conditions.freshMethod}
-        else method = ${conditions.method} end
+      and (${prefs.receive.length === 0} or method = any(${prefs.receive}::text[]))
       and (method = 'pickup' or exists (select from shipping_fees f
         where f.provider_id = offer_details.provider_id and f.area_id = offer_details.area_id))
       and pickup_date >= ${from}::date and pickup_date < ${until}::date
@@ -68,18 +65,16 @@ export async function findOffers(
       and not allergens && ${prefs.excludedAllergens}::text[]
     order by pickup_start, id`;
   const offers = rows.map(toOffer);
-  // When a fresh meal can be both picked up and delivered, keep only the saved method
+  // When a fresh meal can be both picked up and delivered, keep only the pickup, which has no fee
   const freshKey = (o: Offer) => `${o.menuId} ${o.pickupDate} ${o.mealTime}`;
-  const registered = new Set(
-    offers.filter((o) => o.level === 4 && o.method === conditions.freshMethod).map(freshKey),
-  );
-  return offers.filter((o) => o.level < 4 || o.method === conditions.freshMethod || !registered.has(freshKey(o)));
+  const pickups = new Set(offers.filter((o) => o.level === 4 && o.method === "pickup").map(freshKey));
+  return offers.filter((o) => o.level < 4 || o.method === "pickup" || !pickups.has(freshKey(o)));
 }
 
 /** Offers for meals in the week starting on Monday, including those delivered the week before */
 export const findWeekOffers = (
-  prefs: Pick<Preferences, "areaId" | "excludedAllergens">,
-  conditions: Pick<SearchConditions, "maxEffort" | "method" | "freshMethod" | "taste">,
+  prefs: Pick<Preferences, "areaId" | "excludedAllergens" | "receive">,
+  conditions: Pick<SearchConditions, "maxEffort" | "taste">,
   weekStart: DateString, now: Date, locale: Locale,
 ) => findOffers(prefs, conditions, addDays(weekStart, -7), addDays(weekStart, 7), now, locale);
 

@@ -5,7 +5,7 @@ import type { PanelConditions, Weekday } from "@/lib/types";
 const range = { min: 400, max: 2000, step: 100 };
 const days: Record<"lunchDays" | "dinnerDays", Weekday[]> = { lunchDays: [0, 1, 2, 3, 4], dinnerDays: [] };
 const valid: PanelConditions = {
-  mode: "plan", ...days, budget: 900, kinds: [], goal: "salt", maxEffort: "heat", priorities: ["price"], method: "any",
+  mode: "plan", ...days, budget: 900, kinds: [], goal: "salt", maxEffort: "heat", priorities: ["price"],
 };
 
 describe("budget per meal", () => {
@@ -17,10 +17,10 @@ describe("budget per meal", () => {
   it("is stored with the weekly amount that older code reads, and never mistakes that amount for a meal", () => {
     const stored = toStored({ ...valid, budget: 900 });
     expect(stored).toMatchObject({ budget: 4500, mealBudget: 900 });
-    expect(fromStored(stored, range)).toEqual({ ...valid, budget: 900 });
+    expect(fromStored(stored, range)).toMatchObject({ ...valid, budget: 900 });
     expect(fromStored({ ...valid, budget: 4600 }, range)).toEqual({ ...valid, budget: 1000 });
     const items = { ...valid, mode: "items" as const, budget: 850 };
-    expect(fromStored(toStored(items), range)).toEqual(items);
+    expect(fromStored(toStored(items), range)).toMatchObject(items);
   });
 
   it("reads the single type of food in older rows, and still stores it for older code", () => {

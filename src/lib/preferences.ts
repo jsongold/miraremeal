@@ -9,7 +9,8 @@ import type { Allergen, Area, Effort, EffortOption, Preferences, Taps } from "./
 export async function getPreferences(userId: string): Promise<Preferences | null> {
   const [row] = await db()<(Preferences & { weeklyBudget: number })[]>`
     select area_id, lunch_days, dinner_days, weekly_budget, meal_budget, max_effort, priorities,
-      excluded_allergens, nutrition_goal, fresh_method, suggestions_enabled
+      excluded_allergens, nutrition_goal, suggestions_enabled,
+      coalesce(taps -> 'receive', '[]') as receive
     from preferences where user_id = ${userId}`;
   if (!row) return null;
   const { weeklyBudget, mealBudget, ...prefs } = row;
@@ -21,23 +22,23 @@ export async function getPreferences(userId: string): Promise<Preferences | null
 export async function savePreferences(userId: string, p: Preferences): Promise<void> {
   await db()`
     insert into preferences (user_id, area_id, lunch_days, dinner_days, weekly_budget, meal_budget,
-      max_effort, priorities, excluded_allergens, nutrition_goal, fresh_method, suggestions_enabled)
+      max_effort, priorities, excluded_allergens, nutrition_goal, suggestions_enabled, taps)
     values (${userId}, ${p.areaId}, ${p.lunchDays}, ${p.dinnerDays}, ${p.mealBudget * mealsIn(p)}, ${p.mealBudget},
-      ${p.maxEffort}, ${p.priorities}, ${p.excludedAllergens}, ${p.nutritionGoal}, ${p.freshMethod},
-      ${p.suggestionsEnabled})
+      ${p.maxEffort}, ${p.priorities}, ${p.excludedAllergens}, ${p.nutritionGoal},
+      ${p.suggestionsEnabled}, ${db().json({ receive: p.receive })})
     on conflict (user_id) do update set
       area_id = excluded.area_id, lunch_days = excluded.lunch_days,
       dinner_days = excluded.dinner_days, weekly_budget = excluded.weekly_budget,
       meal_budget = excluded.meal_budget,
       max_effort = excluded.max_effort, priorities = excluded.priorities,
       excluded_allergens = excluded.excluded_allergens,
-      nutrition_goal = excluded.nutrition_goal, fresh_method = excluded.fresh_method,
+      nutrition_goal = excluded.nutrition_goal, taps = preferences.taps || excluded.taps,
       suggestions_enabled = excluded.suggestions_enabled, updated_at = now()`;
 }
 
 export const NO_TAPS: Taps = { levels: [], kinds: [], swapped: [], allergensAnswered: false };
 
-/** What the person tapped. Excluding any allergen is an answer too, also when older code stored it. Older rows hold more, which is ignored */
+/** What the person tapped in Plan. The same column holds the receiving condition. Excluding any allergen is an answer too, also when older code stored it. Older rows hold more, which is ignored */
 export async function getTaps(userId: string): Promise<Taps> {
   const [row] = await db()<{ taps: Partial<Taps>; excludes: boolean }[]>`
     select taps, cardinality(excluded_allergens) > 0 as excludes from preferences where user_id = ${userId}`;
@@ -46,7 +47,7 @@ export async function getTaps(userId: string): Promise<Taps> {
 }
 
 export async function saveTaps(userId: string, taps: Taps): Promise<void> {
-  await db()`update preferences set taps = ${db().json(taps)}, updated_at = now() where user_id = ${userId}`;
+  await db()`update preferences set taps = taps || ${db().json(taps)}, updated_at = now() where user_id = ${userId}`;
 }
 
 export async function listAreas(locale: Locale): Promise<Area[]> {

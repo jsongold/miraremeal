@@ -43,7 +43,7 @@ const staple = (menu: number, provider: number, over: Partial<Offer> = {}) =>
 function conditions(over: Partial<SearchConditions> = {}): SearchConditions {
   return {
     mode: "plan", lunchDays: [0], dinnerDays: [], budget: 5000, kinds: [], goal: "balance",
-    maxEffort: "cook", priorities: [], method: "any", freshMethod: "pickup", ...over,
+    maxEffort: "cook", priorities: [], ...over,
   };
 }
 

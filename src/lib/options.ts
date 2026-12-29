@@ -8,5 +8,3 @@ export const METHODS: readonly Method[] = ["pickup", "delivery"];
 export const EFFORTS: readonly Effort[] = ["none", "heat", "cook"];
 /** Types of food to choose from */
 export const FOOD_TYPES: readonly FoodType[] = ["meat", "fish", "vegetable", "japanese", "western"];
-/** Receiving methods to search with */
-export const PANEL_METHODS = ["any", "pickup", "delivery"] as const;

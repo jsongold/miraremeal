@@ -15,7 +15,7 @@ import styles from "./preference-form.module.css";
 
 /** The preferences, in the order shown. /chat?change=<name> opens the picker of that one, except the allergens, see /me/allergens */
 export const PREFERENCE_NAMES = [
-  "allergens", "days", "budget", "effort", "priorities", "goal", "freshMethod", "area",
+  "allergens", "days", "budget", "effort", "priorities", "goal", "receive", "area",
 ] as const;
 export type PreferenceName = (typeof PREFERENCE_NAMES)[number];
 type Change = Partial<Preferences>;
@@ -81,7 +81,7 @@ export function PreferenceForm({ prefs, answered, choices, picking, onPick, onCl
       case "effort": return choices.efforts.find(({ id }) => id === shown.maxEffort)?.name ?? "";
       case "priorities": return messages.list(shown.priorities.map((p) => m.priorityNames[p])) || m.noPriorities;
       case "goal": return messages.goals[shown.nutritionGoal];
-      case "freshMethod": return m.methods[shown.freshMethod];
+      case "receive": return shown.receive.length === 1 ? messages.search.methods[shown.receive[0]!] : m.eitherWay;
       case "area": return choices.areas.find(({ id }) => id === shown.areaId)?.name ?? "";
     }
   }
@@ -163,8 +163,13 @@ function Picker({ name, prefs, choices, onSave }: {
       case "effort":
         return options(choices.efforts.map((e) => [e.id, e.name]), draft.maxEffort, (maxEffort) => ({ maxEffort }));
       case "goal": return options(GOALS.map((g) => [g, messages.goals[g]]), draft.nutritionGoal, (nutritionGoal) => ({ nutritionGoal }));
-      case "freshMethod":
-        return options(METHODS.map((way) => [way, m.methods[way]]), draft.freshMethod, (freshMethod) => ({ freshMethod }));
+      case "receive":
+        return (
+          <div className={styles.chips}>
+            {METHODS.map((way) => chip(way, messages.search.methods[way], draft.receive.includes(way),
+              { receive: METHODS.filter((other) => draft.receive.includes(other) !== (other === way)) }))}
+          </div>
+        );
       case "area": return options(choices.areas.map((a) => [a.id, a.name]), draft.areaId, (areaId) => ({ areaId }));
     }
   }

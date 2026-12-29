@@ -6,7 +6,7 @@ import type { FoodType, MealTime, PanelConditions, Weekday } from "./types";
 type Days = Record<`${MealTime}Days`, Weekday[]>;
 /**
  * How conditions are stored. budget is the weekly amount older code expects, and mealBudget the price of one meal.
- * kind is the single type of food in older rows, which older code still reads.
+ * kind is the single type of food in older rows. Older code still reads it, method and freshMethod.
  */
 export type Stored<T extends PanelConditions> = Omit<T, "kinds"> & { mealBudget?: number; kinds?: FoodType[]; kind?: FoodType | "any" };
 
@@ -20,7 +20,7 @@ export function mealBudgetOf(weekly: number, days: Days, { min, max, step }: Bud
 
 /** An item search already has a price per item, so only plans differ */
 export const toStored = <T extends PanelConditions>(conditions: T): Stored<T> => {
-  const stored = { ...conditions, kind: conditions.kinds.length === 1 ? conditions.kinds[0]! : "any" as const };
+  const stored = { ...conditions, kind: conditions.kinds.length === 1 ? conditions.kinds[0]! : "any" as const, method: "any", freshMethod: "pickup" };
   return conditions.mode === "items" ? stored
     : { ...stored, budget: conditions.budget * mealsIn(conditions), mealBudget: conditions.budget };
 };
