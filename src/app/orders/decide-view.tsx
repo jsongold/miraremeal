@@ -18,12 +18,13 @@ function SavedPlans({ plans, m }: { plans: Plan[]; m: Messages }) {
     <section className={styles.group}>
       <h2>{m.orders.plans}</h2>
       {plans.map(({ groupId, proposalId, weekStart, meals, total }) => {
-        const title = m.orders.planTitle(meals[0]?.date ?? weekStart, meals.at(-1)?.date ?? weekStart, meals.length);
+        const dishes = meals.flatMap((meal) => meal.dishes);
+        const title = m.orders.planTitle(meals[0]?.date ?? weekStart, meals.at(-1)?.date ?? weekStart, dishes.length);
         return (
           <div key={groupId} className={`card ${styles.saved}`}>
             <div className={styles.between}><h3>{title}</h3><b>{m.yen(total)}</b></div>
             <div className={styles.pictures}>
-              {meals.map((meal) => <MealImage key={`${meal.date} ${meal.mealTime}`} src={meal.dishes[0]!.image} width={56} />)}
+              {dishes.map((dish, i) => <MealImage key={i} src={dish.image} width={56} />)}
             </div>
             <div className={styles.actions}>
               {meals.length > 0 && <PlanButton id={proposalId} action={usePlan} label={m.orders.usePlan} />}

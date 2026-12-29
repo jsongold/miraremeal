@@ -13,7 +13,7 @@ import type { DateString, MealSlot, Method } from "@/lib/types";
 import { changeWeek, fillRest, moveTo, place, remove, takeBack } from "./actions";
 import styles from "./orders.module.css";
 
-/** Sides and staples are extra. They join a meal, everything else replaces it */
+/** Sides and staples are extra. They come after the mains */
 export type Dish = {
   menuId: string; name: string; image: string | null; price: number; extra: boolean;
   /** Why it cannot be ordered with the allergens and the receiving condition. include is the way that would make it fit */
@@ -30,7 +30,11 @@ const dishesOn = (days: Day[], slot: MealSlot) => days.find((day) => same(day.sl
 const withDay = (days: Day[], slot: MealSlot, dishes: Dish[]): Day[] =>
   [...days.filter((day) => !same(day.slot, slot)), { slot, dishes }].sort((a, b) => (keyOf(a.slot) < keyOf(b.slot) ? -1 : 1));
 
-/** The week to read on top, and below it the editor that fills one day after the other with liked dishes */
+/** The dishes of a day, each once with how many there are */
+const counted = (dishes: Dish[]) =>
+  [...Map.groupBy(dishes, (dish) => dish.menuId).values()].map((all) => ({ dish: all[0]!, times: all.length }));
+
+/** The week to read on top, and below it the editor that fills a day with liked dishes */
 export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice, top, children }: {
   days: Day[];
   /** Every day and mealtime of the week, to move a meal to */
@@ -57,7 +61,12 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
   const currentKey = keyOf(current);
   const inWeek = shown.flatMap((other) => other.dishes.map((dish) => dish.menuId));
   const canFill = empty.length > 0 && liked.some((dish) => !dish.extra && !dish.closed && !dish.misfit && !inWeek.includes(dish.menuId));
-  const names = (of: Dish[]) => messages.list(of.map((dish) => dish.name));
+  const nameOf = (name: string, times: number) => (times > 1 ? `${name} ×${times}` : name);
+  const names = (of: Dish[]) => messages.list(counted(of).map(({ dish, times }) => nameOf(dish.name, times)));
+  // A dish of the day can be changed here even if it is no longer liked
+  const tiles: LikedDish[] = [
+    ...counted(dishes).flatMap(({ dish }) => (liked.some((d) => d.menuId === dish.menuId) ? [] : { ...dish, closed: false })), ...liked,
+  ];
 
   // Keeps the current day and the ones beside it in sight
   useEffect(() => {
@@ -96,14 +105,10 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
     });
   }
 
-  function put(dish: LikedDish) {
-    const others = empty.filter((other) => other !== day);
-    const next = others.find(({ slot }) => keyOf(slot) > currentKey) ?? others[0];
-    // A side joins a meal, so the day may still need its main
-    setChosen(keyOf(dish.extra || !next ? current : next.slot));
-    run(() => place(dish.menuId, current), (now) => withDay(now, current, dish.extra
-      ? [...dishesOn(now, current).filter((d) => d.menuId !== dish.menuId), dish]
-      : [dish, ...dishesOn(now, current).filter((d) => d.extra)]));
+  function put(dish: Dish) {
+    setChosen(currentKey);
+    run(() => place(dish.menuId, current), (now) => withDay(now, current,
+      [...dishesOn(now, current), dish].sort((a, b) => Number(a.extra) - Number(b.extra))));
   }
 
   function chooseDay(slot: MealSlot) {
@@ -115,13 +120,17 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
     }
   }
 
-  /** The button that was pressed goes away, so the focus goes to the day */
   const focusDay = () => dayRow.current?.querySelector<HTMLElement>("[aria-pressed=true]")?.focus();
+  /** Empties the day, or takes one of a dish from it */
   function take(dish?: Dish) {
     setChosen(currentKey);
-    focusDay();
-    run(() => remove(current, dish?.menuId ?? null),
-      (now) => withDay(now, current, dish ? dishesOn(now, current).filter((d) => d.menuId !== dish.menuId) : []));
+    // The button that was pressed goes away with the last one
+    if (!dish || dishes.filter((d) => d.menuId === dish.menuId).length === 1) focusDay();
+    run(() => remove(current, dish?.menuId ?? null), (now) => {
+      const there = dishesOn(now, current);
+      const last = there.findLastIndex((d) => d.menuId === dish?.menuId);
+      return withDay(now, current, dish ? there.filter((_, i) => i !== last) : []);
+    });
   }
 
   const week = weeks.indexOf(weekStart);
@@ -149,13 +158,17 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
                 onClick={() => { setChosen(keyOf(slot)); setMoving(false); setOpen(true); }}>
                 <span className={styles.day}><b>{messages.weekdays[weekdayOf(slot.date)]}</b>{messages.dayAndMeal(slot.date, slot.mealTime)}</span>
                 {there.length > 0 ? (
-                  <>
-                    <span data-misfit={there.some((dish) => dish.misfit) || undefined}><MealImage src={there[0]!.image} width={72} /></span>
-                    <span className={styles.text}>{there.map((dish) => (
-                      <span key={dish.menuId}>{dish.name}{dish.misfit && <small>{dish.misfit.short}</small>}</span>
+                  <span className={styles.meal} data-many={new Set(there.map((dish) => dish.menuId)).size > 1 || undefined}>
+                    <span className={styles.plates}>{counted(there).map(({ dish }) => (
+                      <span key={dish.menuId} data-misfit={dish.misfit !== null || undefined}><MealImage src={dish.image} width={72} /></span>
                     ))}</span>
-                    <span>{messages.yen(there.reduce((sum, dish) => sum + dish.price, 0))}</span>
-                  </>
+                    <span className={styles.names}>
+                      {counted(there).map(({ dish, times }) => (
+                        <span key={dish.menuId}>{nameOf(dish.name, times)}{dish.misfit && <small> {dish.misfit.short}</small>}</span>
+                      ))}
+                      <span>{messages.yen(there.reduce((sum, dish) => sum + dish.price, 0))}</span>
+                    </span>
+                  </span>
                 ) : <span className={styles.plus} role="img" aria-label={messages.cards.empty}><Icon name="add" /></span>}
               </button>
             </li>
@@ -190,38 +203,13 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
                 </button>
               ))}
             </div>
-            {dishes.length > 1 && (
-              <div className={styles.extras}>
-                {dishes.map((dish) => (
-                  <button key={dish.menuId} type="button" className="chip" aria-label={m.takeOut(dish.name)} onClick={() => take(dish)}>
-                    <span>{dish.name}</span><Icon name="close" size={16} />
-                  </button>
-                ))}
-              </div>
-            )}
-            {liked.length > 0 ? (
+            {tiles.length > 0 ? (
               <ul className={styles.tiles} aria-label={m.likes}>
-                {liked.map((dish) => {
-                  const times = inWeek.filter((id) => id === dish.menuId).length;
-                  if (dish.misfit) {
-                    return (
-                      <li key={dish.menuId}>
-                        <Misfit dish={dish} times={times} onInclude={() => run(() => changePreferences({ receive: [...METHODS] }))} />
-                      </li>
-                    );
-                  }
-                  return (
-                    <li key={dish.menuId}>
-                      <button type="button" disabled={dish.closed} aria-pressed={dishes.some((d) => d.menuId === dish.menuId)}
-                        aria-label={m.dish(dish.name, dish.price, times)} onClick={() => put(dish)}>
-                        <MealImage src={dish.image} width={112} />
-                        <span className={styles.name}>{dish.name}</span>
-                        <small>{dish.closed ? m.cannotOrder : messages.yen(dish.price)}</small>
-                        {times > 0 && <b>×{times}</b>}
-                      </button>
-                    </li>
-                  );
-                })}
+                {tiles.map((dish) => (
+                  <Tile key={dish.menuId} dish={dish} times={dishes.filter((d) => d.menuId === dish.menuId).length}
+                    onAdd={() => put(dish)} onTake={() => take(dish)}
+                    onInclude={() => run(() => changePreferences({ receive: [...METHODS] }))} />
+                ))}
               </ul>
             ) : <p className={styles.none}>{m.noLikes}<Link className="chip" href="/search">{m.toSearch}</Link></p>}
           </>
@@ -231,28 +219,34 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
   );
 }
 
-/** A liked dish that does not fit. It cannot be placed, and tapping it tells why */
-function Misfit({ dish, times, onInclude }: { dish: LikedDish; times: number; onInclude: () => void }) {
+/** A dish to add to the day. times is how often the day has it. One that does not fit cannot be added, and tapping it tells why */
+function Tile({ dish, times, onAdd, onTake, onInclude }: {
+  dish: LikedDish; times: number; onAdd: () => void; onTake: () => void; onInclude: () => void;
+}) {
   const messages = useMessages();
   const m = messages.orders;
   const id = useId();
-  const { short, why, include } = dish.misfit!;
+  const { name, price, misfit, closed } = dish;
   return (
-    <>
-      <button type="button" popoverTarget={id} aria-haspopup="dialog" aria-label={`${m.dish(dish.name, dish.price, times)} ${short}`}>
-        <span data-misfit><MealImage src={dish.image} width={112} /></span>
-        <span className={styles.name}>{dish.name}</span>
-        <small><strong>{short}</strong> {messages.yen(dish.price)}</small>
+    <li data-chosen={times > 0 || undefined}>
+      <button type="button" disabled={closed} aria-label={`${m.dish(name, price, times)}${misfit ? ` ${misfit.short}` : ""}`}
+        {...(misfit ? { popoverTarget: id, "aria-haspopup": "dialog" as const } : { onClick: onAdd })}>
+        <span className={styles.plate} data-misfit={misfit !== null || undefined}><MealImage src={dish.image} width={112} /></span>
+        <span className={styles.name}>{name}</span>
+        <small>{misfit && <strong>{misfit.short}</strong>}{closed ? m.cannotOrder : messages.yen(price)}</small>
         {times > 0 && <b>×{times}</b>}
       </button>
+      {times > 0 && <button type="button" className={styles.less} aria-label={m.takeOne(name)} onClick={onTake}><Icon name="less" /></button>}
       {/* With the focus inside, closing gives it back to the dish */}
-      <div id={id} popover="auto" role="dialog" aria-label={dish.name} aria-describedby={`${id}why`} tabIndex={-1} className={styles.popup}
-        onToggle={(e) => { if (e.newState === "open") e.currentTarget.focus(); }}>
-        <p id={`${id}why`}>{why}</p>
-        {include && (
-          <button type="button" className="chip" popoverTarget={id} popoverTargetAction="hide" onClick={onInclude}>{m.include[include]}</button>
-        )}
-      </div>
-    </>
+      {misfit && (
+        <div id={id} popover="auto" role="dialog" aria-label={name} aria-describedby={`${id}why`} tabIndex={-1} className={styles.popup}
+          onToggle={(e) => { if (e.newState === "open") e.currentTarget.focus(); }}>
+          <p id={`${id}why`}>{misfit.why}</p>
+          {misfit.include && (
+            <button type="button" className="chip" popoverTarget={id} popoverTargetAction="hide" onClick={onInclude}>{m.include[misfit.include]}</button>
+          )}
+        </div>
+      )}
+    </li>
   );
 }

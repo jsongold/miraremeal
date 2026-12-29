@@ -92,34 +92,80 @@ describe("order draft", () => {
     expect(await likes()).toEqual([fresh[0], fresh[1]].sort());
   });
 
-  it("puts one dish on three days, and replacing or removing one leaves the others", async () => {
+  it("puts one dish on three days, and changing one leaves the others", async () => {
     await like(fresh[0]!, fresh[1]!);
     for (const day of [0, 1, 2]) await place(fresh[0]!, lunch(day));
     const { subtotal, meals } = await get();
     expect(await days()).toEqual([0, 1, 2].map((day) => [lunch(day).date, fresh[0]]));
     expect(subtotal).toBe(3 * meals[0]!.dishes[0]!.price);
     await place(fresh[1]!, lunch(1));
+    await draft.takeOff(userId, lunch(1), fresh[0]!, EARLY);
     await draft.takeOff(userId, lunch(0), undefined, EARLY);
     expect(await days()).toEqual([[lunch(1).date, fresh[1]], [lunch(2).date, fresh[0]]]);
     const plan = (await proposals.getCurrentPlan(userId, (await get()).proposalId!, "ja"))!;
     expect(plan.meals).toHaveLength(2);
   });
 
-  it("keeps the week when a like is taken back, but does not place the dish again", async () => {
+  it("keeps the week when a like is taken back, and places the dish again only while it is there", async () => {
     await like(fresh[0]!);
     await place(fresh[0]!, lunch(0));
     await saved.setLike(userId, fresh[0]!, false);
     expect(await get()).toMatchObject({ liked: [], meals: [{ dishes: [{ menuId: fresh[0] }] }] });
-    expect(await place(fresh[0]!, lunch(1))).toBe("stale");
+    expect(await place(fresh[0]!, lunch(0))).toBeNull();
     expect(await draft.moveDay(userId, PREFS, lunch(0), lunch(1), EARLY)).toBeNull();
+    await draft.takeOff(userId, lunch(1), undefined, EARLY);
+    expect(await place(fresh[0]!, lunch(0))).toBe("stale");
   });
 
-  it("lets sides join a main, each once, and takes off only one of them", async () => {
+  it("adds any number of dishes to a day, also the same one twice, and takes off one at a time", async () => {
     await like(fresh[0]!, main, side);
-    for (const id of [fresh[0]!, side, main, side]) await place(id, lunch(1));
-    expect(await days()).toEqual([[lunch(1).date, main, side]]);
-    await draft.takeOff(userId, lunch(1), side, EARLY);
-    expect(await days()).toEqual([[lunch(1).date, main]]);
+    for (const id of [fresh[0]!, side, main, side, main]) expect(await place(id, lunch(1))).toBeNull();
+    expect(await days()).toEqual([[lunch(1).date, fresh[0], main, main, side, side]]);
+    const { subtotal, meals, proposalId } = await get();
+    expect(subtotal).toBe(meals[0]!.dishes.reduce((sum, dish) => sum + dish.price, 0));
+    // The review lists every serving, and their number is checked against the stock
+    const plan = (await proposals.getCurrentPlan(userId, proposalId!, "ja"))!;
+    const checks = { excludedAllergens: [], receive: [], outOfArea: new Set<string>(), rights: [], now: EARLY };
+    expect(reviewPlan(plan, checks)).toMatchObject({ blocked: false, subtotal });
+    plan.meals[0]!.dishes.filter((dish) => dish.menuId === main).forEach((dish) => { dish.remaining = 1; });
+    const lines = reviewPlan(plan, checks).groups.flatMap((group) => group.lines);
+    expect(lines).toHaveLength(5);
+    expect(lines.filter((line) => line.problem === "soldOut").map((line) => line.dish.menuId)).toEqual([main, main]);
+
+    await draft.takeOff(userId, lunch(1), main, EARLY);
+    expect(await days()).toEqual([[lunch(1).date, fresh[0], main, side, side]]);
+    expect(await draft.takeOff(userId, lunch(1), fresh[1]!, EARLY)).toBe("stale");
+    await place(fresh[0]!, lunch(0));
+    expect(await draft.moveDay(userId, PREFS, lunch(1), lunch(0), EARLY)).toBeNull();
+    expect(await days()).toEqual([[lunch(0).date, fresh[0], main, side, side], [lunch(1).date, fresh[0]]]);
+    // One tap at a time
+    await draft.undo(userId, PREFS, EARLY);
+    await draft.undo(userId, PREFS, EARLY);
+    await draft.undo(userId, PREFS, EARLY);
+    expect(await days()).toEqual([[lunch(1).date, fresh[0], main, main, side, side]]);
+  });
+
+  it("keeps the other dishes of a day when a shop stops one", async () => {
+    await like(fresh[0]!, fresh[1]!);
+    for (const id of [fresh[0]!, fresh[1]!, fresh[1]!]) await place(id, lunch(0));
+    await db()`update offers set status = 'stopped' where menu_id = ${fresh[1]!}`;
+    try {
+      const { proposalId, gone } = await get();
+      expect([await days(), gone]).toEqual([[[lunch(0).date, fresh[0]]], 2]);
+      const plan = (await proposals.getCurrentPlan(userId, proposalId!, "ja"))!;
+      expect([plan.meals[0]!.dishes.length, plan.gone]).toEqual([1, 2]);
+    } finally {
+      await db()`update offers set status = 'open'`;
+    }
+  });
+
+  it("counts a day with several mains as one meal for Plan", async () => {
+    const { planWeek, getInOrders } = await import("@/lib/chat");
+    const { NO_TAPS } = await import("@/lib/preferences");
+    await like(fresh[0]!, fresh[1]!);
+    for (const id of [fresh[0]!, fresh[1]!, fresh[0]!]) await place(id, lunch(0));
+    const picked = await getInOrders(userId, PREFS, "ja", EARLY);
+    expect((await planWeek(PREFS, NO_TAPS, picked, "ja", EARLY)).wanted).toBe(2);
   });
 
   it("swaps two days, with the offers of the new days", async () => {
@@ -303,7 +349,7 @@ describe("order draft", () => {
       const planned = (await offerOn(fresh[3]!, lunch(2)));
       for (const change of [
         () => place(fresh[0]!, lunch(0)),
-        () => place(fresh[1]!, lunch(0)),
+        () => place(fresh[0]!, lunch(0)),
         () => draft.moveDay(userId, PREFS, lunch(0), lunch(1), EARLY),
         () => draft.fillWeek(userId, PREFS, EARLY),
         () => draft.takeOff(userId, lunch(1), undefined, EARLY),

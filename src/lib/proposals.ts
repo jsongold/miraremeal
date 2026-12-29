@@ -48,15 +48,18 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
   const offerById = new Map(offers.map((o) => [o.id, o]));
   const linesByProposal = Map.groupBy(lines, (l) => l.proposalId);
 
+  const sumOf = (rows: LineRow[]) => rows.reduce((sum, l) => sum + l.price, 0);
+
   return proposals.map((proposal) => {
     const ownLines = linesByProposal.get(proposal.proposalId) ?? [];
     const byMeal = Map.groupBy(ownLines, (l) => `${l.date} ${l.mealTime}`);
-    // Dishes the shop no longer offers are not in offer_details. Hide a meal with any missing dish and count it as missing
+    // Dishes the shop no longer offers are not in offer_details. A meal of a plan needs all its dishes, a day of an order does not
+    const { draft } = proposal.conditions;
     const meals = [...byMeal.values()].flatMap((rows): PlanMeal[] => {
       const dishes = rows.flatMap((l) => offerById.get(l.offerId) ?? []);
-      if (dishes.length < rows.length) return [];
+      if (dishes.length === 0 || (dishes.length < rows.length && !draft)) return [];
       const { date, mealTime, score, reason } = rows[0]!;
-      return [{ date, mealTime, dishes, score, reason, price: rows.reduce((sum, l) => sum + l.price, 0) }];
+      return [{ date, mealTime, dishes, score, reason, price: sumOf(rows.filter((l) => offerById.has(l.offerId))) }];
     });
     const conditions = fromStored<SearchConditions>(proposal.conditions, budgets.plan);
     // A plan made under a weekly budget may have a meal above the average. Raise the limit so that it can still be edited
@@ -70,7 +73,7 @@ export async function getPlans(userId: string, groupIds: string[], locale: Local
       meals,
       total: meals.reduce((sum, meal) => sum + meal.price, 0) + proposal.shipping,
       missing: wantedSlots(conditions, proposal.weekStart).length - meals.length,
-      gone: byMeal.size - meals.length,
+      gone: ownLines.length - meals.flatMap((meal) => meal.dishes).length,
       repriced: ownLines.some((l) => (offerById.get(l.offerId)?.price ?? l.price) !== l.price),
       notice: event ? ({ action: event.action, ...event.result, dish: offerById.get(event.result.offerId ?? "")?.name } as PlanNotice) : null,
     };
@@ -152,7 +155,7 @@ export type ReviseFailure = "stale" | "unavailable" | "last" | Violation;
 type Revision = { slot: MealSlot; meals: PlanMeal[]; note?: { offerId: string } };
 
 /**
- * Keeps the proposed prices of unchanged dishes and the meals the shop stopped offering in the new version,
+ * Keeps the proposed prices of unchanged dishes and what the shop stopped offering in the new version,
  * so that the order review still reports them.
  */
 async function keepReports(tx: TransactionSql, old: Plan, created: string): Promise<void> {
@@ -164,7 +167,8 @@ async function keepReports(tx: TransactionSql, old: Plan, created: string): Prom
     insert into proposal_lines (proposal_id, offer_id, eat_date, meal_time, position, price, score, reason)
     select ${created}, offer_id, eat_date, meal_time, position, price, score, reason
     from proposal_lines where proposal_id = ${old.proposalId}
-      and eat_date::text || ' ' || meal_time <> all(${old.meals.map((m) => `${m.date} ${m.mealTime}`)}::text[])`;
+      and (eat_date::text || ' ' || meal_time <> all(${old.meals.map((m) => `${m.date} ${m.mealTime}`)}::text[])
+        or offer_id <> all(${old.meals.flatMap((m) => m.dishes.map((d) => d.id))}::uuid[]))`;
 }
 
 /** Changes the meals and makes a new version */
@@ -210,7 +214,7 @@ async function revise(
 const minutesOf = (meals: Meal[]) => meals.reduce((sum, meal) => sum + mealMinutes(meal), 0);
 /** The person picked every dish of an order, so only a replacement's price is limited */
 const limitsOf = ({ conditions: { budget, draft } }: Plan, rules: PlanningRules) =>
-  ({ ...rules, budget, ...(draft && { maxProviders: Infinity, maxFrozen: Infinity }) });
+  ({ ...rules, budget, ...(draft && { maxProviders: Infinity, maxFrozen: Infinity, repeats: true }) });
 
 /** Replaces a meal with the dishes the user chose */
 export async function replaceMeal(
@@ -219,6 +223,8 @@ export async function replaceMeal(
   return revise(userId, proposalId, "edit", now, async (plan) => {
     const index = plan.meals.findIndex((m) => sameSlot(m, slot));
     if (index < 0) return "stale";
+    // The person put together a day with more dishes, so it is not replaced as a whole
+    if (!isMeal(plan.meals[index]!.dishes) && plan.conditions.draft) return "unavailable";
     const rules = await getPlanningRules();
     const { conditions, weekStart } = plan;
     const stock = weekStock(await findWeekOffers(prefs, conditions, weekStart, now, DEFAULT_LOCALE), weekStart);
@@ -243,7 +249,9 @@ export async function findReplacements(
   let { meals } = plan;
   return slots.flatMap((slot, i) => {
     const index = meals.findIndex((m) => sameSlot(m, slot));
-    const found = bySlot[i]!.find((meal) => typeof checkChange(meals, index, meal, limitsOf(plan, rules)) !== "string");
+    const inPlan = new Set(meals.flatMap((meal) => meal.dishes.map((dish) => dish.menuId)));
+    const found = bySlot[i]!.find((meal) => !inPlan.has(meal.dishes[0]!.menuId)
+      && typeof checkChange(meals, index, meal, limitsOf(plan, rules)) !== "string");
     // Counts as taken, so that two slots never get the same dish
     if (found) meals = meals.with(index, found);
     return found ?? [];

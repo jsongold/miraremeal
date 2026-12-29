@@ -234,12 +234,12 @@ const emptyWeek = <M extends Meal>(): Week<M> => ({
 });
 export const weekTotal = (week: Pick<Week<Meal>, "price" | "shipping">) => week.price + week.shipping;
 
-type Limits = Pick<PlanningRules, "maxProviders" | "maxFrozen"> & { budget: number };
+type Limits = Pick<PlanningRules, "maxProviders" | "maxFrozen"> & { budget: number; repeats?: boolean };
 
 /** Adds a meal. Returns the reason if it breaks a limit: one of each main a week, shops, frozen meals, stock, or the price of one meal */
 function addMeal<M extends Meal>(week: Week<M>, meal: M, limits: Limits): Week<M> | Violation {
   const main = meal.dishes[0]!.menuId;
-  if (week.mains.includes(main)) return "repeat";
+  if (!limits.repeats && week.mains.includes(main)) return "repeat";
   if (mealPrice(meal) > limits.budget) return "budget";
   let { price, shipping, providers, deliveries, used } = week;
   for (const dish of meal.dishes) {

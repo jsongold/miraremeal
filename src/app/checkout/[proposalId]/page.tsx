@@ -14,7 +14,7 @@ import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOutOfArea } from "@/lib/offers";
 import { getRights } from "@/lib/orders";
 import { getPreferences, getTaps, listAllergens } from "@/lib/preferences";
-import { sameSlot } from "@/lib/planner";
+import { isMeal, sameSlot } from "@/lib/planner";
 import { findReplacements, getCurrentPlan, getNewestId } from "@/lib/proposals";
 import { getCheckoutSettings } from "@/lib/settings";
 import { ReplaceButton } from "../replace-button";
@@ -33,8 +33,8 @@ function Groups({ review, names, m }: { review: Review; names: Map<string, strin
         <p className="muted">{m.checkout.receive(group.method, m.orders.window(group.start, group.end))}</p>
       </div>
       <ul className={styles.rows}>
-        {group.lines.map(({ date, mealTime, dish, problem }) => (
-          <li key={`${date} ${mealTime} ${dish.id}`}>
+        {group.lines.map(({ date, mealTime, dish, problem }, i) => (
+          <li key={i}>
             <MealImage src={dish.image} width={64} />
             <div className={styles.text}>
               <Link href={`/items/${dish.id}`}>{dish.name}</Link>
@@ -75,7 +75,7 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
   const back = (href: string) => (
     <header className={styles.top}>
       <Link href={href} aria-label={m.checkout.back}><Icon name="back" /></Link><h1>{m.checkout.title}</h1>
-      {plan && <span>{m.checkout.count(plan.meals.length)}</span>}
+      {plan && <span>{m.checkout.count(plan.meals.flatMap((meal) => meal.dishes).length)}</span>}
     </header>
   );
   // The allergens are always answered before the review, even when nothing is left out
@@ -99,7 +99,8 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
     listAllergens(locale), getCheckoutSettings(),
   ]);
   const review = reviewPlan(plan, { ...prefs, outOfArea, rights, now });
-  const wrong = plan.meals.filter((meal) =>
+  // A day with more dishes than a meal is changed in Orders
+  const wrong = plan.meals.filter((meal) => (isMeal(meal.dishes) || !plan.conditions.draft) &&
     review.groups.some((g) => g.lines.some((l) => l.problem !== null && sameSlot(l, meal))));
   const replacements = await findReplacements(prefs, plan, wrong, locale, now);
   const names = new Map(allergens.map(({ id, name }) => [id, name]));

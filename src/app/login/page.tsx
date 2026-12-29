@@ -34,6 +34,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   );
   // While ordering, show the chosen plan and ask for signup
   if (plan) {
+    const dishes = plan.meals.flatMap((meal) => meal.dishes);
     const first = plan.meals[0]?.date ?? plan.weekStart;
     return (
       <main className={styles.page}>
@@ -43,12 +44,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <p>{m.orderLead}</p>
           <div className={`card ${styles.plan}`}>
             <div className={styles.pictures}>
-              {plan.meals.map((meal) => (
-                <MealImage key={`${meal.date} ${meal.mealTime}`} src={meal.dishes[0]!.image} width={56} />
-              ))}
+              {dishes.map((dish, i) => <MealImage key={i} src={dish.image} width={56} />)}
             </div>
             <div className={styles.summary}>
-              <span>{messages.orders.planTitle(first, plan.meals.at(-1)?.date ?? first, plan.meals.length)}</span>
+              <span>{messages.orders.planTitle(first, plan.meals.at(-1)?.date ?? first, dishes.length)}</span>
               <b>{messages.yen(plan.total)}</b>
             </div>
           </div>

@@ -94,17 +94,17 @@ export type CalendarEntry = MealSlot & {
   deadline: Date | null;
 };
 
-/** Groups ordered dishes and upcoming meals of saved plans by day */
+/** Groups ordered dishes and upcoming dishes of saved plans by day */
 export function calendarEntries(rights: Right[], saved: Plan[], today: DateString): Map<DateString, CalendarEntry[]> {
   const ordered = rights.map((right): CalendarEntry => ({
     key: right.id, date: right.date, mealTime: right.mealTime, status: right.status, name: right.item.name,
     image: right.item.image, right, proposalId: null, deadline: null,
   }));
-  const kept = saved.flatMap((plan) => plan.meals.filter((meal) => meal.date >= today).map((meal): CalendarEntry => ({
-    key: `${plan.proposalId} ${meal.date} ${meal.mealTime}`, date: meal.date, mealTime: meal.mealTime, status: "saved",
-    name: meal.dishes[0]!.name, image: meal.dishes[0]!.image, right: null, proposalId: plan.proposalId,
-    deadline: new Date(Math.min(...meal.dishes.map((d) => d.orderDeadline.getTime()))),
-  })));
+  const kept = saved.flatMap((plan) => plan.meals.filter((meal) => meal.date >= today).flatMap((meal) => meal.dishes.map((dish, i): CalendarEntry => ({
+    key: `${plan.proposalId} ${meal.date} ${meal.mealTime} ${i}`, date: meal.date, mealTime: meal.mealTime, status: "saved",
+    name: dish.name, image: dish.image, right: null, proposalId: plan.proposalId,
+    deadline: dish.orderDeadline,
+  }))));
   // Ordered dishes first, and lunch before dinner within them
   const lateness = (entry: CalendarEntry) => Number(entry.mealTime === "dinner");
   return Map.groupBy([...ordered.sort((a, b) => lateness(a) - lateness(b)), ...kept], (entry) => entry.date);

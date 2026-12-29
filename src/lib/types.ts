@@ -167,7 +167,7 @@ export type Plan = {
   total: number;
   /** How many of the wanted meals are missing */
   missing: number;
-  /** How many meals are hidden because the shop stopped offering a dish */
+  /** How many dishes are hidden because the shop stopped offering them, or another dish of the meal */
   gone: number;
   /** A dish now costs more or less than when it was proposed, even if the total is the same */
   repriced: boolean;

@@ -192,11 +192,11 @@ const seatIn = (offers: Offer[], weekStart: DateString): Seat => {
     ?? held ?? stock.find((o) => o.menuId === menuId) ?? offers.find((o) => o.menuId === menuId);
 };
 
-/** Puts a dish on a slot. A main or full meal takes the place of the one there, sides and staples join it, each only once */
+/** Adds a dish to a slot, also one that is there already. Sides and staples come last */
 function put(meals: Meal[], dish: Offer, { date, mealTime }: MealSlot): Meal[] {
   const slot = { date, mealTime };
   const there = meals.find((meal) => sameSlot(meal, slot))?.dishes ?? [];
-  const dishes = isExtra(dish) ? [...there.filter((d) => d.menuId !== dish.menuId), dish] : [dish, ...there.filter(isExtra)];
+  const dishes = [...there, dish].sort((a, b) => Number(isExtra(a)) - Number(isExtra(b)));
   return [...meals.filter((meal) => !sameSlot(meal, slot)), { ...slot, dishes }];
 }
 
@@ -217,13 +217,13 @@ async function edit(
 
 const inWeek = (slot: MealSlot, weekStart: DateString) => slot.date >= weekStart && slot.date < addDays(weekStart, 7);
 
-/** Puts a liked dish on a day, instead of the one there. It can be on several days */
+/** Adds one of a liked dish, or of one that is in the week, to a day. There is no limit, and the order review checks the stock */
 export async function placeDish(
   userId: string, prefs: Preferences, menuId: string, to: MealSlot, now = new Date(),
 ): Promise<DraftFailure | null> {
   const likes = await getLikes(userId);
   return edit(userId, prefs, now, likes, ({ draft: { weekStart, meals }, seat }) => {
-    if (!inWeek(to, weekStart) || !likes.includes(menuId)) return "stale";
+    if (!inWeek(to, weekStart) || ![...likes, ...menusOf(meals)].includes(menuId)) return "stale";
     const dish = seat(menuId, to);
     return dish ? put(meals, dish, to) : "unavailable";
   }, { weekStart: mondayOf(to.date) });
@@ -241,13 +241,14 @@ export async function moveDay(
   });
 }
 
-/** Empties a day, or takes only one dish from it */
+/** Empties a day, or takes one of a dish from it */
 export const takeOff = (userId: string, from: MealSlot, menuId?: string, now = new Date()) =>
   change(userId, now, (draft) => {
     const day = draft?.meals.find((meal) => sameSlot(meal, from));
-    const left = day?.dishes.filter((dish) => menuId !== undefined && dish.menuId !== menuId);
-    if (!draft || !day || left!.length === day.dishes.length) return "stale";
-    return { ...draft, meals: draft.meals.map((meal) => (meal === day ? { ...day, dishes: left! } : meal)) };
+    const last = day?.dishes.findLastIndex((dish) => dish.menuId === menuId);
+    if (!draft || !day || (menuId !== undefined && last === -1)) return "stale";
+    const left = menuId === undefined ? [] : day.dishes.filter((_, i) => i !== last);
+    return { ...draft, meals: draft.meals.map((meal) => (meal === day ? { ...day, dishes: left } : meal)) };
   });
 
 /** Puts liked dishes that are not in the week on its empty days, each only once. Sides and staples are left to the person */
