@@ -95,21 +95,22 @@ describe("saved items and rights", () => {
     await db?.().end();
   });
 
-  it("picks an item and takes it out, invisible to others", async () => {
+  it("likes an item once and takes it back, invisible to others", async () => {
     const [menu] = await db()<{ menuId: string; allergens: string[] }[]>`
       select menu_id, allergens from offer_details where cardinality(allergens) > 0 and level = 4 limit 1`;
-    const { pick, unpick } = await import("@/lib/order-draft");
-    expect(await pick(userId, menu!.menuId)).toBeNull();
-    const [item] = await saved.getSavedItems(userId, PREFS, "ja", EARLY);
+    expect(await saved.setLike(userId, menu!.menuId, true)).toBe(true);
+    expect(await saved.setLike(userId, menu!.menuId, true)).toBe(true);
+    expect(await saved.setLike(userId, crypto.randomUUID(), true)).toBe(false);
+    const [item] = await saved.getLikedItems(userId, PREFS, "ja", EARLY);
     expect(item).toMatchObject({ menuId: menu!.menuId, offer: { menuId: menu!.menuId } });
-    expect(await saved.getSavedItems(await newUser(), PREFS, "ja", EARLY)).toEqual([]);
+    expect(await saved.getLikedItems(await newUser(), PREFS, "ja", EARLY)).toEqual([]);
 
     // An item that now has an excluded allergen stays, but is marked as not orderable
-    const [excluded] = await saved.getSavedItems(userId, { ...PREFS, excludedAllergens: menu!.allergens }, "ja", EARLY);
+    const [excluded] = await saved.getLikedItems(userId, { ...PREFS, excludedAllergens: menu!.allergens }, "ja", EARLY);
     expect(excluded!.offer).toBeNull();
 
-    expect(await unpick(userId, menu!.menuId)).toBeNull();
-    expect(await saved.getSavedItems(userId, PREFS, "ja", EARLY)).toEqual([]);
+    expect(await saved.setLike(userId, menu!.menuId, false)).toBe(true);
+    expect(await saved.getLikedItems(userId, PREFS, "ja", EARLY)).toEqual([]);
   });
 
   it("lists only saved plans", async () => {

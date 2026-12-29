@@ -31,50 +31,65 @@
 .closed { padding: 8px 12px; border-radius: 8px; background: var(--highlight); font-size: 13px; line-height: 20px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-.board { display: flex; flex-direction: column; gap: 8px; }
-.board[data-dragging] { user-select: none; -webkit-user-select: none; cursor: grabbing; }
-/* Stays in sight, so that a dish can be dragged to any day. Only its row scrolls sideways */
-.waiting { position: sticky; top: -16px; z-index: 2; margin: 0 -16px; padding: 4px 16px 8px; border-bottom: 1px solid var(--line); background: #fff; }
-.waiting .between { align-items: center; }
-.waiting ul { display: flex; gap: 8px; margin: 4px -16px 0; padding: 0 16px; overflow-x: auto; list-style: none; }
-.waiting li { flex: none; }
-/* A finger moving sideways scrolls the row, and up or down starts a drag */
-.tile { display: block; width: 80px; padding: 4px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; touch-action: pan-x; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.tile[data-grip] { cursor: grab; }
-.tile img, .grip img { display: block; pointer-events: none; }
-.tile span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: 32px; font-size: 12px; line-height: 16px; text-align: left; overflow-wrap: anywhere; }
-.tile small { display: block; font-size: 11px; line-height: 16px; text-align: left; }
-.tile[data-closed] { background: var(--highlight); }
-.tile[data-held], .days li[data-held] { opacity: 0.4; }
-.quiet:empty { display: none; }
-
+/* The week, to read. Tapping a day opens it in the editor */
+.week { gap: 8px; padding-top: 8px; }
 .days { margin: 0; padding: 0; list-style: none; }
-.days li { display: grid; grid-template-columns: 44px 72px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 64px; padding: 4px 12px; }
 .days li + li { border-top: 1px solid var(--line); }
-.days li[data-over] { box-shadow: inset 0 0 0 3px var(--yellow); }
-.days .text a { display: block; padding: 2px 0; }
+.days button { display: grid; grid-template-columns: 44px 72px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 4px 12px; border: 0; background: none; text-align: left; }
+.days button:focus-visible, .tiles button:focus-visible, .dayRow button:focus-visible { outline-offset: -3px; box-shadow: inset 0 0 0 5px var(--ink); }
+.days button[aria-current] { background: var(--highlight); }
+.days .text > span { display: block; }
 .day { color: var(--muted); font-size: 12px; line-height: 20px; white-space: pre; }
 .day b { display: block; color: var(--ink); font-size: 16px; }
-.empty { grid-column: 2 / -1; color: var(--muted); }
-/* Dragging starts here, so a finger on it does not scroll the page */
-.grip { position: relative; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.grip > span:last-child { position: absolute; bottom: -4px; left: -4px; display: flex; padding: 3px; border: 1px solid var(--line-strong); border-radius: 50%; background: #fff; }
-.ghost { position: fixed; z-index: 3; overflow: hidden; border-radius: 10px; background: #fff; box-shadow: 0 4px 16px rgb(22 24 22 / 0.25); pointer-events: none; transform: translate(-50%, -80%); }
+.plus { display: flex; align-items: center; justify-content: center; height: 52px; border: 1px dashed var(--field-line); border-radius: 8px; }
 
-.picker { display: flex; flex-direction: column; gap: 12px; padding: 0 16px max(24px, env(safe-area-inset-bottom)); overflow-y: auto; }
-.picker ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.picker li { display: flex; align-items: center; gap: 8px; }
-.picker li b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.pickerDays { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; }
-.pickerDays button { min-height: 52px; padding: 4px 0; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; font-size: 12px; line-height: 18px; white-space: pre; }
-.pickerDays b { display: block; font-size: 14px; }
-.pickerDays button[data-taken] { background: var(--surface); }
-.pickerDays button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+.editor { display: flex; flex: none; flex-direction: column; gap: 6px; max-height: 44dvh; padding: 4px 0 8px; border-radius: 20px 20px 0 0; box-shadow: 0 -4px 20px rgb(22 24 22 / 0.18); z-index: 1; }
+.editor > * { flex: none; margin: 0 16px; }
+.head { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.editor .head { margin-right: 8px; }
+.head h2 { flex: 1; min-width: 0; font-size: 15px; line-height: 20px; }
+.fold { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; }
+.fold[aria-expanded="false"] svg { transform: rotate(180deg); }
+.say { padding: 4px 12px; border-radius: 8px; background: var(--highlight); font-size: 13px; line-height: 20px; }
+.say:empty { padding: 0; margin-top: -6px; }
+.editor > .dayRow, .editor > .extras { display: flex; gap: 6px; margin: 0; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+.dayRow button { flex: 1 0 52px; min-height: 48px; padding: 2px 0; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; font-size: 12px; line-height: 16px; white-space: pre; }
+.dayRow b { display: block; font-size: 14px; line-height: 20px; }
+.dayRow button[data-to] { border-style: dashed; border-color: var(--ink); }
+.dayRow button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+.extras button { flex: none; gap: 4px; max-width: 200px; }
+.extras span { overflow: hidden; text-overflow: ellipsis; }
+.editor > .tiles { display: grid; flex: 0 1 auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-height: 0; margin: 0; padding: 0 16px; overflow-y: auto; list-style: none; }
+.tiles button { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; padding: 4px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; text-align: left; }
+.tiles button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.tiles button:disabled { background: var(--surface); color: var(--muted); }
+.tiles img { width: 100%; height: 52px; border-radius: 6px; object-fit: cover; }
+.name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 2px; font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.tiles small { margin-top: auto; color: var(--muted); font-size: 12px; line-height: 16px; }
+.tiles b { position: absolute; top: 4px; right: 4px; padding: 0 6px; border-radius: 8px; background: var(--yellow); font-size: 12px; line-height: 20px; }
+.none { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.none a { flex: none; }
 
-.sum { font-size: 16px; line-height: 24px; }
-.footer { display: grid; gap: 4px; flex: none; padding: 8px 16px; border-top: 1px solid var(--line); }
-.allergens { display: inline-block; padding: 8px 12px 8px 0; text-decoration: underline; text-underline-offset: 3px; }
-.footer :global(.button) { min-height: 48px; }
+/* Room for the day beside all three actions */
+@media (max-width: 359px) {
+  .head h2 { font-size: 13px; }
+  .head :global(.chip) { min-width: 44px; padding: 0 6px; }
+}
+
+/* Small screens show one row of dishes, so that at least two days stay in sight */
+@media (max-height: 699px) {
+  .editor { gap: 4px; max-height: none; }
+  .editor > .tiles { grid-template-columns: none; grid-auto-columns: 92px; grid-auto-flow: column; overflow: auto hidden; }
+  .tiles img { height: 36px; }
+}
+
+.footer { flex: none; padding: 0 16px 8px; border-top: 1px solid var(--line); }
+.allergens { display: flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+.pay { display: flex; align-items: center; gap: 12px; }
+.pay p { flex: none; }
+.pay b { display: block; font-size: 16px; line-height: 22px; }
+.pay span { display: block; font-size: 12px; line-height: 16px; }
+.pay :global(.button) { min-height: 48px; }
 
 .month { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
 .month a, .month button { padding: 0; border: 0; background: none; display: flex; align-items: center; justify-content: center; height: 44px; }

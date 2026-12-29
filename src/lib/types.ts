@@ -101,7 +101,7 @@ export type PanelConditions = {
   method: Method | "any" | "registered";
 };
 
-/** likes are the dishes already picked and swapped the ones passed over, as menu IDs. No levels means any */
+/** likes are the dishes the person likes and swapped the ones passed over, as menu IDs. No levels means any */
 export type Taste = { likes: string[]; swapped: string[]; levels: Level[] };
 
 /** What was tapped in Plan. allergensAnswered tells "nothing to leave out" from never asked */

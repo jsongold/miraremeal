@@ -34,8 +34,8 @@ pnpm test                    # wipes and uses the database in TEST_DATABASE_URL
 - `src/lib/chat.ts` picks the set of dishes shown in Plan, from the settings and what Orders already has
 - `src/lib/settings.ts` which rules to use (Mode) and the available choices. Stored in the `settings` table, where changes add a row
 - `src/lib/registration.ts` when to ask for signup
-- `src/lib/order-draft.ts` the order being put together: dishes with and without a day
-- `src/lib/saved.ts` dishes picked without a day. `src/lib/order-views.ts` is how Orders is shown, and `src/lib/orders.ts` reads the rights to receive dishes
+- `src/lib/order-draft.ts` the week being put together in Orders
+- `src/lib/saved.ts` liked dishes. `src/lib/order-views.ts` is how Orders is shown, and `src/lib/orders.ts` reads the rights to receive dishes
 - `src/lib/checkout.ts` the order review. Checks stock, prices, deadlines and allergens again right before ordering
 - `src/lib/auth.ts` login. `supabase-login.ts` verifies the email address, and our own cookie keeps the session
 - `src/lib/i18n/` text for each language. `ja.ts` defines the shape. To add a language, write a file with the same shape and add it to `locales.ts` and `messages.ts`. Translated names of dishes, allergens and areas go in `name_translations` in the tables

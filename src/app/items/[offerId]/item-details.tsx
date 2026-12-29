@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { MealImage } from "@/components/cards/meal-row";
-import { PickButton } from "@/components/pick-button";
+import { LikeButton } from "@/components/like-button";
 import { jstDate, jstTime } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOffers } from "@/lib/offers";
-import { getPickedMenus } from "@/lib/order-draft";
+import { getLikes } from "@/lib/saved";
 import type { Offer } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 import styles from "../items.module.css";
@@ -33,8 +33,7 @@ export async function ItemDetails({ offerId, inSheet = false, children }: {
   const [{ userId, prefs }, messages] = await Promise.all([getViewer(), getMessages()]);
   const m = messages.item;
   const now = new Date();
-  const [extras, order] = await Promise.all([findExtras(item, prefs, now), userId ? getPickedMenus(userId) : []]);
-  const count = order.find((dish) => dish.menuId === item.menuId)?.count ?? 0;
+  const [extras, likes] = await Promise.all([findExtras(item, prefs, now), userId ? getLikes(userId) : ([] as string[])]);
   const problem = item.allergens.some((id) => prefs.excludedAllergens.includes(id)) ? m.excluded
     : item.orderDeadline <= now ? m.closed
     : item.remaining <= 0 ? m.soldOut
@@ -105,9 +104,7 @@ export async function ItemDetails({ offerId, inSheet = false, children }: {
       </main>
       <footer className={styles.footer}>
         {problem && <p role="status">{problem}</p>}
-        {(!problem || count > 0) && (
-          <PickButton menuId={item.menuId} name={item.name} count={count} className={styles.pick} words={[m.pick, m.more]} closed={problem !== null} />
-        )}
+        <LikeButton menuId={item.menuId} name={item.name} liked={likes.includes(item.menuId)} className={`button ${styles.like}`} text={m.like} />
       </footer>
     </>
   );

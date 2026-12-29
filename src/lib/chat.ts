@@ -1,13 +1,12 @@
 import "server-only";
 import { mealsIn } from "./budget";
 import { addDays, jstDate, mondayOf } from "./dates";
-import { db } from "./db";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales";
 import { findOffers, findWeekOffers } from "./offers";
 import {
   buildPlan, type BuiltPlan, findCandidates, NO_TASTE, sameSlot, usableOffers, wantedSlots, weekStock,
 } from "./planner";
-import { getDraft, getPickedMenus } from "./order-draft";
+import { getDraft } from "./order-draft";
 import { getPlanningRules } from "./settings";
 import type {
   DateString, Meal, MealSlot, Offer, PlanMeal, PlanningRules, Preferences,
@@ -76,7 +75,7 @@ function findShortage(conditions: SearchConditions, { offers, weekStart, slots, 
   return { missing, raise: { budget, count: missing - missingAt(budget) } };
 }
 
-/** The conditions for building a week from the saved preferences, the taps, and the dishes already picked */
+/** The conditions for building a week from the saved preferences, the taps, and the dishes the person likes */
 export function weeklyConditions(
   prefs: Preferences, { levels, swapped, kinds }: Pick<Taps, "levels" | "swapped" | "kinds"> = { ...NO_TASTE, kinds: [] }, likes: string[] = [],
 ): SearchConditions {
@@ -95,35 +94,36 @@ export function weeklyConditions(
   };
 }
 
-/** What is already in Orders. meals are the ones with a day, all in one week, and menuIds every dish with or without a day, once per serving */
-export type InOrders = { menuIds: string[]; weekStart?: DateString; meals: Meal[] };
-export const NOTHING_PICKED: InOrders = { menuIds: [], meals: [] };
+/** What Orders has. meals are on days, all in one week, and placed are their menus. likes only steer what is suggested */
+export type InOrders = { likes: string[]; placed: string[]; weekStart?: DateString; meals: Meal[] };
+export const NOTHING_PICKED: InOrders = { likes: [], placed: [], meals: [] };
 
-/** How many meals the week still lacks. Sides and staples do not count as a meal */
-async function countMissing(prefs: Preferences, { menuIds }: InOrders): Promise<number> {
-  if (menuIds.length === 0) return mealsIn(prefs);
-  const [row] = await db()<{ count: number }[]>`
-    select count(*)::int as count from unnest(${menuIds}::uuid[]) id join menus m using (id) where m.role in ('set', 'main')`;
-  return Math.max(0, mealsIn(prefs) - row!.count);
-}
+const isExtra = ({ role }: Offer) => role === "side" || role === "staple";
+/** How many meals the week still lacks. Sides and staples alone are not a meal */
+const countMissing = (prefs: Preferences, { meals }: InOrders) =>
+  Math.max(0, mealsIn(prefs) - meals.filter((meal) => !meal.dishes.every(isExtra)).length);
 
 /** wanted is how many meals the week still lacks, and meals the ones that were found */
 export type PlannedWeek = { wanted: number; meals: PlanMeal[]; shipping: number; shortage: Shortage | null };
 
 async function prepare(prefs: Preferences, taps: Taps, picked: InOrders, locale: Locale, now: Date) {
-  const conditions = weeklyConditions(prefs, taps, picked.menuIds);
+  const conditions = weeklyConditions(prefs, taps, [...picked.likes, ...picked.placed]);
   const { weekStart, meals: taken } = picked;
-  const [rules, offers, count] = await Promise.all([
-    getPlanningRules(), loadOffers(prefs, conditions, now, locale, weekStart), countMissing(prefs, picked),
-  ]);
+  const [rules, all] = await Promise.all([getPlanningRules(), loadOffers(prefs, conditions, now, locale, weekStart)]);
+  const count = countMissing(prefs, picked);
+  // Dishes that are in the week already are not suggested again
+  const offers = all.filter((offer) => isExtra(offer) || !picked.placed.includes(offer.menuId));
   const build = (swapped: string[]) =>
     findWeek({ ...conditions, taste: { ...conditions.taste!, swapped } }, offers, now, rules, { weekStart, taken, count });
   return { conditions, rules, build, count };
 }
 
 export async function getInOrders(userId: string, prefs: Preferences, locale: Locale, now = new Date()): Promise<InOrders> {
-  const [menus, { weekStart, meals }] = await Promise.all([getPickedMenus(userId), getDraft(userId, prefs, locale, now)]);
-  return { menuIds: menus.flatMap(({ menuId, count }) => Array<string>(count).fill(menuId)), weekStart: menus.length > 0 ? weekStart : undefined, meals };
+  const { weekStart, meals, liked } = await getDraft(userId, prefs, locale, now);
+  return {
+    likes: liked.map((item) => item.menuId), placed: meals.flatMap((meal) => meal.dishes.map((dish) => dish.menuId)),
+    weekStart: meals.length > 0 ? weekStart : undefined, meals,
+  };
 }
 
 /** The dishes that fill what the week still lacks. Stores nothing. The same input always gives the same dishes */

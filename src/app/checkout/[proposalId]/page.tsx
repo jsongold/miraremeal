@@ -12,7 +12,6 @@ import { jstDate } from "@/lib/dates";
 import type { Messages } from "@/lib/i18n/messages";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOutOfArea } from "@/lib/offers";
-import { countDishes, getPickedMenus } from "@/lib/order-draft";
 import { getRights } from "@/lib/orders";
 import { getPreferences, getTaps, listAllergens } from "@/lib/preferences";
 import { sameSlot } from "@/lib/planner";
@@ -105,9 +104,6 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
   const replacements = await findReplacements(prefs, plan, wrong, locale, now);
   const names = new Map(allergens.map(({ id, name }) => [id, name]));
   const from = plan.conditions.draft ? "/orders" : `/chat#${plan.groupId}`;
-  // Picked, but not in this order because no day is chosen
-  const picked = plan.conditions.draft ? countDishes(await getPickedMenus(user.id)) : 0;
-  const waiting = Math.max(0, picked - offerIds.length - plan.gone);
   const status = review.blocked || plan.meals.length === 0 ? "blocked"
     : review.changed ? "changed"
     : review.needsAddress && !address ? "address"
@@ -147,7 +143,6 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
         {review.duplicates.map(({ date, mealTime }) => (
           <p key={`${date} ${mealTime}`} className={styles.warning}>{m.checkout.duplicate(date, mealTime)}</p>
         ))}
-        {waiting > 0 && <p className={styles.warning}>{m.orders.notIncluded(waiting)}</p>}
         <Groups review={review} names={names} m={m} />
         {review.needsAddress && (
           <section className="card">

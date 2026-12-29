@@ -333,7 +333,7 @@ function perMain(meals: RatedMeal[]): RatedMeal[] {
 
 /**
  * How the items of a week are picked. Gets only offers that may be used, and returns the meals with the reason for each.
- * likes are the dishes the person already picked. They are not among the offers, and only tell what the person likes.
+ * likes only tell what the person likes. They may be among the offers.
  * buildPlan checks the result again, so a strategy cannot break the rules, only pick worse or fewer meals.
  */
 export type PickItems = (input: {
@@ -381,7 +381,6 @@ export type BuiltPlan = { meals: RatedMeal[]; shipping: number; missing: number 
 /**
  * Builds a week from offers that already match the area and the allergens.
  * The rules are applied here, before and after the strategy picks, so they hold for every strategy.
- * The liked dishes are already picked, so mains and full meals among them are not picked again.
  */
 export function buildPlan(
   conditions: SearchConditions, offers: Offer[], weekStart: string, rules: PlanningRules,
@@ -389,9 +388,8 @@ export function buildPlan(
 ): BuiltPlan {
   const stock = weekStock(offers, weekStart);
   const { likes } = conditions.taste ?? NO_TASTE;
-  const isLiked = (offer: Offer) => likes.includes(offer.menuId);
-  const usable = usableOffers(conditions, stock).filter((o) => o.role === "side" || o.role === "staple" || !isLiked(o));
-  const picked = pick({ conditions, likes: stock.filter(isLiked), offers: usable, slots, rules });
+  const usable = usableOffers(conditions, stock);
+  const picked = pick({ conditions, likes: stock.filter((offer) => likes.includes(offer.menuId)), offers: usable, slots, rules });
   const allowed = new Set(usable);
   let week = emptyWeek<RatedMeal>();
   for (const slot of slots) {

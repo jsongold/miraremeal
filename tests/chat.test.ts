@@ -136,32 +136,40 @@ describe("the set in Plan", () => {
     expect(await chat.swapWeek({ ...PREFS, areaId: "elsewhere" }, NO_TAPS, chat.NOTHING_PICKED, NOW)).toBeNull();
   });
 
-  it("counts every serving toward the week, and does not repeat the dish itself", async () => {
-    const menuId = mainsOf((await plan(PREFS, {}, EARLY)).meals)[0]!;
-    for (let i = 0; i < 3; i++) await drafts.pick(userId, menuId);
+  it("counts only the days with a meal, not the likes, and may suggest a liked dish", async () => {
+    const { setLike } = await import("@/lib/saved");
+    const { savePreferences } = await import("@/lib/preferences");
+    await savePreferences(userId, PREFS);
+    const all = (await plan(PREFS, {}, EARLY)).meals;
+    for (const id of mainsOf(all)) await setLike(userId, id, true);
+    const liked = await plan(PREFS, {}, EARLY, await chat.getInOrders(userId, PREFS, "ja", EARLY));
+    expect([liked.wanted, liked.meals.length]).toEqual([5, 5]);
+    expect(mainsOf(liked.meals).some((id) => mainsOf(all).includes(id))).toBe(true);
+    // One dish on three days leaves two
+    const [menuId] = mainsOf(all);
+    const slots = all.map(({ date, mealTime }) => ({ date, mealTime }));
+    for (const slot of slots.slice(0, 3)) expect(await drafts.placeDish(userId, PREFS, menuId!, slot, EARLY)).toBeNull();
     const rest = await plan(PREFS, {}, EARLY, await chat.getInOrders(userId, PREFS, "ja", EARLY));
     expect([rest.wanted, rest.meals.length]).toEqual([2, 2]);
-    expect(new Set([menuId, ...mainsOf(rest.meals)]).size).toBe(3);
+    expect(mainsOf(rest.meals)).not.toContain(menuId);
   });
 
   it("adds only what Orders still lacks, on free days and without repeating a dish", async () => {
     const { savePreferences } = await import("@/lib/preferences");
     await savePreferences(userId, PREFS);
     const all = (await plan(PREFS, {}, EARLY)).meals;
-    const [one, two] = all;
+    const two = all[1]!;
     const add = (meals: typeof all) => drafts.addPlaced(userId, PREFS,
       meals.map(({ date, mealTime, dishes }) => ({ slot: { date, mealTime }, offerIds: dishes.map((d) => d.id) })), EARLY);
-    expect(await add([two!])).toBeNull();
-    await drafts.pick(userId, one!.dishes[0]!.menuId);
+    expect(await add([two])).toBeNull();
 
-    const picked = await chat.getInOrders(userId, PREFS, "ja", EARLY);
-    const rest = await plan(PREFS, {}, EARLY, picked);
-    expect([rest.wanted, rest.meals.length]).toEqual([3, 3]);
-    expect(rest.meals.some((m) => m.date === two!.date || mainsOf([one!, two!]).includes(m.dishes[0]!.menuId))).toBe(false);
+    const rest = await plan(PREFS, {}, EARLY, await chat.getInOrders(userId, PREFS, "ja", EARLY));
+    expect([rest.wanted, rest.meals.length]).toEqual([4, 4]);
+    expect(rest.meals.some((m) => m.date === two.date || mainsOf([two]).includes(m.dishes[0]!.menuId))).toBe(false);
     expect(await add(rest.meals)).toBeNull();
 
     const full = await chat.getInOrders(userId, PREFS, "ja", EARLY);
-    expect(full.meals.find((m) => m.date === two!.date)!.dishes[0]!.menuId).toBe(two!.dishes[0]!.menuId);
+    expect(full.meals.find((m) => m.date === two.date)!.dishes[0]!.menuId).toBe(two.dishes[0]!.menuId);
     expect(await plan(PREFS, {}, EARLY, full)).toMatchObject({ wanted: 0, meals: [], shortage: null });
   });
 });

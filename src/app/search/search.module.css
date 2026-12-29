@@ -13,10 +13,8 @@
 .items li:has(:global(.error)) { padding-bottom: 60px; }
 .items li:has(:global(.error)) .plate { align-self: flex-end; }
 .plate > :global(.error) { position: absolute; top: calc(100% + 12px); right: 0; width: calc(min(100vw, 480px) - 40px); }
-/* The + stays in its place when the number and the - appear beside it */
-.add { position: absolute; z-index: 1; right: -8px; bottom: -8px; display: flex; align-items: center; border: 3px solid #fff; border-radius: 12px; background: var(--ink); color: #fff; }
-.add button { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -3px; padding: 0; border: 0; border-radius: 12px; background: none; color: inherit; }
-.add span { min-width: 24px; font-weight: 700; text-align: center; }
+.like { position: absolute; z-index: 1; right: -8px; bottom: -8px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 3px solid #fff; border-radius: 12px; background: var(--ink); color: #fff; }
+.like[aria-pressed="true"] svg, .liked > svg:first-child { fill: var(--salmon); stroke: var(--salmon); }
 
 /* The conditions, above the tabs */
 .panel { position: relative; flex: none; padding: 6px 8px; border-top: 1px solid var(--line); background: #fff; }
@@ -55,10 +53,8 @@
 .allergens { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 4px; color: var(--muted); font-size: 13px; line-height: 18px; }
 .allergens span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .allergens svg { flex: none; }
-.picked { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
-.picked p { min-width: 0; font-size: 13px; line-height: 18px; }
-.picked b { display: block; font-size: 16px; }
-.picked a { flex: none; width: auto; min-height: 48px; font-size: 15px; }
+.liked { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px; }
+.liked b { margin-left: auto; }
 
 @media (max-width: 359px) {
   .items li { gap: 8px; }

@@ -184,10 +184,10 @@ describe("taps", () => {
   const pick = (taste: Partial<Taste>, over: Partial<SearchConditions> = {}, from = offers) =>
     menus(build({ lunchDays: [...days], taste: { ...NONE, ...taste }, ...over }, from).meals).sort();
 
-  it("never picks a dish that is already picked or was passed over", () => {
+  it("never picks a dish that was passed over, even a liked one", () => {
     expect(pick({})).toEqual(["1", "2"]);
     expect(pick({ swapped: ["menu-1"] })).toEqual(["2", "3"]);
-    expect(pick({ likes: ["menu-2"], swapped: ["menu-1"] })).toEqual(["3", "4"]);
+    expect(pick({ likes: ["menu-1"], swapped: ["menu-1"] })).toEqual(["2", "3"]);
   });
 
   it("picks only the chosen types of food, any of them when there are several", () => {
@@ -204,7 +204,7 @@ describe("taps", () => {
   it("slightly favours the kind of a liked dish", () => {
     const even = days.flatMap((d) => [1, 2, 3, 4].map((n) => offer(n, 1, d, { kind: n < 3 ? "meat" : "fish" })));
     expect(pick({}, {}, even)).toEqual(["1", "2"]);
-    expect(pick({ likes: ["menu-3"] }, {}, even)).toEqual(["1", "4"]);
+    expect(pick({ likes: ["menu-3"] }, {}, even)).toEqual(["3", "4"]);
   });
 
   it("picks only the chosen types, and still adds a side of another type to a main", () => {

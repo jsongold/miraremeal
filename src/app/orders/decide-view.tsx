@@ -6,14 +6,11 @@ import { allSlots, type OrderDraft } from "@/lib/order-draft";
 import { sameSlot } from "@/lib/planner";
 import type { Offer, Plan } from "@/lib/types";
 import { dropPlan, usePlan } from "./actions";
-import { type BoardDish, DayBoard } from "./day-board";
 import styles from "./orders.module.css";
 import { PlanButton } from "./plan-button";
+import { WeekEditor } from "./week-editor";
 
-const isExtra = (offer: Offer | null) => offer?.role === "side" || offer?.role === "staple";
-const toDish = (offer: Offer): BoardDish => ({
-  menuId: offer.menuId, offerId: offer.id, name: offer.name, image: offer.image, price: offer.price, extra: isExtra(offer),
-});
+const isExtra = (role: Offer["role"]) => role === "side" || role === "staple";
 
 /** Plans saved before Orders was the place to choose days. Their meals go into the order with one tap */
 function SavedPlans({ plans, m }: { plans: Plan[]; m: Messages }) {
@@ -39,47 +36,56 @@ function SavedPlans({ plans, m }: { plans: Plan[]; m: Messages }) {
   );
 }
 
-/** Where picked dishes get their day */
-export function DecideView({ draft, plans, m }: { draft: OrderDraft | null; plans: Plan[]; m: Messages }) {
-  const picked = draft !== null && (draft.meals.length > 0 || draft.undecided.length > 0);
-  return (
-    <>
-      {picked ? (
-        <DayBoard all={allSlots(draft.weekStart)} weekStart={draft.weekStart} weeks={draft.weeks}
-          waiting={draft.undecided.map(({ menuId, name, image, price, offer }) =>
-            ({ menuId, offerId: offer?.id ?? null, name, image, price, extra: isExtra(offer) }))}
-          days={draft.slots.map((slot) =>
-            ({ slot, dishes: draft.meals.find((meal) => sameSlot(meal, slot))?.dishes.map(toDish) ?? [] }))} />
-      ) : (
+/** Where the week is put together from the liked dishes. top is the heading of the screen */
+export function DecideView({ draft, plans, top, m }: { draft: OrderDraft | null; plans: Plan[]; top: React.ReactNode; m: Messages }) {
+  const saved = plans.length > 0 && <SavedPlans plans={plans} m={m} />;
+  if (!isStarted(draft)) {
+    return (
+      <main className={styles.page}>
+        {top}
         <div className={styles.group}>
-          <p>{m.orders.nothingPicked}</p>
+          <p>{m.orders.noLikes}</p>
           <Link className="button" href="/search">{m.orders.toSearch}</Link>
           <Link className={styles.link} href="/chat">{m.orders.toPlan}</Link>
         </div>
-      )}
-      {plans.length > 0 && <SavedPlans plans={plans} m={m} />}
-    </>
+        {saved}
+      </main>
+    );
+  }
+  const { weekStart, weeks, meals, liked, gone } = draft;
+  const all = allSlots(weekStart);
+  const slots = draft.slots.length > 0 ? draft.slots : all;
+  return (
+    <WeekEditor all={all} weekStart={weekStart} weeks={weeks} top={top} notice={gone > 0 ? m.checkout.gone(gone) : null}
+      liked={liked.map(({ menuId, name, image, price, role, offer }) => ({ menuId, name, image, price, extra: isExtra(role), closed: offer === null }))}
+      days={slots.map((slot) => ({
+        slot,
+        dishes: meals.find((meal) => sameSlot(meal, slot))?.dishes.map(({ menuId, name, image, price, role }) =>
+          ({ menuId, name, image, price, extra: isExtra(role) })) ?? [],
+      }))}>
+      {saved}
+    </WeekEditor>
   );
 }
 
-/** Total and the way to the order review. Dishes without a day are counted, never ordered silently */
+/** Whether there is anything to put together: a liked dish, or one in the week */
+export const isStarted = (draft: OrderDraft | null): draft is OrderDraft =>
+  draft !== null && (draft.meals.length > 0 || draft.liked.length > 0 || draft.gone > 0);
+
+/** Total and the way to the order review */
 export function DecideFooter({ draft, allergens, m }: {
   draft: OrderDraft; /** Names of what is left out. null if never answered */ allergens: string[] | null; m: Messages;
 }) {
-  const { proposalId, meals, undecided, subtotal, shipping } = draft;
+  const { proposalId, meals, subtotal, shipping } = draft;
   const count = meals.reduce((sum, meal) => sum + meal.dishes.length, 0);
   return (
     <footer className={styles.footer}>
-      <p className={styles.between}>
-        <span className="muted">{m.orders.placed(count, subtotal)}<br />{m.orders.shipping(shipping)}</span>
-        <b className={styles.sum}>{m.orders.total(subtotal + shipping)}</b>
-      </p>
-      <p className="muted">
-        <Link className={styles.allergens} href={allergensPath()} scroll={false}>{m.orders.allergens(allergens)}</Link>
-        {undecided.length > 0 && <b>{m.orders.notIncluded(undecided.length)}</b>}
-      </p>
-      {proposalId ? <Link className="button" href={allergens === null ? allergensPath(`/checkout/${proposalId}`) : `/checkout/${proposalId}`}>{m.cards.confirm}</Link>
-        : <button type="button" className="button" disabled>{m.cards.confirm}</button>}
+      <Link className={`muted ${styles.allergens}`} href={allergensPath()} scroll={false}>{m.orders.allergens(allergens)}</Link>
+      <div className={styles.pay}>
+        <p><b>{m.orders.total(subtotal + shipping)}</b><span className="muted">{m.orders.placed(count)} {m.orders.shipping(shipping)}</span></p>
+        {proposalId && count > 0 ? <Link className="button" href={allergens === null ? allergensPath(`/checkout/${proposalId}`) : `/checkout/${proposalId}`}>{m.cards.confirm}</Link>
+          : <button type="button" className="button" disabled>{m.cards.confirm}</button>}
+      </div>
     </footer>
   );
 }

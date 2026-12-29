@@ -11,7 +11,7 @@ import { getCurrentPlan, getSavedPlans } from "@/lib/proposals";
 import { getViewer } from "@/lib/viewer";
 import { CalendarView } from "./calendar-view";
 import { OrderedView } from "./ordered-view";
-import { DecideFooter, DecideView } from "./decide-view";
+import { DecideFooter, DecideView, isStarted } from "./decide-view";
 import styles from "./orders.module.css";
 
 /** Older links open the first one with ?view=saved, and so does anything unknown */
@@ -41,23 +41,30 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const order = calendar && userId && draft?.proposalId ? await getCurrentPlan(userId, draft.proposalId, locale) : null;
   const excluded = allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name);
 
+  const top = (
+    <>
+      <h1>{m.title}</h1>
+      <nav className={styles.views} aria-label={m.view}>
+        {VIEWS.map((id) => (
+          <Link key={id} href={id === "decide" ? "/orders" : `/orders?view=${id}`} aria-current={id === view ? "page" : undefined}>{m.views[id]}</Link>
+        ))}
+      </nav>
+    </>
+  );
+
   return (
     <>
+      {view === "decide" ? <DecideView draft={draft} plans={plans} top={top} m={messages} /> : (
       <main className={styles.page}>
-        <h1>{m.title}</h1>
-        <nav className={styles.views} aria-label={m.view}>
-          {VIEWS.map((id) => (
-            <Link key={id} href={id === "decide" ? "/orders" : `/orders?view=${id}`} aria-current={id === view ? "page" : undefined}>{m.views[id]}</Link>
-          ))}
-        </nav>
+        {top}
         {view === "ordered" && <OrderedView rights={rights.filter(isOpen)} receiving={params.by === "receive"} m={messages} />}
-        {view === "decide" && <DecideView draft={draft} plans={plans} m={messages} />}
         {view === "calendar" && (
           <CalendarView month={month} day={typeof params.day === "string" ? params.day : null} today={today} now={now}
             rights={rights} plans={order ? [order, ...plans] : plans} m={messages} />
         )}
       </main>
-      {view === "decide" && draft && (draft.meals.length > 0 || draft.undecided.length > 0) && (
+      )}
+      {view === "decide" && isStarted(draft) && (
         <DecideFooter draft={draft} allergens={taps?.allergensAnswered ? excluded : null} m={messages} />
       )}
       <TabBar current="orders" />

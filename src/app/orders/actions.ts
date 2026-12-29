@@ -6,7 +6,7 @@ import { isId, parseSlot } from "@/app/chat/ids";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
 import {
-  addPlaced, type DraftFailure, getDraft, moveDay, placeAll, placeDish, setWeek, unpick, unplace,
+  addPlaced, type DraftFailure, fillWeek, moveDay, placeDish, setWeek, takeOff,
 } from "@/lib/order-draft";
 import { getCurrentPlan, savePlan } from "@/lib/proposals";
 import type { MealSlot, Preferences } from "@/lib/types";
@@ -44,22 +44,14 @@ export async function moveTo(from: MealSlot, to: MealSlot): Promise<string | nul
   return change(start !== null && end !== null, (userId, prefs) => moveDay(userId, prefs, start!, end!));
 }
 
-/** Takes the day from a dish, or one serving out of the order. from is its day, or null while it waits */
-export async function takeOff(menuId: string, from: MealSlot | null, out: boolean): Promise<string | null> {
-  const slot = from && readSlot(from);
-  return change(isId(menuId) && (slot !== null || (from === null && out)), (userId) =>
-    (out ? unpick(userId, menuId, slot) : unplace(userId, menuId, slot!)));
+/** Empties a day, or takes only one dish from it */
+export async function remove(from: MealSlot, menuId: string | null): Promise<string | null> {
+  const slot = readSlot(from);
+  return change(slot !== null && (menuId === null || isId(menuId)), (userId) => takeOff(userId, slot!, menuId ?? undefined));
 }
 
-/** Tells when some dishes fit no day of the week */
-export async function placeRest(): Promise<string | null> {
-  let left = 0;
-  const failed = await change(true, async (userId, prefs) => {
-    const failure = await placeAll(userId, prefs);
-    if (!failure) left = (await getDraft(userId, prefs, DEFAULT_LOCALE)).undecided.length;
-    return failure;
-  });
-  return failed ?? (left > 0 ? (await getMessages()).orders.noDayFor(left) : null);
+export async function fillRest(): Promise<string | null> {
+  return change(true, (userId, prefs) => fillWeek(userId, prefs));
 }
 
 export async function changeWeek(weekStart: string): Promise<string | null> {
