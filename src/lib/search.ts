@@ -14,6 +14,8 @@ export const FOODS: readonly (MealKind | Cuisine)[] = ["meat", "fish", "vegetabl
 const LEVELS: readonly Level[] = [1, 2, 3, 4];
 export const STORAGES: readonly Offer["storageId"][] = ["ambient", "chilled", "frozen"];
 export const TEXT_MAX = 50;
+/** Conditions that fewer people need */
+export const DETAILS = ["effort", "minutes", "storage", "kcal", "protein", "salt"] as const;
 
 /** null and an empty list mean no filter. An item matches a list if it matches any value in it */
 export type SearchQuery = {
@@ -81,6 +83,8 @@ export function queryString(query: SearchQuery): string {
 
 /** The conditions that the chat follows too. With more of them, few weeks could be filled */
 export const chatConditions = ({ kind, level, price }: SearchQuery): SearchQuery => ({ ...NO_CONDITIONS, kind, level, price });
+
+export const toggled = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
 
 const plain = (text: string) => text.normalize("NFKC").toLowerCase();
 

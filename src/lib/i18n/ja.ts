@@ -226,13 +226,14 @@ export const ja = {
     forget: "消す",
     liked: "いいねした料理",
     recommended: "おすすめ",
-    easy: "手間が少ない料理",
+    more: "くわしい条件",
+    /** The conditions in use, on the bar */
+    chosen: (names: string[]) => (names.length > 2 ? `${names[0]} ほか${names.length - 1}` : names.join("・")),
   },
 
   search: {
     title: "Search",
     results: "商品",
-    filters: "絞り込み",
     foods: "食べ物の種類",
     fields: { level: "加工の段階", price: "1食の上限" },
     any: "指定しない",

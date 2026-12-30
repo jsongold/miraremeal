@@ -203,13 +203,13 @@ export const en: Messages = {
     forget: "Clear",
     liked: "Dishes you like",
     recommended: "Recommended",
-    easy: "Least effort",
+    more: "More conditions",
+    chosen: (names) => (names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(", ")),
   },
 
   search: {
     title: "Search",
     results: "Items",
-    filters: "Filters",
     foods: "Kind of food",
     fields: { level: "How ready it is", price: "Limit per meal" },
     any: "Any",

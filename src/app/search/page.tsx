@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { loadExcludedNames } from "@/app/me/allergens/load";
-import { allergensPath } from "@/app/me/allergens/path";
 import { HomeBar } from "@/components/home-bar";
 import { Icon } from "@/components/icon";
 import { LikeButton } from "@/components/like-button";
@@ -11,13 +9,12 @@ import { getInOrders, NOTHING_PICKED } from "@/lib/chat";
 import { addDays, jstDate } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOffers, getShopPlaces, listLevels } from "@/lib/offers";
-import { listEfforts } from "@/lib/preferences";
-import { chatConditions, NO_CONDITIONS, parseQuery, queryString, searchDates, searchOffers } from "@/lib/search";
+import { chatConditions, DETAILS, NO_CONDITIONS, parseQuery, queryString, searchDates, searchOffers } from "@/lib/search";
 import { getPanelSettings, getSearchSettings } from "@/lib/settings";
 import type { Offer } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 import { Nearby } from "./nearby";
-import { OpenChat } from "./open-chat";
+import { OpenPanel } from "./open-panel";
 import { SearchControls } from "./search-controls";
 import styles from "./search.module.css";
 
@@ -33,20 +30,29 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const m = messages.search;
   const now = new Date();
   const dates = searchDates(jstDate(now), settings);
-  const prices = amountsOf(budgets.plan);
   const params = await searchParams;
-  const query = parseQuery(params, settings, prices);
-  const [offers, levels, efforts, excluded, { likes, placed, meals }, places] = await Promise.all([
+  const query = parseQuery(params, settings, amountsOf(budgets.plan));
+  const [offers, levels, { likes, placed, meals }, places] = await Promise.all([
     // Items delivered earlier can still be eaten, so look at receiving days from a week before
     findOffers(prefs, { maxEffort: query.effort ?? "cook" },
       addDays(dates[0]!, -7), addDays(dates.at(-1)!, 1), now, locale),
-    listLevels(locale), listEfforts(locale), loadExcludedNames(),
+    listLevels(locale),
     userId ? getInOrders(userId, prefs, locale, now) : NOTHING_PICKED,
     getShopPlaces(prefs.areaId),
   ]);
   const found = searchOffers(query, offers, dates);
   const conditions = queryString(query);
   const forChat = queryString(chatConditions(query));
+  const panel = params.find !== undefined ? `/find${conditions}` : params.chat === undefined ? null
+    : params.chat ? `/chat?${new URLSearchParams({ plan: String(params.chat) })}` : `/chat${forChat}`;
+  // What the bar tells, in the order of the panel
+  const names = [
+    ...(query.text ? [query.text] : []), ...query.kind.map((kind) => messages.kinds[kind]),
+    ...levels.filter(({ id }) => query.level.includes(id)).map(({ name }) => name),
+    ...(query.price !== null ? [m.upTo(messages.yen(query.price))] : []),
+    ...DETAILS.filter((key) => query[key] !== null).map((key) => m.names[key]),
+    ...(query.sort !== NO_CONDITIONS.sort ? [m.sorts[query.sort]] : []),
+  ];
   const days = prefs.days.length;
 
   const inside = (offer: Offer) => (
@@ -85,9 +91,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           </section>
         )}
         <div className={styles.sheet}>
-          <SearchControls query={query} receive={prefs.receive} settings={settings} prices={prices} levels={levels} efforts={efforts} count={found.length}>
-            <Link className="chip" href={allergensPath()} scroll={false}>{m.excluded(excluded)}</Link>
-          </SearchControls>
+          <SearchControls query={query} receive={prefs.receive} count={found.length} />
           {found.length === 0 && <p className={styles.empty}>{conditions ? m.noMatch : m.empty}</p>}
           {nearby.length > 0 && <Nearby dishes={nearby} />}
           {conditions ? (
@@ -114,10 +118,14 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           )}
         </div>
       </main>
-      <OpenChat search={`/search${conditions}`}
-        chat={params.chat === undefined ? null : params.chat ? `/chat?${new URLSearchParams({ plan: String(params.chat) })}` : `/chat${forChat}`} />
+      <OpenPanel search={`/search${conditions}`} panel={panel} />
       <HomeBar current="search" inOrder={placed.length} conditions={forChat} floating>
-        {query.text && <Link href={`/find?${new URLSearchParams({ text: query.text })}`}><Icon name="search" size={24} />{query.text}</Link>}
+        {names.length > 0 && (
+          <div>
+            <Link href={`/find${conditions}`} scroll={false}><Icon name="search" size={24} /><span>{messages.find.chosen(names)}</span></Link>
+            <Link href="/search" replace scroll={false} aria-label={m.clear}><Icon name="close" /></Link>
+          </div>
+        )}
       </HomeBar>
     </>
   );

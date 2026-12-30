@@ -13,14 +13,14 @@ export function HomeBar({ current, inOrder, conditions = "", floating = false, c
   conditions?: string;
   /** Lies over the end of the list instead of below it */
   floating?: boolean;
-  /** Instead of the way to the text search */
+  /** Instead of the way to the search panel */
   children?: React.ReactNode;
 }) {
   const { nav, find, orders } = useMessages();
   return (
     <nav className="home-bar" data-floating={floating || undefined} aria-label={nav.label}>
       <Link href={`/chat${conditions}`} scroll={false} aria-label={nav.chat}><Icon name="chat" size={24} /></Link>
-      {children || <Link href="/find"><Icon name="search" size={24} />{find.open}</Link>}
+      {children || <Link href="/find" scroll={false}><Icon name="search" size={24} />{find.open}</Link>}
       <Link href="/orders" aria-label={`${nav.orders} ${orders.placed(inOrder)}`} aria-current={current === "orders" ? "page" : undefined}>
         <Icon name="bag" size={24} />{inOrder > 0 && <b>{inOrder}</b>}
       </Link>
