@@ -27,7 +27,7 @@ const toggle = <T,>(list: readonly T[], value: T): T[] =>
   list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 
 /** The preferences as one list. A row opens a picker for its value, and closing the picker saves it */
-export function PreferenceForm({ prefs, answered, choices, picking, onPick, onClosePicker, onClose }: {
+export function PreferenceForm({ prefs, answered, choices, picking, onPick, onClosePicker, onClose, children }: {
   prefs: Preferences;
   /** Whether the allergens were ever answered */
   answered: boolean;
@@ -36,6 +36,8 @@ export function PreferenceForm({ prefs, answered, choices, picking, onPick, onCl
   onPick: (name: PreferenceName) => void;
   onClosePicker: () => void;
   onClose: () => void;
+  /** Shown before the list */
+  children: React.ReactNode;
 }) {
   const messages = useMessages();
   const m = messages.preferences;
@@ -91,6 +93,7 @@ export function PreferenceForm({ prefs, answered, choices, picking, onPick, onCl
         <h2>{m.title}</h2>
         <button type="button" className={styles.close} aria-label={m.close} onClick={onClose}><Icon name="down" /></button>
       </div>
+      {children}
       <div className={`card ${styles.list}`}>
         {PREFERENCE_NAMES.filter((name) => name !== "area" || choices.areas.length > 1).map((name) => (
           <button key={name} ref={(row) => { rows.current.set(name, row); }} type="button" aria-haspopup="dialog"

@@ -132,7 +132,6 @@ export const en: Messages = {
     setChanged: "The dishes have changed. Please check them again.",
     complete: "Orders has all the meals for the week.",
     toOrders: "See Orders",
-    choose: "What to pick from",
     types: "Type of product",
     kinds: "Type of food",
     intro: (n, amount) => `I picked ${count(n, "meal")} for up to ${yen(amount)} each.`,

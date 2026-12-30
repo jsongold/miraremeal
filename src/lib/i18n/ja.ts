@@ -149,7 +149,6 @@ export const ja = {
     setChanged: "品が変わりました。もう一度確かめてください。",
     complete: "1週間分の品が、Orders にそろっています。",
     toOrders: "Orders を見る",
-    choose: "選び方",
     types: "商品の種類",
     kinds: "食べ物の種類",
     intro: (count: number, amount: number) => `1食${yen(amount)}までで、${count}品選びました。`,

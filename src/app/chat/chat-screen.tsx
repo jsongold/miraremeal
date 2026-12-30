@@ -65,7 +65,7 @@ function Message({ children, ref }: { children: React.ReactNode; ref?: React.Ref
   );
 }
 
-/** A chat in which only the app writes. The user answers by tapping, in the messages or in the dock below them */
+/** A chat in which only the app writes. The user answers by tapping, in the messages or in the settings */
 export function ChatScreen({ set, inOrder, deadline, chosen: stored, levels, prefs, answered, choices, children }: Props) {
   const messages = useMessages();
   const m = messages.plan;
@@ -82,7 +82,8 @@ export function ChatScreen({ set, inOrder, deadline, chosen: stored, levels, pre
 
   const ids = set.items.map((item) => item.menuId).join();
   const [seen, setSeen] = useState<{ ids: string; set: SetCard; changed: string[]; past: SetCard[] }>({ ids, set, changed: [], past: [] });
-  if (seen.ids !== ids) {
+  // What is tried in the settings counts as one change, when they close
+  if (!formOpen && seen.ids !== ids) {
     setSeen({
       ids, set, changed: ids.split(",").filter((id) => !seen.ids.split(",").includes(id)),
       past: seen.set.items.length > 0 ? [...seen.past, seen.set].slice(-MAX_PAST) : seen.past,
@@ -137,6 +138,7 @@ export function ChatScreen({ set, inOrder, deadline, chosen: stored, levels, pre
       startTransition(() => setError(message));
     });
   }
+  const inUse = chosen.levels.length + chosen.kinds.length;
   const handleTap = (change: TapChange) => run(() => tap(change), () => {
     if ("levels" in change || "kinds" in change) show(change);
   });
@@ -148,7 +150,23 @@ export function ChatScreen({ set, inOrder, deadline, chosen: stored, levels, pre
         <div ref={log} className={styles.log}>
           {children ? children : formOpen ? (
             <PreferenceForm prefs={prefs} answered={answered} choices={choices} picking={picking} onPick={openForm}
-              onClosePicker={() => closeTo("/chat?change=")} onClose={() => closeTo("/chat")} />
+              onClosePicker={() => closeTo("/chat?change=")} onClose={() => closeTo("/chat")}>
+              <div className={styles.choices} role="group" aria-label={m.types}>
+                <h3>{m.types}</h3>
+                {levels.map(({ id, name }) => (
+                  <button key={id} type="button" className="chip" aria-pressed={chosen.levels.includes(id)}
+                    onClick={() => handleTap({ levels: toggled(chosen.levels, id) })}><Icon name={LEVEL_ICONS[id]} size={18} />{name}</button>
+                ))}
+              </div>
+              <div className={styles.choices} role="group" aria-label={m.kinds}>
+                <h3>{m.kinds}</h3>
+                {FOOD_TYPES.map((kind) => (
+                  <button key={kind} type="button" className="chip" aria-pressed={chosen.kinds.includes(kind)}
+                    onClick={() => handleTap({ kinds: toggled(chosen.kinds, kind) })}>{messages.kinds[kind]}</button>
+                ))}
+              </div>
+              {error && <p className="error" role="alert">{error}</p>}
+            </PreferenceForm>
           ) : (
             <>
               {deadline && (
@@ -217,28 +235,10 @@ export function ChatScreen({ set, inOrder, deadline, chosen: stored, levels, pre
             </>
           )}
         </div>
-        {!children && !formOpen && !set.complete && (
-          <section className={styles.dock} aria-label={m.choose}>
-            <div className={styles.types} role="group" aria-label={m.types}>
-              {levels.map(({ id, name }) => (
-                <button key={id} type="button" className="chip" aria-pressed={chosen.levels.includes(id)}
-                  onClick={() => handleTap({ levels: toggled(chosen.levels, id) })}><Icon name={LEVEL_ICONS[id]} size={18} />{name}</button>
-              ))}
-            </div>
-            <div className={styles.kinds}>
-              <div role="group" aria-label={m.kinds}>
-                {FOOD_TYPES.map((kind) => (
-                  <button key={kind} type="button" className="chip" aria-pressed={chosen.kinds.includes(kind)}
-                    onClick={() => handleTap({ kinds: toggled(chosen.kinds, kind) })}>{messages.kinds[kind]}</button>
-                ))}
-              </div>
-            </div>
-          </section>
-        )}
       </main>
       <HomeBar current="chat" inOrder={inOrder}>
         <button ref={settings} type="button" aria-expanded={formOpen} onClick={() => (formOpen ? closeTo("/chat") : openForm(""))}>
-          <Icon name="filter" size={24} />{m.settings}
+          <Icon name="filter" size={24} />{m.settings}{inUse > 0 && ` ${inUse}`}
         </button>
       </HomeBar>
     </>
