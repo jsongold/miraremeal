@@ -7,10 +7,12 @@ import { getUser, startGuest } from "@/lib/auth";
 import { getInOrders, planWeek, swapWeek } from "@/lib/chat";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
+import { deadlineKey, firstDeadline, markRead, pastSet, type Reaction, REACTIONS, store } from "@/lib/inbox";
 import { addPlaced } from "@/lib/order-draft";
 import { getPreferences, getTaps, listAllergens, listAreas, listEfforts, savePreferences, saveTaps } from "@/lib/preferences";
 import { needsRegistration } from "@/lib/registration";
 import { removeMeal, replaceMeal, type ReviseFailure, savePlan } from "@/lib/proposals";
+import type { SearchQuery } from "@/lib/search";
 import { getPanelSettings, getStrategies } from "@/lib/settings";
 import type { DateString, Preferences } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
@@ -69,26 +71,80 @@ export async function changePreferences(change: Partial<Preferences>, none = fal
 /** The conditions the set was picked with, sent from the browser as in an address */
 const conditionsOf = (sent: string) => readConditions(Object.fromEntries(new URLSearchParams(String(sent))));
 
-/** Passes over the dishes that are shown, for another set */
-export async function swapSet(conditions: string): Promise<string | null> {
-  const { userId, prefs } = await requireUser({ create: true });
-  const { chat: m, plan } = await getMessages();
+/** The set of dishes there is now. null if it is no longer the one that was shown (offer IDs of the mains) */
+async function shownSet(userId: string, prefs: Preferences, shown: string[], only: SearchQuery) {
+  const picked = await getInOrders(userId, prefs, DEFAULT_LOCALE);
   const taps = await getTaps(userId);
-  const swapped = await swapWeek(prefs, taps, await getInOrders(userId, prefs, DEFAULT_LOCALE), new Date(), await conditionsOf(conditions));
-  return swapped ? run(saveTaps(userId, { ...taps, swapped }), m.changeFailed) : plan.noOther;
+  const { meals } = await planWeek(prefs, taps, picked, DEFAULT_LOCALE, new Date(), only);
+  const same = Array.isArray(shown) && meals.length > 0 && meals.map((meal) => meal.dishes[0]!.id).join() === shown.join();
+  return same ? { meals, picked, taps } : null;
 }
 
-/** Puts the set in Orders on its days, if it is still the one that was shown (offer IDs of the mains) */
+/** Does something with the set that is shown, and loads it again. Returns why it could not */
+async function withSet(
+  shown: string[], conditions: string,
+  work: (set: NonNullable<Awaited<ReturnType<typeof shownSet>>> & { userId: string; prefs: Preferences; only: SearchQuery }) => Promise<string | null>,
+): Promise<string | null> {
+  const { userId, prefs } = await requireUser({ create: true });
+  const { chat: m, plan } = await getMessages();
+  let message: string | null;
+  try {
+    const only = await conditionsOf(conditions);
+    const set = await shownSet(userId, prefs, shown, only);
+    message = set ? await work({ ...set, userId, prefs, only }) : plan.setChanged;
+  } catch (error) {
+    console.error(error);
+    return m.changeFailed;
+  }
+  refresh();
+  return message;
+}
+
+type Shown = Parameters<Parameters<typeof withSet>[2]>[0];
+/** Passes over the dishes of the set */
+async function passOver({ userId, prefs, taps, picked, only }: Shown): Promise<string | null> {
+  const swapped = await swapWeek(prefs, taps, picked, new Date(), only);
+  if (!swapped) return (await getMessages()).plan.noOther;
+  await saveTaps(userId, { ...taps, swapped });
+  return null;
+}
+
+/** Keeps the set among the earlier ones and picks another */
+export const swapSet = async (shown: string[], conditions: string): Promise<string | null> => withSet(shown, conditions, async (set) => {
+  await store(set.userId, pastSet(set.meals));
+  return passOver(set);
+});
+
+/** A set that is not liked makes room for another */
+export const reactToSet = async (reaction: Reaction | null, shown: string[], conditions: string): Promise<string | null> =>
+  withSet(shown, conditions, async (set) => {
+    const chosen = REACTIONS.find((one) => one === reaction) ?? null;
+    await store(set.userId, { ...pastSet(set.meals), reaction: chosen });
+    return chosen === "bad" ? passOver(set) : null;
+  });
+
+export async function reactToDeadline(reaction: Reaction | null): Promise<string | null> {
+  const { userId, prefs } = await requireUser({ create: true });
+  const deadline = firstDeadline(await getInOrders(userId, prefs, DEFAULT_LOCALE), new Date());
+  return run(deadline ? store(userId, { key: deadlineKey(deadline), reaction: reaction === "good" ? reaction : null }) : Promise.resolve(),
+    (await getMessages()).chat.changeFailed);
+}
+
+/** Marks the messages as read, now that they are shown */
+export async function readInbox(): Promise<void> {
+  const { userId, prefs } = await requireUser({ create: true });
+  if (await markRead(userId, prefs, await getInOrders(userId, prefs, DEFAULT_LOCALE))) refresh();
+}
+
+/** Puts the set in Orders on its days, if it is still the one that was shown */
 export async function orderSet(shown: string[], conditions: string): Promise<string | null> {
   const { userId, prefs } = await requireUser({ create: true });
   const { chat: m, plan } = await getMessages();
   try {
-    const picked = await getInOrders(userId, prefs, DEFAULT_LOCALE);
-    const { meals } = await planWeek(prefs, await getTaps(userId), picked, DEFAULT_LOCALE, new Date(), await conditionsOf(conditions));
-    const same = Array.isArray(shown) && meals.length > 0 && meals.map((meal) => meal.dishes[0]!.id).join() === shown.join();
-    const failure = same && (await addPlaced(userId, prefs,
-      meals.map(({ date, dishes }) => ({ date, offerIds: dishes.map((d) => d.id) }))));
-    if (!same || failure) {
+    const set = await shownSet(userId, prefs, shown, await conditionsOf(conditions));
+    const failure = set && (await addPlaced(userId, prefs,
+      set.meals.map(({ date, dishes }) => ({ date, offerIds: dishes.map((d) => d.id) }))));
+    if (!set || failure) {
       refresh();
       return plan.setChanged;
     }

@@ -6,9 +6,9 @@
 .message { display: flex; flex: none; align-items: flex-start; gap: 6px; }
 .avatar { display: flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--yellow); }
 .body { flex: 1; min-width: 0; }
-.block, .notice, .past { border-radius: 4px 16px 16px; background: var(--surface); }
+.block, .past { border-radius: 4px 16px 16px; background: var(--surface); }
 .block { padding: 8px; }
-.notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 8px 12px; font-size: 13px; }
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 4px; font-size: 13px; }
 .past { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; padding: 8px 12px; color: var(--muted); font-size: 13px; }
 .past div { display: flex; gap: 3px; }
 .past img { border-radius: 4px; background: var(--plate); object-fit: cover; }
@@ -33,3 +33,9 @@
 .take { position: sticky; bottom: -12px; background: var(--surface); }
 .order { min-height: 48px; }
 .another { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; font-size: 14px; font-weight: 700; }
+
+.reactions { display: flex; gap: 8px; padding-top: 4px; }
+.reactions button { display: flex; align-items: center; justify-content: center; width: 52px; height: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: 22px; background: #fff; }
+.reactions button[aria-pressed="true"] { border-color: var(--ink); background: var(--yellow); }
+.answers { display: flex; align-items: center; gap: 8px; padding-top: 6px; }
+.answers .reactions { flex: none; padding: 0; }

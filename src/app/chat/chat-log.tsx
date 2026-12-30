@@ -8,7 +8,8 @@ import { allergensPath } from "@/app/me/allergens/path";
 import { Icon } from "@/components/icon";
 import { isId } from "@/lib/ids";
 import { useMessages } from "@/lib/i18n/client";
-import { orderSet, swapSet } from "./actions";
+import type { PastSet, Reaction } from "@/lib/inbox";
+import { orderSet, reactToDeadline, reactToSet, readInbox, swapSet } from "./actions";
 import styles from "./chat.module.css";
 
 /** A dish of the set. extras are its side and staple, and price covers them */
@@ -16,6 +17,7 @@ export type Item = {
   offerId: string; menuId: string; name: string; image: string | null; price: number; extras: { id: string; name: string }[];
 };
 export type SetCard = {
+  key: string;
   items: Item[];
   total: number;
   /** Orders already has some dishes, so the set only adds what is missing */
@@ -31,8 +33,13 @@ export type SetCard = {
 
 type Props = {
   set: SetCard;
+  reaction: Reaction | null;
+  /** Earlier sets, oldest first */
+  past: PastSet[];
+  /** Messages that are new, until this has been shown */
+  unread: number;
   /** When the dishes in Orders must be ordered. null if nothing there has a day */
-  deadline: string | null;
+  deadline: { at: string; reaction: Reaction | null } | null;
   mealBudget: number;
   /** What was chosen in Search, as in its address, and the names to show for it */
   conditions: string;
@@ -40,9 +47,6 @@ type Props = {
   /** An older plan to show instead */
   children: React.ReactNode;
 };
-
-/** Earlier sets kept above the current one, until the screen is left */
-const MAX_PAST = 5;
 
 /** One message from the app */
 function Message({ children, ref }: { children: React.ReactNode; ref?: React.Ref<HTMLDivElement> }) {
@@ -54,21 +58,34 @@ function Message({ children, ref }: { children: React.ReactNode; ref?: React.Ref
   );
 }
 
-/** A chat in which only the app writes. The user takes the set or asks for another one. What it follows is set in My page and Search */
-export function ChatLog({ set, deadline, mealBudget, conditions, only, children }: Props) {
+/** Ways to answer a message. Tapping the chosen one takes it back */
+function Reactions({ of, chosen, disabled, onChoose }: {
+  of: Reaction[]; chosen: Reaction | null; disabled: boolean; onChoose: (reaction: Reaction | null) => void;
+}) {
+  const m = useMessages().inbox;
+  return (
+    <div className={styles.reactions} role="group" aria-label={m.react}>
+      {of.map((reaction) => (
+        <button key={reaction} type="button" aria-label={m[reaction]} aria-pressed={chosen === reaction} disabled={disabled}
+          onClick={() => onChoose(chosen === reaction ? null : reaction)}><Icon name={reaction} /></button>
+      ))}
+    </div>
+  );
+}
+
+/** An inbox in which only the app writes. The user reacts, takes the set or asks for another one. What it follows is set in My page and Search */
+export function ChatLog({ set, reaction, past, unread, deadline, mealBudget, conditions, only, children }: Props) {
   const messages = useMessages();
   const m = messages.plan;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
+  const offerIds = set.items.map((item) => item.offerId);
   const ids = set.items.map((item) => item.menuId).join();
-  const [seen, setSeen] = useState<{ ids: string; set: SetCard; changed: string[]; past: SetCard[] }>({ ids, set, changed: [], past: [] });
+  const [seen, setSeen] = useState<{ ids: string; changed: string[] }>({ ids, changed: [] });
   if (seen.ids !== ids) {
-    setSeen({
-      ids, set, changed: ids.split(",").filter((id) => !seen.ids.split(",").includes(id)),
-      past: seen.set.items.length > 0 ? [...seen.past, seen.set].slice(-MAX_PAST) : seen.past,
-    });
+    setSeen({ ids, changed: ids.split(",").filter((id) => !seen.ids.split(",").includes(id)) });
   }
 
   // The newest message starts at the top of the screen, with the earlier ones above it
@@ -77,6 +94,12 @@ export function ChatLog({ set, deadline, mealBudget, conditions, only, children 
   useEffect(() => {
     if (log.current && newest.current) log.current.scrollTop = newest.current.offsetTop - 8;
   }, [ids]);
+
+  // Opening the inbox reads it. The number on the bar is only a hint, so a failure does not matter
+  useEffect(() => {
+    // Not in the transition of the buttons, which would disable them
+    if (unread > 0) readInbox().catch(() => {});
+  }, [unread]);
 
   // Older links point to a plan with #<group>. The server cannot see that, so ask for the plan in the address
   useEffect(() => {
@@ -107,19 +130,23 @@ export function ChatLog({ set, deadline, mealBudget, conditions, only, children 
     <div ref={log} className={styles.log}>
       {children || (
         <>
-          {deadline && (
-            <Message>
-              <Link className={styles.notice} href="/orders"><span>{m.deadline(deadline)}</span><Icon name="next" /></Link>
-            </Message>
-          )}
-          {seen.past.map((past, i) => (
-            <Message key={i}>
+          {past.map(({ key, dishes, total, reaction: was }) => (
+            <Message key={key}>
               <div className={styles.past}>
-                <span>{m.count(past.items.length)} {messages.yen(past.total)}</span>
-                <div>{past.items.map((item) => item.image && <Image key={item.menuId} src={item.image} alt={item.name} width={40} height={30} />)}</div>
+                <span>{m.count(dishes.length)} {messages.yen(total)}</span>
+                <div>{dishes.map((dish) => dish.image && <Image key={dish.menuId} src={dish.image} alt={dish.name} width={40} height={30} />)}</div>
+                {was && <span role="img" aria-label={messages.inbox[was]}><Icon name={was} size={18} /></span>}
               </div>
             </Message>
           ))}
+          {deadline && (
+            <Message>
+              <div className={styles.block}>
+                <Link className={styles.notice} href="/orders"><span>{m.deadline(deadline.at)}</span><Icon name="next" /></Link>
+                <Reactions of={["good"]} chosen={deadline.reaction} disabled={pending} onChoose={(next) => run(() => reactToDeadline(next))} />
+              </div>
+            </Message>
+          )}
           <Message ref={newest}>
             <section className={styles.block} aria-label={m.suggestion} aria-busy={pending}>
               <p className={styles.text} role="status">{set.complete ? m.complete : set.items.length > 0 ? m.intro(set.items.length, mealBudget, messages.list(only)) : messages.chat.nothing}</p>
@@ -161,10 +188,13 @@ export function ChatLog({ set, deadline, mealBudget, conditions, only, children 
                   {set.items.length > 0 && (
                     <div className={styles.take}>
                       <button type="button" className={`button ${styles.order}`} disabled={pending}
-                        onClick={() => run(() => orderSet(set.items.map((item) => item.offerId), conditions))}>{m.order(set.items.length)}</button>
-                      <button type="button" className={styles.another} disabled={pending} onClick={() => run(() => swapSet(conditions))}>
-                        <Icon name="change" size={18} />{m.another}
-                      </button>
+                        onClick={() => run(() => orderSet(offerIds, conditions))}>{m.order(set.items.length)}</button>
+                      <div className={styles.answers}>
+                        <Reactions of={["good", "bad"]} chosen={reaction} disabled={pending} onChoose={(next) => run(() => reactToSet(next, offerIds, conditions))} />
+                        <button type="button" className={styles.another} disabled={pending} onClick={() => run(() => swapSet(offerIds, conditions))}>
+                          <Icon name="change" size={18} />{m.another}
+                        </button>
+                      </div>
                     </div>
                   )}
                 </>

@@ -65,7 +65,7 @@ export const ja = {
     description: "近くのお店の食事を、1週間分まとめて予約できます。", language: "言語",
   },
   // The Japanese names of the menu tabs are not decided yet
-  nav: { label: "メイン", home: "トップへ戻る", chat: "Chat", search: "Search", orders: "Orders", me: "My page" },
+  nav: { label: "メイン", home: "トップへ戻る", chat: "受信箱", search: "Search", orders: "Orders", me: "My page" },
 
   login: {
     pageTitle: "はじめる",
@@ -103,7 +103,7 @@ export const ja = {
     noPriorities: "特にない",
     upTo: (amount: number) => `${yen(amount)}まで`,
     atMost: (meals: number, total: number) => `${meals}食で最大${yen(total)}。送料は別です。`,
-    followNote: "変えると、Chat のおまかせも変わります。Orders の品は変わりません。",
+    followNote: "変えると、受信箱のおまかせも変わります。Orders の品は変わりません。",
     noDays: "食べる日を1日以上選んでください。",
     invalid: "保存できない項目がありました。ページを読み込み直して、もう一度選んでください。",
     failed: "保存できませんでした。もう一度試してください。",
@@ -122,8 +122,16 @@ export const ja = {
     support: "問い合わせ",
   },
 
+  /** Messages from the app, and the answers to them */
+  inbox: {
+    react: "反応する",
+    good: "いいね",
+    bad: "好みではない",
+    unread: (n: number) => `新着${n}件`,
+  },
+
   chat: {
-    title: "Chat",
+    title: "受信箱",
     nothing: "今の条件で注文できる食事が見つかりません",
     networkError: "通信できませんでした。もう一度試してください。",
     changeFailed: "変えられませんでした。もう一度試してください。",
@@ -379,7 +387,7 @@ export const ja = {
     } as Record<DraftFailure, string>,
     changeFailed: "変えられませんでした。もう一度試してください。",
     toSearch: "Search で探す",
-    toPlan: "Chat のおまかせを見る",
+    toPlan: "受信箱のおまかせを見る",
     plans: "保存した献立",
     usePlan: "この献立を入れる",
     planTitle: (from: DateString, to: DateString, count: number) =>
@@ -437,7 +445,7 @@ export const ja = {
     pay: (total: string) => `同意して支払う ${total}`,
     payLater: "支払いは、まだ使えません。注文は確定していません。",
     stale: "この献立は、新しくなったか、見送り済みです。Orders で今の内容を確かめてください。",
-    noPreferences: "除くアレルゲンを確かめるため、先に Chat で好みを選んでください。",
+    noPreferences: "除くアレルゲンを確かめるため、先に My page で好みを選んでください。",
     failed: "確認し直せませんでした。もう一度試してください。",
   },
   address: {

@@ -1,0 +1,73 @@
+import "server-only";
+import { countMissing, firstWeek, type InOrders } from "./chat";
+import { db } from "./db";
+import type { PlanMeal, Preferences } from "./types";
+
+// What the app sends. A message comes from the state of the week, so only what the person did with it is stored:
+// that it was read, a reaction, and the earlier sets of dishes. They are rows of chat_messages with a key in the payload.
+
+export const REACTIONS = ["good", "bad"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+/** An earlier set of dishes, as it was shown */
+export type PastSet = { key: string; dishes: { menuId: string; name: string; image: string | null }[]; total: number; reaction?: Reaction | null };
+type Stored = { key: string; reaction?: Reaction | null } & Partial<PastSet>;
+
+const MAX_PAST = 5;
+
+/** The first deadline of the order that is still ahead */
+export const firstDeadline = ({ meals }: InOrders, now: Date): Date | null =>
+  meals.flatMap((meal) => meal.dishes).map((dish) => dish.orderDeadline).filter((at) => at > now).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+
+export const deadlineKey = (at: Date) => `deadline:${at.toISOString()}`;
+export const setKey = (meals: PlanMeal[]) => `set:${meals.map((meal) => meal.dishes[0]!.menuId).join()}`;
+export const pastSet = (meals: PlanMeal[]): PastSet => ({
+  key: setKey(meals), total: meals.reduce((sum, meal) => sum + meal.price, 0),
+  dishes: meals.map(({ dishes: [main] }) => ({ menuId: main!.menuId, name: main!.name, image: main!.image })),
+});
+
+/** The messages there are now: a set of dishes for a week with free days, and a deadline */
+function currentKeys(prefs: Preferences, picked: InOrders, now: Date): string[] {
+  const deadline = firstDeadline(picked, now);
+  return [
+    ...(countMissing(prefs, picked) > 0 ? [`week:${picked.weekStart ?? firstWeek(now)}`] : []), ...(deadline ? [deadlineKey(deadline)] : []),
+  ];
+}
+
+/** Everything stored, oldest first */
+async function getStored(userId: string): Promise<Stored[]> {
+  const rows = await db()<{ payload: Stored }[]>`
+    select payload from chat_messages where user_id = ${userId} and payload ->> 'key' is not null order by id`;
+  return rows.map((row) => row.payload);
+}
+
+/** What was done with the messages: the reaction to each key, and the latest earlier sets */
+export async function getInbox(userId: string): Promise<{ reactions: Map<string, Reaction | null>; past: PastSet[] }> {
+  const stored = await getStored(userId);
+  return {
+    reactions: new Map(stored.map(({ key, reaction }) => [key, reaction ?? null])),
+    past: stored.filter((row): row is PastSet => row.dishes !== undefined).slice(-MAX_PAST),
+  };
+}
+
+export async function countUnread(userId: string, prefs: Preferences, picked: InOrders, now = new Date()): Promise<number> {
+  const read = new Set((await getStored(userId)).map(({ key }) => key));
+  return currentKeys(prefs, picked, now).filter((key) => !read.has(key)).length;
+}
+
+/** Stores what was done with a message. The same key is only stored once */
+export async function store(userId: string, message: Stored): Promise<void> {
+  await db().begin(async (tx) => {
+    await tx`select 1 from profiles where id = ${userId} for update`;
+    const { count } = await tx`
+      update chat_messages set payload = payload || ${tx.json(message)} where user_id = ${userId} and payload ->> 'key' = ${message.key}`;
+    if (count === 0) await tx`insert into chat_messages (user_id, kind, payload) values (${userId}, 'guide', ${tx.json(message)})`;
+  });
+}
+
+/** Marks the messages there are now as read. Returns whether any was new */
+export async function markRead(userId: string, prefs: Preferences, picked: InOrders, now = new Date()): Promise<boolean> {
+  const read = new Set((await getStored(userId)).map(({ key }) => key));
+  const fresh = currentKeys(prefs, picked, now).filter((key) => !read.has(key));
+  for (const key of fresh) await store(userId, { key });
+  return fresh.length > 0;
+}

@@ -3,6 +3,7 @@ import { loadExcludedNames } from "@/app/me/allergens/load";
 import { PlanCard } from "@/components/cards/plan-card";
 import { getInOrders, type InOrders, NOTHING_PICKED, planWeek } from "@/lib/chat";
 import { getLocale, getMessages } from "@/lib/i18n/server";
+import { countUnread, deadlineKey, firstDeadline, getInbox, setKey } from "@/lib/inbox";
 import { getTaps, NO_TAPS } from "@/lib/preferences";
 import { listLevels } from "@/lib/offers";
 import { getPlans } from "@/lib/proposals";
@@ -21,6 +22,7 @@ async function loadSet(
   const [locale, m] = await Promise.all([getLocale(), getMessages()]);
   const { meals, shipping, missing, wanted } = await planWeek(prefs, taps, picked, locale, now, only);
   return {
+    key: setKey(meals),
     items: meals.map(({ price, dishes: [main, ...rest] }) => ({
       offerId: main!.id, menuId: main!.menuId, name: main!.name, image: main!.image, price,
       extras: rest.map(({ id, name }) => ({ id, name })),
@@ -50,14 +52,16 @@ export async function Chat({ params }: { params: Record<string, string | string[
     userId && isId(params.plan) ? getPlans(userId, [params.plan], locale) : [],
   ]);
 
-  // The first deadline of the order that is still ahead
-  const deadline = picked.meals.flatMap((meal) => meal.dishes).map((dish) => dish.orderDeadline)
-    .filter((at) => at > now).sort((a, b) => a.getTime() - b.getTime())[0];
-
+  const deadline = firstDeadline(picked, now);
+  const { reactions, past } = userId ? await getInbox(userId) : { reactions: new Map(), past: [] };
+  const set = await loadSet(prefs, taps, picked, excluded, only, now);
   return (
     <ChatLog
-      set={await loadSet(prefs, taps, picked, excluded, only, now)}
-      deadline={deadline ? m.dateTime(deadline) : null}
+      set={set}
+      reaction={reactions.get(set.key) ?? null}
+      past={past.filter(({ key }) => key !== set.key)}
+      unread={userId ? await countUnread(userId, prefs, picked, now) : 0}
+      deadline={deadline && { at: m.dateTime(deadline), reaction: reactions.get(deadlineKey(deadline)) ?? null }}
       mealBudget={only.price ?? prefs.mealBudget}
       conditions={queryString(only)}
       only={[...only.kind.map((kind) => m.kinds[kind]), ...levels.filter(({ id }) => only.level.includes(id)).map(({ name }) => name)]}

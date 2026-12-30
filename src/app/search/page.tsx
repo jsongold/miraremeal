@@ -8,6 +8,7 @@ import { amountsOf } from "@/lib/budget";
 import { getInOrders, NOTHING_PICKED } from "@/lib/chat";
 import { addDays, jstDate } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
+import { countUnread } from "@/lib/inbox";
 import { findOffers, getShopPlaces, listLevels } from "@/lib/offers";
 import { chatConditions, DETAILS, NO_CONDITIONS, parseQuery, queryString, searchDates, searchOffers } from "@/lib/search";
 import { getPanelSettings, getSearchSettings } from "@/lib/settings";
@@ -32,7 +33,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const dates = searchDates(jstDate(now), settings);
   const params = await searchParams;
   const query = parseQuery(params, settings, amountsOf(budgets.plan));
-  const [offers, levels, { likes, placed, meals }, places] = await Promise.all([
+  const [offers, levels, picked, places] = await Promise.all([
     // Items delivered earlier can still be eaten, so look at receiving days from a week before
     findOffers(prefs, { maxEffort: query.effort ?? "cook" },
       addDays(dates[0]!, -7), addDays(dates.at(-1)!, 1), now, locale),
@@ -40,6 +41,8 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
     userId ? getInOrders(userId, prefs, locale, now) : NOTHING_PICKED,
     getShopPlaces(prefs.areaId),
   ]);
+  const { likes, placed, meals } = picked;
+  const unread = userId ? await countUnread(userId, prefs, picked, now) : 0;
   const found = searchOffers(query, offers, dates);
   const conditions = queryString(query);
   const forChat = queryString(chatConditions(query));
@@ -119,7 +122,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         </div>
       </main>
       <OpenPanel search={`/search${conditions}`} panel={panel} />
-      <HomeBar current="search" inOrder={placed.length} conditions={forChat} floating>
+      <HomeBar current="search" inOrder={placed.length} unread={unread} conditions={forChat} floating>
         {names.length > 0 && (
           <div>
             <Link href={`/find${conditions}`} scroll={false}><Icon name="search" size={24} /><span>{messages.find.chosen(names)}</span></Link>

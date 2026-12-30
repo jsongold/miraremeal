@@ -113,6 +113,7 @@ button:disabled { cursor: default; }
 .home-bar > div span { overflow: hidden; text-overflow: ellipsis; }
 .home-bar > [aria-current] { background: var(--ink); color: #fff; }
 .home-bar b { position: absolute; top: -4px; right: -2px; min-width: 24px; padding: 0 6px; border-radius: 12px; background: var(--ink); color: #fff; font-size: 13px; line-height: 24px; text-align: center; }
+.home-bar > :first-child b { background: var(--yellow); color: var(--ink); }
 .home-bar > [aria-current] b { background: var(--yellow); color: var(--ink); }
 
 /* On top of the other screens */

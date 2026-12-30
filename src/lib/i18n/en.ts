@@ -52,7 +52,7 @@ export const en: Messages = {
     retry: "Try again",
     description: "Reserve a week of meals from shops near you.", language: "Language",
   },
-  nav: { label: "Main", home: "Back to the top", chat: "Chat", search: "Search", orders: "Orders", me: "My page" },
+  nav: { label: "Main", home: "Back to the top", chat: "Inbox", search: "Search", orders: "Orders", me: "My page" },
 
   login: {
     pageTitle: "Get started",
@@ -88,7 +88,7 @@ export const en: Messages = {
     noPriorities: "Nothing in particular",
     upTo: (amount) => `Up to ${yen(amount)}`,
     atMost: (meals, total) => `At most ${yen(total)} for ${count(meals, "meal")}, plus delivery.`,
-    followNote: "Changing these also changes the set in Chat. The dishes in Orders stay.",
+    followNote: "Changing these also changes the set in your inbox. The dishes in Orders stay.",
     noDays: "Choose at least one day.",
     invalid: "Some choices could not be saved. Reload the page and choose again.",
     failed: "Could not save. Please try again.",
@@ -107,8 +107,16 @@ export const en: Messages = {
     support: "Contact us",
   },
 
+  /** Messages from the app, and the answers to them */
+  inbox: {
+    react: "React",
+    good: "Good",
+    bad: "Not for me",
+    unread: (n) => `${n} new`,
+  },
+
   chat: {
-    title: "Chat",
+    title: "Inbox",
     nothing: "No meals can be ordered with these conditions",
     networkError: "Could not connect. Please try again.",
     changeFailed: "Could not make the change. Please try again.",
@@ -347,7 +355,7 @@ export const en: Messages = {
     },
     changeFailed: "Could not change it. Please try again.",
     toSearch: "Go to Search",
-    toPlan: "See what Chat suggests",
+    toPlan: "See suggestions",
     plans: "Saved meal plans",
     usePlan: "Use this plan",
     planTitle: (from, to, n) => `${from === to ? date(from) : `${date(from)} – ${date(to)}`}, ${count(n, "item")}`,
@@ -403,7 +411,7 @@ export const en: Messages = {
     pay: (total) => `Agree and pay ${total}`,
     payLater: "Payment is not available yet. Nothing has been ordered.",
     stale: "This plan was updated or skipped. Please check the current one in Orders.",
-    noPreferences: "Please choose your preferences in Chat first, so we can check the allergens you exclude.",
+    noPreferences: "Please choose your preferences in My page first, so we can check the allergens you exclude.",
     failed: "Could not review again. Please try again.",
   },
   address: {

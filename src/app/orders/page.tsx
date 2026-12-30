@@ -3,8 +3,10 @@ import Link from "next/link";
 import { HomeBar } from "@/components/home-bar";
 import { TopBar } from "@/components/top-bar";
 import { addMonths, isOpen, parseMonth } from "@/lib/order-views";
+import { toInOrders } from "@/lib/chat";
 import { jstDate } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
+import { countUnread } from "@/lib/inbox";
 import { getRights } from "@/lib/orders";
 import { getDraft } from "@/lib/order-draft";
 import { getTaps, listAllergens } from "@/lib/preferences";
@@ -50,6 +52,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     </nav>
   );
 
+  const unread = userId ? await countUnread(userId, prefs, toInOrders(draft), now) : 0;
   return (
     <>
       <h1 className={styles.hidden}>{m.title}</h1>
@@ -66,7 +69,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
       {view === "decide" && isStarted(draft) && (
         <DecideFooter draft={draft} prefs={prefs} allergens={taps?.allergensAnswered ? excluded : null} m={messages} />
       )}
-      <HomeBar current="orders" inOrder={draft?.meals.flatMap((meal) => meal.dishes).length ?? 0} />
+      <HomeBar current="orders" inOrder={draft?.meals.flatMap((meal) => meal.dishes).length ?? 0} unread={unread} />
     </>
   );
 }

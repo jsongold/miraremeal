@@ -8,6 +8,7 @@ import { getAddress } from "@/lib/addresses";
 import { getUser } from "@/lib/auth";
 import { getInOrders, NOTHING_PICKED } from "@/lib/chat";
 import { getLocale, getMessages } from "@/lib/i18n/server";
+import { countUnread } from "@/lib/inbox";
 import { getSupport } from "@/lib/settings";
 import { getViewer } from "@/lib/viewer";
 import { logOut } from "./actions";
@@ -24,7 +25,8 @@ export default async function MyPage() {
   const [user, messages, support, excluded, { userId, prefs }, locale, choices] = await Promise.all([
     getUser(), getMessages(), getSupport(), loadExcludedNames(), getViewer(), getLocale(), loadPreferenceChoices(),
   ]);
-  const { placed } = userId ? await getInOrders(userId, prefs, locale) : NOTHING_PICKED;
+  const picked = userId ? await getInOrders(userId, prefs, locale) : NOTHING_PICKED;
+  const unread = userId ? await countUnread(userId, prefs, picked) : 0;
   const address = user && (await getAddress(user.id));
   const m = messages.me;
   return (
@@ -79,7 +81,7 @@ export default async function MyPage() {
           </section>
         )}
       </main>
-      <HomeBar current="me" inOrder={placed.length} floating />
+      <HomeBar current="me" inOrder={picked.placed.length} unread={unread} floating />
     </>
   );
 }
