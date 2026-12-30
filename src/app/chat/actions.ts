@@ -7,7 +7,7 @@ import { getUser, startGuest } from "@/lib/auth";
 import { getInOrders, planWeek, swapWeek } from "@/lib/chat";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
-import { deadlineKey, firstDeadline, markRead, pastSet, type Reaction, REACTIONS, store } from "@/lib/inbox";
+import { deadlineKey, doneKey, firstDeadline, markRead, pastSet, type Reaction, REACTIONS, setKey, setReaction, store } from "@/lib/inbox";
 import { addPlaced } from "@/lib/order-draft";
 import { getPreferences, getTaps, listAllergens, listAreas, listEfforts, savePreferences, saveTaps } from "@/lib/preferences";
 import { needsRegistration } from "@/lib/registration";
@@ -100,34 +100,41 @@ async function withSet(
   return message;
 }
 
-type Shown = Parameters<Parameters<typeof withSet>[2]>[0];
-/** Passes over the dishes of the set */
-async function passOver({ userId, prefs, taps, picked, only }: Shown): Promise<string | null> {
-  const swapped = await swapWeek(prefs, taps, picked, new Date(), only);
-  if (!swapped) return (await getMessages()).plan.noOther;
-  await saveTaps(userId, { ...taps, swapped });
-  return null;
-}
-
-/** Keeps the set among the earlier ones and picks another */
-export const swapSet = async (shown: string[], conditions: string): Promise<string | null> => withSet(shown, conditions, async (set) => {
-  await store(set.userId, pastSet(set.meals));
-  return passOver(set);
-});
-
-/** A set that is not liked makes room for another */
-export const reactToSet = async (reaction: Reaction | null, shown: string[], conditions: string): Promise<string | null> =>
-  withSet(shown, conditions, async (set) => {
-    const chosen = REACTIONS.find((one) => one === reaction) ?? null;
-    await store(set.userId, { ...pastSet(set.meals), reaction: chosen });
-    return chosen === "bad" ? passOver(set) : null;
+/** Keeps the set among the earlier ones and passes over its dishes, for another set */
+export const swapSet = async (shown: string[], conditions: string): Promise<string | null> =>
+  withSet(shown, conditions, async ({ userId, prefs, taps, picked, meals, only }) => {
+    const swapped = await swapWeek(prefs, taps, picked, new Date(), only);
+    if (!swapped) return (await getMessages()).plan.noOther;
+    await store(userId, pastSet(meals));
+    await saveTaps(userId, { ...taps, swapped });
+    return null;
   });
 
-export async function reactToDeadline(reaction: Reaction | null): Promise<string | null> {
+/** Puts an emoji on a message, or takes it off with null. Only a message that was sent to the user can have one */
+export async function react(key: string, reaction: Reaction | null, conditions: string): Promise<string | null> {
   const { userId, prefs } = await requireUser({ create: true });
-  const deadline = firstDeadline(await getInOrders(userId, prefs, DEFAULT_LOCALE), new Date());
-  return run(deadline ? store(userId, { key: deadlineKey(deadline), reaction: reaction === "good" ? reaction : null }) : Promise.resolve(),
-    (await getMessages()).chat.changeFailed);
+  const { chat: m, plan } = await getMessages();
+  const chosen = REACTIONS.find((one) => one === reaction) ?? null;
+  try {
+    if (!(await setReaction(userId, String(key), chosen))) {
+      const picked = await getInOrders(userId, prefs, DEFAULT_LOCALE);
+      const deadline = firstDeadline(picked, new Date());
+      if ((deadline && key === deadlineKey(deadline)) || key === doneKey(picked)) await store(userId, { key, reaction: chosen });
+      else {
+        const { meals } = await planWeek(prefs, await getTaps(userId), picked, DEFAULT_LOCALE, new Date(), await conditionsOf(conditions));
+        if (meals.length === 0 || key !== setKey(meals)) {
+          refresh();
+          return plan.setChanged;
+        }
+        await store(userId, { ...pastSet(meals), reaction: chosen });
+      }
+    }
+  } catch (error) {
+    console.error(error);
+    return m.changeFailed;
+  }
+  refresh();
+  return null;
 }
 
 /** Marks the messages as read, now that they are shown */

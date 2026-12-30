@@ -3,7 +3,7 @@ import { loadExcludedNames } from "@/app/me/allergens/load";
 import { PlanCard } from "@/components/cards/plan-card";
 import { getInOrders, type InOrders, NOTHING_PICKED, planWeek } from "@/lib/chat";
 import { getLocale, getMessages } from "@/lib/i18n/server";
-import { countUnread, deadlineKey, firstDeadline, getInbox, setKey } from "@/lib/inbox";
+import { countUnread, deadlineKey, doneKey, firstDeadline, getInbox, setKey } from "@/lib/inbox";
 import { getTaps, NO_TAPS } from "@/lib/preferences";
 import { listLevels } from "@/lib/offers";
 import { getPlans } from "@/lib/proposals";
@@ -22,7 +22,7 @@ async function loadSet(
   const [locale, m] = await Promise.all([getLocale(), getMessages()]);
   const { meals, shipping, missing, wanted } = await planWeek(prefs, taps, picked, locale, now, only);
   return {
-    key: setKey(meals),
+    key: wanted === 0 ? doneKey(picked) : meals.length > 0 ? setKey(meals) : null,
     items: meals.map(({ price, dishes: [main, ...rest] }) => ({
       offerId: main!.id, menuId: main!.menuId, name: main!.name, image: main!.image, price,
       extras: rest.map(({ id, name }) => ({ id, name })),
@@ -58,10 +58,10 @@ export async function Chat({ params }: { params: Record<string, string | string[
   return (
     <ChatLog
       set={set}
-      reaction={reactions.get(set.key) ?? null}
+      reaction={(set.key && reactions.get(set.key)) || null}
       past={past.filter(({ key }) => key !== set.key)}
       unread={userId ? await countUnread(userId, prefs, picked, now) : 0}
-      deadline={deadline && { at: m.dateTime(deadline), reaction: reactions.get(deadlineKey(deadline)) ?? null }}
+      deadline={deadline && { key: deadlineKey(deadline), at: m.dateTime(deadline), reaction: reactions.get(deadlineKey(deadline)) ?? null }}
       mealBudget={only.price ?? prefs.mealBudget}
       conditions={queryString(only)}
       only={[...only.kind.map((kind) => m.kinds[kind]), ...levels.filter(({ id }) => only.level.includes(id)).map(({ name }) => name)]}

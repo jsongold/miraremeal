@@ -58,7 +58,8 @@ describe("inbox", () => {
     await inbox.store(userId, { ...set, reaction: "good" });
     await inbox.store(userId, { ...set, reaction: "bad" });
     expect(await inbox.getInbox(userId)).toMatchObject({ past: [{ key: set.key, reaction: "bad" }] });
-    await inbox.store(userId, { ...set, reaction: null });
+    expect(await inbox.setReaction(other, set.key, "good")).toBe(false);
+    expect(await inbox.setReaction(userId, set.key, null)).toBe(true);
     const { past, reactions } = await inbox.getInbox(userId);
     expect(past).toHaveLength(1);
     expect(reactions.get(set.key)).toBeNull();

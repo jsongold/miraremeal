@@ -9,15 +9,17 @@ import { Icon } from "@/components/icon";
 import { isId } from "@/lib/ids";
 import { useMessages } from "@/lib/i18n/client";
 import type { PastSet, Reaction } from "@/lib/inbox";
-import { orderSet, reactToDeadline, reactToSet, readInbox, swapSet } from "./actions";
+import { orderSet, readInbox, swapSet } from "./actions";
 import styles from "./chat.module.css";
+import { Reactions } from "./reactions";
 
 /** A dish of the set. extras are its side and staple, and price covers them */
 export type Item = {
   offerId: string; menuId: string; name: string; image: string | null; price: number; extras: { id: string; name: string }[];
 };
 export type SetCard = {
-  key: string;
+  /** null if there is nothing to react to */
+  key: string | null;
   items: Item[];
   total: number;
   /** Orders already has some dishes, so the set only adds what is missing */
@@ -39,7 +41,7 @@ type Props = {
   /** Messages that are new, until this has been shown */
   unread: number;
   /** When the dishes in Orders must be ordered. null if nothing there has a day */
-  deadline: { at: string; reaction: Reaction | null } | null;
+  deadline: { key: string; at: string; reaction: Reaction | null } | null;
   mealBudget: number;
   /** What was chosen in Search, as in its address, and the names to show for it */
   conditions: string;
@@ -49,31 +51,16 @@ type Props = {
 };
 
 /** One message from the app */
-function Message({ children, ref }: { children: React.ReactNode; ref?: React.Ref<HTMLDivElement> }) {
+function Message({ children, reactions, ref }: { children: React.ReactNode; reactions?: React.ReactNode; ref?: React.Ref<HTMLDivElement> }) {
   return (
     <div ref={ref} className={styles.message}>
       <span className={styles.avatar} aria-hidden="true"><Icon name="chat" size={18} /></span>
-      <div className={styles.body}>{children}</div>
+      <div className={styles.body}>{children}{reactions}</div>
     </div>
   );
 }
 
-/** Ways to answer a message. Tapping the chosen one takes it back */
-function Reactions({ of, chosen, disabled, onChoose }: {
-  of: Reaction[]; chosen: Reaction | null; disabled: boolean; onChoose: (reaction: Reaction | null) => void;
-}) {
-  const m = useMessages().inbox;
-  return (
-    <div className={styles.reactions} role="group" aria-label={m.react}>
-      {of.map((reaction) => (
-        <button key={reaction} type="button" aria-label={m[reaction]} aria-pressed={chosen === reaction} disabled={disabled}
-          onClick={() => onChoose(chosen === reaction ? null : reaction)}><Icon name={reaction} /></button>
-      ))}
-    </div>
-  );
-}
-
-/** An inbox in which only the app writes. The user reacts, takes the set or asks for another one. What it follows is set in My page and Search */
+/** An inbox in which only the app writes. The user reacts to a message with an emoji, and works on the set in it: takes it or asks for another one. What it follows is set in My page and Search */
 export function ChatLog({ set, reaction, past, unread, deadline, mealBudget, conditions, only, children }: Props) {
   const messages = useMessages();
   const m = messages.plan;
@@ -131,23 +118,21 @@ export function ChatLog({ set, reaction, past, unread, deadline, mealBudget, con
       {children || (
         <>
           {past.map(({ key, dishes, total, reaction: was }) => (
-            <Message key={key}>
+            <Message key={key} reactions={<Reactions of={key} chosen={was ?? null} conditions={conditions} />}>
               <div className={styles.past}>
                 <span>{m.count(dishes.length)} {messages.yen(total)}</span>
                 <div>{dishes.map((dish) => dish.image && <Image key={dish.menuId} src={dish.image} alt={dish.name} width={40} height={30} />)}</div>
-                {was && <span role="img" aria-label={messages.inbox[was]}><Icon name={was} size={18} /></span>}
               </div>
             </Message>
           ))}
           {deadline && (
-            <Message>
+            <Message reactions={<Reactions of={deadline.key} chosen={deadline.reaction} conditions={conditions} />}>
               <div className={styles.block}>
                 <Link className={styles.notice} href="/orders"><span>{m.deadline(deadline.at)}</span><Icon name="next" /></Link>
-                <Reactions of={["good"]} chosen={deadline.reaction} disabled={pending} onChoose={(next) => run(() => reactToDeadline(next))} />
               </div>
             </Message>
           )}
-          <Message ref={newest}>
+          <Message ref={newest} reactions={set.key && <Reactions key={set.key} of={set.key} chosen={reaction} conditions={conditions} />}>
             <section className={styles.block} aria-label={m.suggestion} aria-busy={pending}>
               <p className={styles.text} role="status">{set.complete ? m.complete : set.items.length > 0 ? m.intro(set.items.length, mealBudget, messages.list(only)) : messages.chat.nothing}</p>
               {set.items.length > 0 && (
@@ -189,12 +174,9 @@ export function ChatLog({ set, reaction, past, unread, deadline, mealBudget, con
                     <div className={styles.take}>
                       <button type="button" className={`button ${styles.order}`} disabled={pending}
                         onClick={() => run(() => orderSet(offerIds, conditions))}>{m.order(set.items.length)}</button>
-                      <div className={styles.answers}>
-                        <Reactions of={["good", "bad"]} chosen={reaction} disabled={pending} onChoose={(next) => run(() => reactToSet(next, offerIds, conditions))} />
-                        <button type="button" className={styles.another} disabled={pending} onClick={() => run(() => swapSet(offerIds, conditions))}>
-                          <Icon name="change" size={18} />{m.another}
-                        </button>
-                      </div>
+                      <button type="button" className={styles.another} disabled={pending} onClick={() => run(() => swapSet(offerIds, conditions))}>
+                        <Icon name="change" size={18} />{m.another}
+                      </button>
                     </div>
                   )}
                 </>

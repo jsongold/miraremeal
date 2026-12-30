@@ -1,4 +1,5 @@
 import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
+import type { Reaction } from "../inbox";
 import type { PreferenceName } from "@/app/me/preference-form";
 import type { Address, AddressField } from "../address-fields";
 import type { DishProblem } from "../checkout";
@@ -125,8 +126,7 @@ export const ja = {
   /** Messages from the app, and the answers to them */
   inbox: {
     react: "反応する",
-    good: "いいね",
-    bad: "好みではない",
+    reactions: { good: "いいね", love: "大好き", yum: "おいしそう", hmm: "うーん", bad: "好みではない" } as Record<Reaction, string>,
     unread: (n: number) => `新着${n}件`,
   },
 

@@ -110,8 +110,7 @@ export const en: Messages = {
   /** Messages from the app, and the answers to them */
   inbox: {
     react: "React",
-    good: "Good",
-    bad: "Not for me",
+    reactions: { good: "Good", love: "Love it", yum: "Looks tasty", hmm: "Not sure", bad: "Not for me" },
     unread: (n) => `${n} new`,
   },
 

@@ -6,7 +6,7 @@ import type { PlanMeal, Preferences } from "./types";
 // What the app sends. A message comes from the state of the week, so only what the person did with it is stored:
 // that it was read, a reaction, and the earlier sets of dishes. They are rows of chat_messages with a key in the payload.
 
-export const REACTIONS = ["good", "bad"] as const;
+export const REACTIONS = ["good", "love", "yum", "hmm", "bad"] as const;
 export type Reaction = (typeof REACTIONS)[number];
 /** An earlier set of dishes, as it was shown */
 export type PastSet = { key: string; dishes: { menuId: string; name: string; image: string | null }[]; total: number; reaction?: Reaction | null };
@@ -19,6 +19,8 @@ export const firstDeadline = ({ meals }: InOrders, now: Date): Date | null =>
   meals.flatMap((meal) => meal.dishes).map((dish) => dish.orderDeadline).filter((at) => at > now).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
 
 export const deadlineKey = (at: Date) => `deadline:${at.toISOString()}`;
+/** The week has all its meals */
+export const doneKey = ({ weekStart }: InOrders) => `done:${weekStart}`;
 export const setKey = (meals: PlanMeal[]) => `set:${meals.map((meal) => meal.dishes[0]!.menuId).join()}`;
 export const pastSet = (meals: PlanMeal[]): PastSet => ({
   key: setKey(meals), total: meals.reduce((sum, meal) => sum + meal.price, 0),
@@ -62,6 +64,13 @@ export async function store(userId: string, message: Stored): Promise<void> {
       update chat_messages set payload = payload || ${tx.json(message)} where user_id = ${userId} and payload ->> 'key' = ${message.key}`;
     if (count === 0) await tx`insert into chat_messages (user_id, kind, payload) values (${userId}, 'guide', ${tx.json(message)})`;
   });
+}
+
+/** Changes the reaction to a message that is stored already. Returns whether it is */
+export async function setReaction(userId: string, key: string, reaction: Reaction | null): Promise<boolean> {
+  const { count } = await db()`
+    update chat_messages set payload = payload || ${db().json({ reaction })} where user_id = ${userId} and payload ->> 'key' = ${key}`;
+  return count > 0;
 }
 
 /** Marks the messages there are now as read. Returns whether any was new */

@@ -1,8 +1,7 @@
 const PATHS = {
   /** An inbox, for what the app sends */
   chat: <path d="M4 13 6.500 5h11L20 13v6H4zM4 13h5a3 3 0 0 0 6 0h5" />,
-  good: <path d="M7 11v9H4v-9zM7 11l4-7c1.600 0 2.600 1 2.200 2.600L12.500 10H18a2 2 0 0 1 2 2.300l-1 6A2 2 0 0 1 17 20H7" />,
-  bad: <path d="M17 13V4h3v9zM17 13l-4 7c-1.600 0-2.600-1-2.200-2.600L11.500 14H6a2 2 0 0 1-2-2.300l1-6A2 2 0 0 1 7 4h10" />,
+  react: <><path d="M19.500 11A8 8 0 1 1 13 4.500M9 14.500a3.500 3.500 0 0 0 6 0M9 10h.01M15 10h.01M19 2v6M16 5h6" /></>,
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
   bag: <><path d="M6 8h12l1 12H5z" /><path d="M9 8a3 3 0 0 1 6 0" /></>,
   person: <><circle cx="12" cy="8" r="4" /><path d="M4 20a8 8 0 0 1 16 0" /></>,
