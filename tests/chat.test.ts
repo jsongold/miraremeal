@@ -20,7 +20,7 @@ const PREFS: Preferences = {
   maxEffort: "heat", priorities: [],
   excludedAllergens: ["shrimp"], nutritionGoal: "protein", receive: [], suggestionsEnabled: true,
 };
-const NO_TAPS: Taps = { levels: [], kinds: [], swapped: [], allergensAnswered: false };
+const NO_TAPS: Taps = { swapped: [], allergensAnswered: false };
 const CONDITIONS: SearchConditions = {
   mode: "plan", days: [0, 1, 2, 3, 4], budget: 900, kinds: [], goal: "salt",
   maxEffort: "none", priorities: [],
@@ -65,8 +65,8 @@ describe("the set in Plan", () => {
     chat.planWeek(prefs, { ...NO_TAPS, ...taps }, picked, "ja", now);
 
   it("fills the week within the price and the allergens, and stores nothing", async () => {
-    const { meals, wanted, shortage } = await plan();
-    expect([wanted, shortage]).toEqual([5, null]);
+    const { meals, wanted, missing } = await plan();
+    expect([wanted, missing]).toEqual([5, 0]);
     expect(meals.map((m) => m.date)).toEqual([0, 1, 2, 3, 4].map((d) => addDays(MONDAY, d)));
     expect(meals.flatMap((m) => m.dishes).some((d) => d.allergens.includes("shrimp"))).toBe(false);
     expect(meals.every((m) => m.price <= 900)).toBe(true);
@@ -87,36 +87,17 @@ describe("the set in Plan", () => {
       where (pickup_start at time zone 'Asia/Tokyo')::date between ${MONDAY}::date and ${addDays(MONDAY, 6)}::date
         and menu_id <> (select id from menus where name = 'そぼろ三色弁当')`;
     try {
-      const { meals, shortage } = await plan({ ...PREFS, maxEffort: "none" });
-      expect([meals[0]!.date, shortage]).toEqual([addDays(MONDAY, 7), null]);
+      const { meals, missing } = await plan({ ...PREFS, maxEffort: "none" });
+      expect([meals[0]!.date, missing]).toEqual([addDays(MONDAY, 7), 0]);
     } finally {
       await db()`update offers set status = 'open'`;
     }
   });
 
-  it("suggests the lowest price per meal that really adds meals", async () => {
-    const at = (mealBudget: number) => plan({ ...PREFS, maxEffort: "none", mealBudget });
-    const { shortage } = await at(800);
-    const { missing, raise } = shortage!;
-    expect(missing).toBeGreaterThan(0);
-    expect((await at(raise!.budget)).shortage?.missing ?? 0).toBe(missing - raise!.count);
-    expect((await at(raise!.budget - 100)).shortage!.missing).toBe(missing);
-  });
-
-  it("does not blame the budget when there are too few dishes", async () => {
+  it("counts the meals that have no dish left", async () => {
     const everyMeal: Preferences = { ...PREFS, maxEffort: "none", days: [0, 1, 2, 3, 4, 5, 6], mealBudget: 2000 };
     // At most 3 shops. Without shrimp, 3 shops with 2 dishes each make 6
-    expect((await plan(everyMeal)).shortage).toEqual({ missing: 1, raise: null });
-  });
-
-  it("follows the chosen types of food and product", async () => {
-    const rich = { ...PREFS, mealBudget: 1600 };
-    const fish = await plan(rich, { kinds: ["fish"] }, EARLY);
-    expect(fish.meals.length).toBeGreaterThan(0);
-    expect(fish.meals.every((m) => m.dishes[0]!.kind === "fish")).toBe(true);
-    const single = await plan({ ...rich, maxEffort: "none" }, { levels: [2] }, EARLY);
-    expect(single.meals.length).toBeGreaterThan(0);
-    expect(single.meals.every((m) => m.dishes[0]!.level === 2 && m.dishes.some((d) => d.role === "side"))).toBe(true);
+    expect((await plan(everyMeal)).missing).toBe(1);
   });
 
   it("swaps every time for a set that is as big, and comes back when the dishes run out", async () => {
@@ -168,7 +149,7 @@ describe("the set in Plan", () => {
 
     const full = await chat.getInOrders(userId, PREFS, "ja", EARLY);
     expect(full.meals.find((m) => m.date === two.date)!.dishes[0]!.menuId).toBe(two.dishes[0]!.menuId);
-    expect(await plan(PREFS, {}, EARLY, full)).toMatchObject({ wanted: 0, meals: [], shortage: null });
+    expect(await plan(PREFS, {}, EARLY, full)).toMatchObject({ wanted: 0, meals: [], missing: 0 });
   });
 });
 
@@ -344,13 +325,13 @@ describe("taps", () => {
     expect(await getTaps(userId)).toEqual(NO_TAPS);
     await savePreferences(userId, { ...PREFS, excludedAllergens: [] });
     expect((await getTaps(userId)).allergensAnswered).toBe(false);
-    const taps: Taps = { levels: [4], kinds: ["fish"], swapped: [crypto.randomUUID()], allergensAnswered: true };
+    const taps: Taps = { swapped: [crypto.randomUUID()], allergensAnswered: true };
     await saveTaps(userId, taps);
     await savePreferences(userId, { ...PREFS, excludedAllergens: [], mealBudget: 700 });
     expect(await getTaps(userId)).toEqual(taps);
     await db()`update preferences set excluded_allergens = '{egg}',
-      taps = '{"likes": ["x"], "avoids": ["y"], "fat": "rich", "levels": [3], "done": ["fat"]}' where user_id = ${userId}`;
-    expect(await getTaps(userId)).toEqual({ ...NO_TAPS, levels: [3], allergensAnswered: true });
+      taps = '{"likes": ["x"], "avoids": ["y"], "fat": "rich", "levels": [3], "kinds": ["fish"], "done": ["fat"]}' where user_id = ${userId}`;
+    expect(await getTaps(userId)).toEqual({ ...NO_TAPS, allergensAnswered: true });
   });
 });
 

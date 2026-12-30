@@ -7,13 +7,12 @@ import { getUser, startGuest } from "@/lib/auth";
 import { getInOrders, planWeek, swapWeek } from "@/lib/chat";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { getMessages } from "@/lib/i18n/server";
-import { FOOD_TYPES } from "@/lib/options";
 import { addPlaced } from "@/lib/order-draft";
 import { getPreferences, getTaps, listAllergens, listAreas, listEfforts, savePreferences, saveTaps } from "@/lib/preferences";
 import { needsRegistration } from "@/lib/registration";
 import { removeMeal, replaceMeal, type ReviseFailure, savePlan } from "@/lib/proposals";
 import { getPanelSettings, getStrategies } from "@/lib/settings";
-import type { DateString, FoodType, Level, Preferences } from "@/lib/types";
+import type { DateString, Preferences } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 import { isId, parseDate } from "./ids";
 import { parsePreferences } from "./parse-preferences";
@@ -66,29 +65,13 @@ export async function changePreferences(change: Partial<Preferences>, none = fal
   return run(savePreferences(userId, prefs).then(() => saveTaps(userId, { ...taps, swapped: [] })), m.failed);
 }
 
-/** What one tap changes. swap passes over the dishes that are shown */
-export type TapChange = { levels: Level[] } | { kinds: FoodType[] } | { budget: number } | { swap: true };
-
-/** The chosen values in a fixed order, or null if anything else was sent from the browser */
-function chosenOf<T>(all: readonly T[], input: unknown): T[] | null {
-  const chosen = Array.isArray(input) ? all.filter((value) => input.includes(value)) : [];
-  return Array.isArray(input) && chosen.length === input.length ? chosen : null;
-}
-
-/** Stores a tap. The set is built from it when the screen loads again */
-export async function tap(input: TapChange): Promise<string | null> {
+/** Passes over the dishes that are shown, for another set */
+export async function swapSet(): Promise<string | null> {
   const { userId, prefs } = await requireUser({ create: true });
   const { chat: m, plan } = await getMessages();
   const taps = await getTaps(userId);
-  if ("budget" in input) return changePreferences({ mealBudget: input.budget });
-  if ("swap" in input) {
-    const swapped = await getInOrders(userId, prefs, DEFAULT_LOCALE).then((picked) => swapWeek(prefs, taps, picked));
-    return swapped ? run(saveTaps(userId, { ...taps, swapped }), m.changeFailed) : plan.noOther;
-  }
-  const levels = "levels" in input ? chosenOf([1, 2, 3, 4] as const, input.levels) : taps.levels;
-  const kinds = "kinds" in input ? chosenOf(FOOD_TYPES, input.kinds) : taps.kinds;
-  if (!levels || !kinds) return m.changeFailed;
-  return run(saveTaps(userId, { ...taps, levels, kinds, swapped: [] }), m.changeFailed);
+  const swapped = await swapWeek(prefs, taps, await getInOrders(userId, prefs, DEFAULT_LOCALE));
+  return swapped ? run(saveTaps(userId, { ...taps, swapped }), m.changeFailed) : plan.noOther;
 }
 
 /** Puts the set in Orders on its days, if it is still the one that was shown (offer IDs of the mains) */

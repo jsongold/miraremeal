@@ -1,20 +1,19 @@
 "use client";
 
-import { unstable_rethrow, useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { changePreferences } from "@/app/chat/actions";
 import { allergensPath } from "@/app/me/allergens/path";
-import { Icon } from "@/components/icon";
 import { Sheet, useCloseSheet } from "@/components/sheet";
 import { useMessages } from "@/lib/i18n/client";
-import { GOALS, METHODS, PRIORITIES } from "@/lib/options";
+import { GOALS, PRIORITIES } from "@/lib/options";
 import type { Preferences, Weekday } from "@/lib/types";
-import { changePreferences } from "./actions";
 import type { PreferenceChoices } from "./load-choices";
 import styles from "./preference-form.module.css";
 
-/** The preferences, in the order shown. /chat?change=<name> opens the picker of that one, except the allergens, see /me/allergens */
+/** The preferences, in the order shown. /me?change=<name> opens the picker of that one, except the allergens, see /me/allergens */
 export const PREFERENCE_NAMES = [
-  "allergens", "days", "budget", "effort", "priorities", "goal", "receive", "area",
+  "allergens", "days", "budget", "effort", "priorities", "goal", "area",
 ] as const;
 export type PreferenceName = (typeof PREFERENCE_NAMES)[number];
 type Change = Partial<Preferences>;
@@ -27,17 +26,11 @@ const toggle = <T,>(list: readonly T[], value: T): T[] =>
   list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 
 /** The preferences as one list. A row opens a picker for its value, and closing the picker saves it */
-export function PreferenceForm({ prefs, answered, choices, picking, onPick, onClosePicker, onClose, children }: {
+export function PreferenceForm({ prefs, excluded, choices }: {
   prefs: Preferences;
-  /** Whether the allergens were ever answered */
-  answered: boolean;
+  /** Names of the allergens to leave out. null if never answered */
+  excluded: string[] | null;
   choices: PreferenceChoices;
-  picking: PreferenceName | null;
-  onPick: (name: PreferenceName) => void;
-  onClosePicker: () => void;
-  onClose: () => void;
-  /** Shown before the list */
-  children: React.ReactNode;
 }) {
   const messages = useMessages();
   const m = messages.preferences;
@@ -46,16 +39,21 @@ export function PreferenceForm({ prefs, answered, choices, picking, onPick, onCl
   const [shown, show] = useOptimistic(prefs, (now, change: Change) => ({ ...now, ...change }));
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
-  const section = useRef<HTMLElement>(null);
   const rows = useRef(new Map<PreferenceName, HTMLButtonElement | null>());
 
+  // The address says which picker is open, so that the back button closes it
+  const change = useSearchParams().get("change");
+  const picking = PREFERENCE_NAMES.find((name) => name === change && name !== "allergens") ?? null;
   // Before the picker opens, so that the focus comes back to the row
   useLayoutEffect(() => {
     if (picking) rows.current.get(picking)?.focus();
   }, [picking]);
-  useEffect(() => {
-    if (!document.querySelector("dialog[open]")) section.current?.focus();
-  }, []);
+
+  /** Goes back if this screen opened the picker, or else replaces the address, since the entry before is another screen */
+  function closePicker() {
+    if ((window.history.state as { opened?: boolean } | null)?.opened) window.history.back();
+    else window.history.replaceState(null, "", "/me");
+  }
 
   function save(change: Change) {
     startTransition(async () => {
@@ -75,41 +73,35 @@ export function PreferenceForm({ prefs, answered, choices, picking, onPick, onCl
   function valueOf(name: PreferenceName): string {
     switch (name) {
       case "allergens":
-        return messages.list(choices.allergens.filter(({ id }) => shown.excludedAllergens.includes(id)).map((a) => a.name))
-          || (answered ? m.noAllergens : m.notAnswered);
+        return excluded ? messages.list(excluded) || m.noAllergens : m.notAnswered;
       case "days": return messages.days(shown.days);
       case "budget": return m.upTo(shown.mealBudget);
       case "effort": return choices.efforts.find(({ id }) => id === shown.maxEffort)?.name ?? "";
       case "priorities": return messages.list(shown.priorities.map((p) => m.priorityNames[p])) || m.noPriorities;
       case "goal": return messages.goals[shown.nutritionGoal];
-      case "receive": return shown.receive.length === 1 ? messages.search.methods[shown.receive[0]!] : m.eitherWay;
       case "area": return choices.areas.find(({ id }) => id === shown.areaId)?.name ?? "";
     }
   }
 
   return (
-    <section ref={section} className={styles.form} aria-label={m.title} tabIndex={-1}>
-      <div className={styles.title}>
-        <h2>{m.title}</h2>
-        <button type="button" className={styles.close} aria-label={m.close} onClick={onClose}><Icon name="down" /></button>
-      </div>
-      {children}
-      <div className={`card ${styles.list}`}>
+    <>
+      <div className={styles.list}>
         {PREFERENCE_NAMES.filter((name) => name !== "area" || choices.areas.length > 1).map((name) => (
           <button key={name} ref={(row) => { rows.current.set(name, row); }} type="button" aria-haspopup="dialog"
-            onClick={() => (name === "allergens" ? router.push(allergensPath(), { scroll: false }) : onPick(name))}>
+            onClick={() => (name === "allergens" ? router.push(allergensPath(), { scroll: false })
+              : window.history.pushState({ opened: true }, "", `/me?change=${name}`))}>
             <span>{m.names[name]}</span><b>{valueOf(name)}</b>
           </button>
         ))}
       </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      <p className="muted">{m.followNote}</p>
+      {error && <p className={`error ${styles.note}`} role="alert">{error}</p>}
+      <p className={`muted ${styles.note}`}>{m.followNote}</p>
       {picking && (
-        <Sheet key={picking} compact label={m.pickerTitles[picking] ?? m.names[picking]} onClose={onClosePicker}>
+        <Sheet key={picking} compact label={m.pickerTitles[picking] ?? m.names[picking]} onClose={closePicker}>
           <Picker name={picking} prefs={shown} choices={choices} onSave={save} />
         </Sheet>
       )}
-    </section>
+    </>
   );
 }
 
@@ -165,13 +157,6 @@ function Picker({ name, prefs, choices, onSave }: {
       case "effort":
         return options(choices.efforts.map((e) => [e.id, e.name]), draft.maxEffort, (maxEffort) => ({ maxEffort }));
       case "goal": return options(GOALS.map((g) => [g, messages.goals[g]]), draft.nutritionGoal, (nutritionGoal) => ({ nutritionGoal }));
-      case "receive":
-        return (
-          <div className={styles.chips}>
-            {METHODS.map((way) => chip(way, messages.search.methods[way], draft.receive.includes(way),
-              { receive: METHODS.filter((other) => draft.receive.includes(other) !== (other === way)) }))}
-          </div>
-        );
       case "area": return options(choices.areas.map((a) => [a.id, a.name]), draft.areaId, (areaId) => ({ areaId }));
     }
   }

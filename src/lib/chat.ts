@@ -3,19 +3,18 @@ import { addDays, jstDate, mondayOf } from "./dates";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales";
 import { findOffers, findWeekOffers } from "./offers";
 import {
-  buildPlan, type BuiltPlan, findCandidates, NO_TASTE, usableOffers, wantedDates, weekStock,
+  buildPlan, type BuiltPlan, NO_TASTE, wantedDates, weekStock,
 } from "./planner";
 import { getDraft } from "./order-draft";
 import { getPlanningRules } from "./settings";
 import type {
   DateString, Meal, Offer, PlanMeal, PlanningRules, Preferences,
-  SearchConditions, Shortage, Taps,
+  SearchConditions, Taps,
 } from "./types";
 
 // The set of dishes that Plan offers. It is built from the settings each time and only stored once it goes into Orders.
 
 const WEEKS_AHEAD = 4;
-const BUDGET_STEP = 100;
 
 // Find candidates ----------------------------------------------------------
 
@@ -55,38 +54,19 @@ function findWeek(
 
 // Build the result ---------------------------------------------------------
 
-/** How many meals are missing, and the lowest price of one meal that adds some */
-function findShortage(conditions: SearchConditions, { offers, weekStart, dates, plan: { missing } }: Week, rules: PlanningRules): Shortage | null {
-  if (missing === 0) return null;
-  const missingAt = (budget: number) => buildPlan({ ...conditions, budget }, offers, weekStart, rules, { dates }).missing;
-  if (missingAt(Infinity) === missing) return { missing, raise: null };
-  // Found by halving. The priciest meal always adds some
-  const anyPrice = { ...conditions, budget: Infinity };
-  const { byDate } = findCandidates(anyPrice, usableOffers(anyPrice, offers), dates, rules);
-  const priciest = Math.max(...byDate.flat().map((meal) => meal.price));
-  let [low, high] = [0, Math.ceil((priciest - conditions.budget) / BUDGET_STEP)];
-  while (high - low > 1) {
-    const middle = Math.floor((low + high) / 2);
-    if (missingAt(conditions.budget + middle * BUDGET_STEP) < missing) high = middle;
-    else low = middle;
-  }
-  const budget = conditions.budget + high * BUDGET_STEP;
-  return { missing, raise: { budget, count: missing - missingAt(budget) } };
-}
-
-/** The conditions for building a week from the saved preferences, the taps, and the dishes the person likes */
+/** The conditions for building a week from the saved preferences, the dishes to pass over, and the dishes the person likes */
 export function weeklyConditions(
-  prefs: Preferences, { levels, swapped, kinds }: Pick<Taps, "levels" | "swapped" | "kinds"> = { ...NO_TASTE, kinds: [] }, likes: string[] = [],
+  prefs: Preferences, { swapped }: Pick<Taps, "swapped"> = { swapped: [] }, likes: string[] = [],
 ): SearchConditions {
   return {
     mode: "plan",
     days: prefs.days,
     budget: prefs.mealBudget,
-    kinds,
+    kinds: [],
     goal: prefs.nutritionGoal,
     maxEffort: prefs.maxEffort,
     priorities: prefs.priorities,
-    taste: { likes, swapped, levels },
+    taste: { ...NO_TASTE, likes, swapped },
   };
 }
 
@@ -100,7 +80,7 @@ const countMissing = (prefs: Preferences, { meals }: InOrders) =>
   Math.max(0, prefs.days.length - meals.filter((meal) => !meal.dishes.every(isExtra)).length);
 
 /** wanted is how many meals the week still lacks, and meals the ones that were found */
-export type PlannedWeek = { wanted: number; meals: PlanMeal[]; shipping: number; shortage: Shortage | null };
+export type PlannedWeek = { wanted: number; meals: PlanMeal[]; shipping: number; missing: number };
 
 async function prepare(prefs: Preferences, taps: Taps, picked: InOrders, locale: Locale, now: Date) {
   const conditions = weeklyConditions(prefs, taps, [...picked.likes, ...picked.placed]);
@@ -111,7 +91,7 @@ async function prepare(prefs: Preferences, taps: Taps, picked: InOrders, locale:
   const offers = all.filter((offer) => isExtra(offer) || !picked.placed.includes(offer.menuId));
   const build = (swapped: string[]) =>
     findWeek({ ...conditions, taste: { ...conditions.taste!, swapped } }, offers, now, rules, { weekStart, taken, count });
-  return { conditions, rules, build, count };
+  return { build, count };
 }
 
 export async function getInOrders(userId: string, prefs: Preferences, locale: Locale, now = new Date()): Promise<InOrders> {
@@ -126,10 +106,9 @@ export async function getInOrders(userId: string, prefs: Preferences, locale: Lo
 export async function planWeek(
   prefs: Preferences, taps: Taps, picked: InOrders, locale: Locale, now = new Date(),
 ): Promise<PlannedWeek> {
-  const { conditions, rules, build, count } = await prepare(prefs, taps, picked, locale, now);
-  const week = build(taps.swapped);
-  const { meals, shipping } = week.plan;
-  return { wanted: count, meals, shipping, shortage: findShortage(conditions, week, rules) };
+  const { build, count } = await prepare(prefs, taps, picked, locale, now);
+  const { meals, shipping, missing } = build(taps.swapped).plan;
+  return { wanted: count, meals, shipping, missing };
 }
 
 /**

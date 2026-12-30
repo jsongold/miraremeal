@@ -334,9 +334,9 @@ describe("order draft", () => {
         insert into profiles (email) values (${`${crypto.randomUUID()}@example.com`}) returning id`)[0]!;
       for (const id of [userId, memberId]) {
         await savePreferences(id, PREFS);
-        await saveTaps(id, { ...NO_TAPS, levels: [4] });
+        await saveTaps(id, { ...NO_TAPS, swapped: [id] });
         await savePreferences(id, pickup);
-        expect([(await getPreferences(id))!.receive, (await getTaps(id)).levels]).toEqual([["pickup"], [4]]);
+        expect([(await getPreferences(id))!.receive, (await getTaps(id)).swapped]).toEqual([["pickup"], [id]]);
       }
       // Rows from before have none, which means both
       await db()`update preferences set taps = '{}' where user_id = ${userId}`;

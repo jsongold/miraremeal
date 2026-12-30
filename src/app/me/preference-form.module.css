@@ -1,9 +1,6 @@
-.form { display: flex; flex-direction: column; gap: 12px; }
-.form:focus { outline: none; box-shadow: none; }
 .title { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; }
-.close { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; }
 
-.list { flex: none; }
+.note { padding: 8px 16px 12px; }
 .list button {
   display: flex;
   align-items: center;
@@ -17,7 +14,7 @@
   line-height: 20px;
   text-align: left;
 }
-.list button + button { border-top: 1px solid var(--line); }
+.list button { border-top: 1px solid var(--line); }
 .list button:focus-visible { outline-offset: -3px; box-shadow: none; }
 .list span { flex: none; color: var(--muted); }
 .list b { min-width: 0; text-align: right; overflow-wrap: anywhere; }

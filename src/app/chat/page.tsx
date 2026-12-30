@@ -3,9 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { allergensPath } from "@/app/me/allergens/path";
 import { PlanCard } from "@/components/cards/plan-card";
+import { loadExcludedNames } from "@/app/me/allergens/load";
 import { getInOrders, type InOrders, NOTHING_PICKED, planWeek } from "@/lib/chat";
 import { getLocale, getMessages } from "@/lib/i18n/server";
-import { listLevels } from "@/lib/offers";
 import { getTaps, NO_TAPS } from "@/lib/preferences";
 import { getPlans } from "@/lib/proposals";
 import type { Preferences, Taps } from "@/lib/types";
@@ -14,20 +14,16 @@ import { save } from "./actions";
 import styles from "./chat.module.css";
 import { ChatScreen, type SetCard } from "./chat-screen";
 import { isId } from "./ids";
-import { loadPreferenceChoices } from "./load-choices";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).chat.title };
 }
 
-type Choices = Awaited<ReturnType<typeof loadPreferenceChoices>>;
-
 async function loadSet(
-  prefs: Preferences, taps: Taps, picked: InOrders, choices: Choices, now: Date,
+  prefs: Preferences, taps: Taps, picked: InOrders, excluded: string[] | null, now: Date,
 ): Promise<SetCard> {
   const [locale, m] = await Promise.all([getLocale(), getMessages()]);
-  const { meals, shipping, shortage, wanted } = await planWeek(prefs, taps, picked, locale, now);
-  const excluded = choices.allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name);
+  const { meals, shipping, missing, wanted } = await planWeek(prefs, taps, picked, locale, now);
   return {
     items: meals.map(({ price, dishes: [main, ...rest] }) => ({
       offerId: main!.id, menuId: main!.menuId, name: main!.name, image: main!.image, price,
@@ -36,27 +32,29 @@ async function loadSet(
     total: meals.reduce((sum, meal) => sum + meal.price, 0),
     adding: wanted < prefs.days.length,
     complete: wanted === 0,
-    raise: shortage?.raise ?? null,
-    allergens: m.plan.leftOut(taps.allergensAnswered ? excluded : null),
+    short: missing > 0,
+    allergens: m.plan.leftOut(excluded),
     notes: [
-      ...(shortage && meals.length > 0 ? [m.plan.missing(shortage.missing)] : []),
+      ...(missing > 0 && meals.length > 0 ? [m.plan.missing(missing)] : []),
       ...(meals.length > 0 ? [m.plan.shipping(shipping)] : []),
+      ...(wanted > 0 && prefs.receive.length === 1 ? [m.plan.onlyWay(m.search.methods[prefs.receive[0]!])] : []),
     ],
   };
 }
 
 export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
-  // Older addresses of the allergen picker.
+  // Older addresses of the allergen picker and the preferences
   const { ask, change } = await searchParams;
   if (ask !== undefined) redirect(allergensPath(isId(ask) ? `/checkout/${ask}` : undefined));
   if (change === "allergens") redirect(allergensPath());
+  if (change !== undefined) redirect(change ? `/me?${new URLSearchParams({ change: String(change) })}` : "/me#preferences");
 
   const [{ userId, prefs, answered }, locale, m, params] = await Promise.all([getViewer(), getLocale(), getMessages(), searchParams]);
   const now = new Date();
-  const [taps, picked, choices, levels, [asked]] = await Promise.all([
+  const [taps, picked, excluded, [asked]] = await Promise.all([
     userId && answered ? getTaps(userId) : NO_TAPS,
     userId ? getInOrders(userId, prefs, locale, now) : NOTHING_PICKED,
-    loadPreferenceChoices(), listLevels(locale),
+    loadExcludedNames(),
     // A plan from an older link
     userId && isId(params.plan) ? getPlans(userId, [params.plan], locale) : [],
   ]);
@@ -67,14 +65,10 @@ export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
 
   return (
     <ChatScreen
-      set={await loadSet(prefs, taps, picked, choices, now)}
+      set={await loadSet(prefs, taps, picked, excluded, now)}
       inOrder={picked.placed.length}
       deadline={deadline ? m.dateTime(deadline) : null}
-      chosen={{ levels: taps.levels, kinds: taps.kinds }}
-      levels={levels.map(({ id, name }) => ({ id, name }))}
-      prefs={prefs}
-      answered={taps.allergensAnswered}
-      choices={choices}
+      mealBudget={prefs.mealBudget}
     >
       {asked && (
         <div className={styles.asked}>

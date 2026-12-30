@@ -12,16 +12,17 @@ import { getSupport } from "@/lib/settings";
 import { getViewer } from "@/lib/viewer";
 import { logOut } from "./actions";
 import { loadExcludedNames } from "./allergens/load";
-import { allergensPath } from "./allergens/path";
+import { loadPreferenceChoices } from "./load-choices";
 import styles from "./me.module.css";
+import { PreferenceForm } from "./preference-form";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).nav.me };
 }
 
 export default async function MyPage() {
-  const [user, messages, support, excluded, { userId, prefs }, locale] = await Promise.all([
-    getUser(), getMessages(), getSupport(), loadExcludedNames(), getViewer(), getLocale(),
+  const [user, messages, support, excluded, { userId, prefs }, locale, choices] = await Promise.all([
+    getUser(), getMessages(), getSupport(), loadExcludedNames(), getViewer(), getLocale(), loadPreferenceChoices(),
   ]);
   const { placed } = userId ? await getInOrders(userId, prefs, locale) : NOTHING_PICKED;
   const address = user && (await getAddress(user.id));
@@ -52,11 +53,7 @@ export default async function MyPage() {
         </section>
         <section className="card" aria-labelledby="preferences">
           <h2 id="preferences" className={styles.title}>{m.preferences}</h2>
-          <Link className={styles.row} href={allergensPath()} scroll={false}>
-            <span>{m.allergens}</span>
-            <span className={styles.value}>{excluded ? messages.list(excluded) || m.none : m.notSet}<Icon name="next" /></span>
-          </Link>
-          <Link className={styles.row} href="/chat?change"><span>{m.change}</span><Icon name="next" /></Link>
+          <PreferenceForm prefs={prefs} excluded={excluded} choices={choices} />
         </section>
         {user?.email && (
           <section className="card" aria-labelledby="address">

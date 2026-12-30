@@ -16,7 +16,6 @@
 .head { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-left: 4px; }
 .head h2 { flex: 1; font-size: 16px; }
 .head b { font-size: 16px; }
-.swap { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; }
 
 /* Dishes, three in a row */
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -30,12 +29,8 @@
 .text { padding: 4px 4px 6px; }
 .notes { padding: 6px 4px 0; font-size: 12px; line-height: 18px; }
 .allergens { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; padding: 0 4px; border: 0; background: none; font-size: 13px; text-align: left; }
-.wide { width: 100%; min-height: 44px; margin-bottom: 6px; border: 1.5px dashed var(--ink); border-radius: 12px; background: #fff; font-size: 13px; font-weight: 700; }
+.settings { margin: 4px 0 8px; background: #fff; }
 .order { min-height: 48px; }
-
-/* What to pick from, in the settings */
-.choices { display: flex; flex-wrap: wrap; gap: 8px; }
-.choices h3 { width: 100%; margin: 0; color: var(--muted); font-size: 13px; font-weight: 500; line-height: 20px; }
 
 /* Text for screen readers only */
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

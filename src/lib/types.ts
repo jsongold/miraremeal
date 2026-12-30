@@ -99,8 +99,8 @@ export type PanelConditions = {
 /** likes are the dishes the person likes and swapped the ones passed over, as menu IDs. No levels means any */
 export type Taste = { likes: string[]; swapped: string[]; levels: Level[] };
 
-/** What was tapped in Plan. allergensAnswered tells "nothing to leave out" from never asked */
-export type Taps = Pick<Taste, "levels" | "swapped"> & { kinds: FoodType[]; allergensAnswered: boolean };
+/** What was tapped in Chat. allergensAnswered tells "nothing to leave out" from never asked */
+export type Taps = Pick<Taste, "swapped"> & { allergensAnswered: boolean };
 
 /** Conditions for building a plan. Whatever the panel lacks comes from the preferences. Older rows have no taste, or one without swapped */
 export type SearchConditions = PanelConditions & {
@@ -171,5 +171,3 @@ export type Plan = {
   notice: PlanNotice | null;
 };
 
-/** How many meals are missing. raise is the lowest price of a meal that adds some, and how many. Older rows hold more */
-export type Shortage = { missing: number; raise: { budget: number; count: number } | null };

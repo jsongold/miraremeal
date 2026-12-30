@@ -1,5 +1,5 @@
 import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
-import type { PreferenceName } from "@/app/chat/preference-form";
+import type { PreferenceName } from "@/app/me/preference-form";
 import type { Address, AddressField } from "../address-fields";
 import type { DishProblem } from "../checkout";
 import type { DraftFailure } from "../order-draft";
@@ -91,13 +91,10 @@ export const ja = {
   preferences: {
     names: {
       allergens: "除くアレルゲン", days: "食べる日", budget: "1食の予算", effort: "手間の上限", priorities: "重視するもの",
-      goal: "栄養の目標", receive: "受け取り方", area: "受け取るエリア",
+      goal: "栄養の目標", area: "受け取るエリア",
     } as Record<PreferenceName, string>,
     priorityNames: { price: "価格", quality: "品質", ease: "手間の少なさ" } as Record<Priority, string>,
-    eitherWay: "店舗でも配送でも",
     moreAllergens: (count: number) => `ほかの${count}品目`,
-    title: "献立の好み",
-    close: "好みを閉じる",
     /** Where the picker needs more than the name of the row */
     pickerTitles: { days: "毎週の食べる日" } as Partial<Record<PreferenceName, string>>,
     done: "完了",
@@ -106,7 +103,7 @@ export const ja = {
     noPriorities: "特にない",
     upTo: (amount: number) => `${yen(amount)}まで`,
     atMost: (meals: number, total: number) => `${meals}食で最大${yen(total)}。送料は別です。`,
-    followNote: "変えると、おまかせの品も変わります。Orders の品は変わりません。",
+    followNote: "変えると、Chat のおまかせも変わります。Orders の品は変わりません。",
     noDays: "食べる日を1日以上選んでください。",
     invalid: "保存できない項目がありました。ページを読み込み直して、もう一度選んでください。",
     failed: "保存できませんでした。もう一度試してください。",
@@ -118,11 +115,8 @@ export const ja = {
     login: "ログイン・登録",
     logOut: "ログアウト",
     preferences: "献立の好み",
-    change: "Chat で好みを変える",
-    allergens: "アレルゲン",
     leaveOut: "食べられないもの",
     none: "なし",
-    notSet: "未設定",
     done: "完了",
     answerFirst: "確認の前に選んでください。なければ「なし」を押してください。",
     support: "問い合わせ",
@@ -138,26 +132,24 @@ export const ja = {
   /** The set of dishes the app picks, and its messages */
   plan: {
     suggestion: "おまかせ",
-    settings: "好みをえらぶ",
+    another: "別の提案を見る",
+    toSettings: "My page で好みを変える",
+    onlyWay: (way: string) => `受け取り方は「${way}」だけです。Search で変えられます。`,
     count: (count: number) => `${count}品`,
     /** Orders already has some dishes */
     rest: (count: number) => `あと${count}品`,
     details: (name: string) => `くわしく: ${name}`,
-    swap: "ほかの品に入れ替える",
     noOther: "今の条件では、ほかの組み合わせがありません。",
     order: (count: number) => `${count}品を Orders に入れる`,
     setChanged: "品が変わりました。もう一度確かめてください。",
     complete: "1週間分の品が、Orders にそろっています。",
     toOrders: "Orders を見る",
-    types: "商品の種類",
-    kinds: "食べ物の種類",
     intro: (count: number, amount: number) => `1食${yen(amount)}までで、${count}品選びました。`,
     shipping: (fee: number) => (fee === 0 ? "送料はかかりません。" : `送料は別に${yen(fee)}です。`),
     deadline: (at: string) => `Orders の品は、${at}までに注文してください。`,
     /** What is left out. null when not answered yet */
     leftOut: (names: string[] | null) =>
       names === null ? "アレルゲン: 未設定" : names.length > 0 ? `除外: ${names.join("、")}` : "アレルゲン: 除くものなし",
-    raise: (amount: number, count: number) => `1食${yen(amount)}までにして、${count}品増やす`,
     missing: (count: number) => `あと${count}品は、条件に合う品がありません。`,
     toCurrent: "今のおすすめを見る",
   },
