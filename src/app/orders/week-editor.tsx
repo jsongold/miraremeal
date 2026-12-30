@@ -48,7 +48,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
   const dayRow = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
-  /** The chosen day in the week was tapped again, so it is as low as the others */
+  /** The chosen day in the week is as low as the others. Adding a dish does that, and so does tapping the day again */
   const [shut, setShut] = useState(false);
   const [moving, setMoving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -110,6 +110,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
 
   function put(dish: Dish) {
     setChosen(current);
+    setShut(true);
     run(() => place(dish.menuId, current), (now) => withDay(now, current,
       [...dishesOn(now, current), dish].sort((a, b) => Number(a.extra) - Number(b.extra))));
   }
