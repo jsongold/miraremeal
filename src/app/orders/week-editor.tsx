@@ -69,18 +69,22 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
     const keep = () => {
       const row = main.current?.querySelector("[aria-current=date]")?.parentElement;
       if (!row) return;
-      const view = main.current!.getBoundingClientRect();
-      const below = (row.nextElementSibling ?? row).getBoundingClientRect().bottom - view.bottom;
-      if (below > 0) main.current!.scrollTop += below;
-      const above = (row.previousElementSibling ?? row).getBoundingClientRect().top - view.top;
-      if (above < 0) main.current!.scrollTop += above;
+      // The current day comes last, so that it wins when they do not all fit
+      for (const each of [row.nextElementSibling, row.previousElementSibling, row]) {
+        if (!each) continue;
+        const view = main.current!.getBoundingClientRect();
+        const { top, bottom } = each.getBoundingClientRect();
+        // A day taller than the view shows its end, where a dish is added
+        if (bottom > view.bottom || bottom - top > view.height) main.current!.scrollTop += bottom - view.bottom;
+        else if (top < view.top) main.current!.scrollTop += top - view.top;
+      }
     };
     keep();
     // The room for the week changes with the editor and the window
     const observer = new ResizeObserver(keep);
     observer.observe(main.current!);
     return () => observer.disconnect();
-  }, [current]);
+  }, [current, dishes.length]);
   useEffect(() => {
     dayRow.current?.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [current, moving, open]);
