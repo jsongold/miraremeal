@@ -10,12 +10,13 @@ import { amountsOf } from "@/lib/budget";
 import { getInOrders, NOTHING_PICKED } from "@/lib/chat";
 import { addDays, jstDate } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
-import { findOffers, listLevels } from "@/lib/offers";
+import { findOffers, getShopPlaces, listLevels } from "@/lib/offers";
 import { listEfforts } from "@/lib/preferences";
 import { NO_CONDITIONS, parseQuery, queryString, searchDates, searchOffers } from "@/lib/search";
 import { getPanelSettings, getSearchSettings } from "@/lib/settings";
 import type { Offer } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
+import { Nearby } from "./nearby";
 import { SearchControls } from "./search-controls";
 import styles from "./search.module.css";
 
@@ -33,19 +34,20 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const dates = searchDates(jstDate(now), settings);
   const prices = amountsOf(budgets.plan);
   const query = parseQuery(await searchParams, settings, prices);
-  const [offers, levels, efforts, excluded, { likes, placed, meals }] = await Promise.all([
+  const [offers, levels, efforts, excluded, { likes, placed, meals }, places] = await Promise.all([
     // Items delivered earlier can still be eaten, so look at receiving days from a week before
     findOffers(prefs, { maxEffort: query.effort ?? "cook" },
       addDays(dates[0]!, -7), addDays(dates.at(-1)!, 1), now, locale),
     listLevels(locale), listEfforts(locale), loadExcludedNames(),
     userId ? getInOrders(userId, prefs, locale, now) : NOTHING_PICKED,
+    getShopPlaces(prefs.areaId),
   ]);
   const found = searchOffers(query, offers, dates);
   const conditions = queryString(query);
   const days = prefs.days.length;
 
-  const card = (offer: Offer) => (
-    <li key={offer.menuId} className={styles.card}>
+  const inside = (offer: Offer) => (
+    <>
       <div className={styles.picture}>
         {offer.image && <Image src={offer.image} alt="" width={216} height={156} />}
         <LikeButton menuId={offer.menuId} name={offer.name} liked={likes.includes(offer.menuId)} className={styles.like} />
@@ -54,8 +56,16 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
       <span><b>{messages.yen(offer.price)}</b> ・ {messages.item.work(offer)}</span>
       <span className="muted">{offer.providerName}</span>
       <span className="muted">{Math.round(offer.kcal)}kcal ・ {messages.item.nutrients.protein}{Math.round(offer.protein)}g</span>
-    </li>
+    </>
   );
+  // The distance only matters for what is picked up
+  const nearby = conditions ? [] : searchOffers(query, offers.filter((offer) => offer.method === "pickup"), dates)
+    .flatMap((offer) => {
+      const shop = places.get(offer.providerId);
+      return shop ? [{ id: offer.menuId, shop, card: inside(offer) }] : [];
+    });
+
+  const card = (offer: Offer) => <li key={offer.menuId} className={styles.card}>{inside(offer)}</li>;
 
   return (
     <>
@@ -76,6 +86,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
             <Link className="chip" href={allergensPath()} scroll={false}>{m.excluded(excluded)}</Link>
           </SearchControls>
           {found.length === 0 && <p className={styles.empty}>{conditions ? m.noMatch : m.empty}</p>}
+          {nearby.length > 0 && <Nearby dishes={nearby} />}
           {conditions ? (
             found.length > 0 && (
               <section className={styles.group} aria-label={m.results}>

@@ -14,6 +14,15 @@ insert into providers (id, name, area_id, address, contact, status) values
   ('10000000-0000-4000-8000-000000000005', 'あおば食品', 'sample', '見本町5-5', 'aoba@example.com', 'approved')
 on conflict do nothing;
 
+-- Made-up places around Tokyo Station
+update providers set latitude = place.latitude, longitude = place.longitude from (values
+  ('10000000-0000-4000-8000-000000000001'::uuid, 35.6840, 139.7700),
+  ('10000000-0000-4000-8000-000000000002', 35.6790, 139.7640),
+  ('10000000-0000-4000-8000-000000000003', 35.6905, 139.7655),
+  ('10000000-0000-4000-8000-000000000004', 35.6700, 139.7720),
+  ('10000000-0000-4000-8000-000000000005', 35.6650, 139.7550)
+) as place (id, latitude, longitude) where providers.id = place.id and providers.latitude is null;
+
 insert into shipping_fees (provider_id, area_id, fee) values
   ('10000000-0000-4000-8000-000000000001', 'sample', 300),
   ('10000000-0000-4000-8000-000000000002', 'sample', 350),

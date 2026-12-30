@@ -44,6 +44,10 @@
 .like[aria-pressed="true"] svg { fill: var(--salmon); stroke: var(--salmon); }
 .picture > :global(.error) { padding: 4px 8px 0; }
 
+.distance { position: absolute; top: 10px; left: 10px; padding: 0 10px; border-radius: 12px; background: #fff; box-shadow: 0 1px 4px rgb(22 24 22 / 0.2); line-height: 24px; pointer-events: none; }
+.locate { display: grid; justify-items: start; gap: 10px; margin: 10px 16px 4px; padding: 16px; border-radius: 16px; background: var(--surface); }
+.locate button { background: var(--ink); color: #fff; }
+
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 20px 16px max(20px, env(safe-area-inset-bottom)); overflow-y: auto; }
 .fields h2, .fields > button { grid-column: 1 / -1; }
 .fields h2 { font-size: 20px; line-height: 28px; }

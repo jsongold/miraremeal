@@ -242,6 +242,18 @@ export const en: Messages = {
     toChat: "See suggestions",
     week: (done, days) => (done < days ? `${done} of ${days} days\ndecided` : "Your week\nis ready"),
     both: "All",
+    nearby: {
+      title: "Near you",
+      use: "Use my location",
+      states: {
+        ask: "See dishes to pick up, nearest shop first. Your location stays on this device.",
+        locating: "Finding your location…",
+        denied: "Location is not allowed. Allow it in your browser settings, then tap again.",
+        failed: "Your location could not be found. Please try again.",
+      },
+      none: "There are no shops to pick up from near you.",
+      distance: (meters) => (meters < 995 ? `${Math.max(10, Math.round(meters / 10) * 10)} m` : `${(meters / 1000).toFixed(1)} km`),
+    },
     seeAll: (name) => `See all: ${name}`,
     showResults: (n) => `Show ${count(n, "item")}`,
   },

@@ -1,6 +1,7 @@
 import "server-only";
 import { addDays } from "./dates";
 import { db } from "./db";
+import type { Place } from "./distance";
 import type { Locale } from "./i18n/locales";
 import type { DateString, LevelOption, Offer, Preferences, SearchConditions } from "./types";
 
@@ -28,6 +29,13 @@ export async function getOffers(ids: string[], locale: Locale): Promise<Offer[]>
     select ${offerColumns(locale)} from offer_details where id = any(${ids}::uuid[])
     order by pickup_start, id`;
   return rows.map(toOffer);
+}
+
+/** Where the shops of an area are, by shop ID. Shops without a known place are left out */
+export async function getShopPlaces(areaId: string): Promise<Map<string, Place>> {
+  const rows = await db()<(Place & { id: string })[]>`
+    select id, latitude, longitude from providers where area_id = ${areaId} and latitude is not null`;
+  return new Map(rows.map(({ id, ...place }) => [id, place]));
 }
 
 /** Offers that belong to another area and cannot be received */

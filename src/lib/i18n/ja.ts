@@ -268,6 +268,18 @@ export const ja = {
     toChat: "おまかせを見る",
     week: (done: number, days: number) => (done < days ? `${days}日のうち${done}日が\n決まりました` : "1週間分が\nそろいました"),
     both: "すべて",
+    nearby: {
+      title: "近くのお店",
+      use: "現在地を使う",
+      states: {
+        ask: "お店で受け取れる料理を、近い順に出します。現在地はこの端末の中だけで使います。",
+        locating: "現在地を調べています…",
+        denied: "位置情報が許可されていません。ブラウザの設定で許可してから、もう一度押してください。",
+        failed: "現在地が分かりませんでした。もう一度試してください。",
+      },
+      none: "近くに、受け取れるお店がありません。",
+      distance: (meters: number) => (meters < 995 ? `${Math.max(10, Math.round(meters / 10) * 10)}m` : `${(meters / 1000).toFixed(1)}km`),
+    },
     seeAll: (name: string) => `${name}をすべて見る`,
     showResults: (n: number) => `${n}件を見る`,
   },
