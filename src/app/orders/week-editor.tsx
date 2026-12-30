@@ -48,6 +48,8 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
   const dayRow = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [open, setOpen] = useState(true);
+  /** The chosen day in the week was tapped again, so it is as low as the others */
+  const [shut, setShut] = useState(false);
   const [moving, setMoving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -85,7 +87,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
     const observer = new ResizeObserver(keep);
     observer.observe(main.current!);
     return () => observer.disconnect();
-  }, [current, dishes.length]);
+  }, [current, dishes.length, shut]);
   useEffect(() => {
     dayRow.current?.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [current, moving, open]);
@@ -114,11 +116,20 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
 
   function chooseDay(date: DateString) {
     setChosen(date);
+    setShut(false);
     if (!moving) return;
     setMoving(false);
     if (date !== current) {
       run(() => moveTo(current, date), (now) => withDay(withDay(now, date, dishesOn(now, current)), current, dishesOn(now, date)));
     }
+  }
+
+  function tapDay(date: DateString) {
+    const again = date === current && new Set(dishes.map((dish) => dish.menuId)).size > 1;
+    setChosen(date);
+    setMoving(false);
+    setShut(again && !shut);
+    if (!again) setOpen(true);
   }
 
   const focusDay = () => dayRow.current?.querySelector<HTMLElement>("[aria-pressed=true]")?.focus();
@@ -156,10 +167,11 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
           {shown.map(({ date, dishes: there }) => (
             <li key={date}>
               <button type="button" aria-current={date === current ? "date" : undefined}
-                onClick={() => { setChosen(date); setMoving(false); setOpen(true); }}>
+                aria-expanded={new Set(there.map((dish) => dish.menuId)).size > 1 ? date === current && !shut : undefined}
+                onClick={() => tapDay(date)}>
                 <span className={styles.day}><b>{messages.weekdays[weekdayOf(date)]}</b>{messages.monthDay(date)}</span>
                 {there.length > 0 ? (
-                  <DayDishes dishes={counted(there)} open={date === current} />
+                  <DayDishes dishes={counted(there)} open={date === current && !shut} />
                 ) : <span className={styles.plus} role="img" aria-label={messages.cards.empty}><Icon name="add" /></span>}
               </button>
             </li>
