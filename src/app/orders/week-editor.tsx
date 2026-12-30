@@ -67,8 +67,10 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
     ...counted(dishes).flatMap(({ dish }) => (liked.some((d) => d.menuId === dish.menuId) ? [] : { ...dish, closed: false })), ...liked,
   ];
 
-  // Keeps the current day and the ones beside it in sight
+  // Keeps the current day and the ones beside it in sight. Until the person touches a day, the week starts at its top
+  const touched = chosen !== null;
   useEffect(() => {
+    if (!touched) return;
     const keep = () => {
       const row = main.current?.querySelector("[aria-current=date]")?.parentElement;
       if (!row) return;
@@ -87,7 +89,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
     const observer = new ResizeObserver(keep);
     observer.observe(main.current!);
     return () => observer.disconnect();
-  }, [current, dishes.length, shut]);
+  }, [current, dishes.length, shut, touched]);
   useEffect(() => {
     dayRow.current?.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [current, moving, open]);
