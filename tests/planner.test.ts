@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "@/lib/dates";
-import { buildPlan, canEat, checkWeek, isMeal, mealMinutes, type PickItems, tuneWeek, weekStock } from "@/lib/planner";
+import { buildPlan, canPlace, canSuggest, checkWeek, isMeal, mealMinutes, type PickItems, tuneWeek, weekStock } from "@/lib/planner";
 import type { Meal, Offer, PlanningRules, SearchConditions, Taste, Weekday } from "@/lib/types";
 
 const MONDAY = "2027-01-04";
@@ -51,13 +51,14 @@ const build = (over: Partial<SearchConditions>, offers: Offer[], rules = RULES) 
 const menus = (meals: Meal[]) => meals.map((m) => m.dishes.map((d) => d.menuId.slice(5)).join("+"));
 
 describe("days it can be eaten", () => {
-  it("allows fresh meals on the day only, and others from the day after arrival until they expire", () => {
+  it("allows fresh meals on the day only, and others from the day after arrival. Only suggestions stop when it expires", () => {
     const at = (day: number) => addDays(MONDAY, day);
-    expect([0, 1].map((d) => canEat(offer(1, 1, 0), at(d)))).toEqual([true, false]);
+    expect([0, 1].map((d) => canPlace(offer(1, 1, 0), at(d)))).toEqual([true, false]);
     // Arrives on Sunday at 18:00 and keeps 5 days, so Friday is the last day
     const chicken = stocked(1, 1, 5);
-    expect(canEat(chicken, at(-1))).toBe(false);
-    expect([canEat(chicken, at(0)), canEat(chicken, at(4)), canEat(chicken, at(5))]).toEqual([true, true, false]);
+    expect(canPlace(chicken, at(-1))).toBe(false);
+    expect([0, 4, 5].map((d) => canPlace(chicken, at(d)))).toEqual([true, true, true]);
+    expect([0, 4, 5].map((d) => canSuggest(chicken, at(d)))).toEqual([true, true, false]);
   });
 
   it("receives a week from one shop in the last delivery before it", () => {

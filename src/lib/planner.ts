@@ -26,10 +26,13 @@ export function withDish(dishes: Offer[], offer: Offer, candidates: Meal[]): Off
   return candidates.find((c) => c.dishes[0]!.id === offer.id)?.dishes ?? [offer];
 }
 
-/** Whether it can be eaten on the day. Fresh meals on the day itself, others received by the day before and still good at noon */
-export const canEat = (offer: Offer, date: DateString): boolean =>
-  offer.level === 4 ? offer.pickupDate === date
-    : offer.pickupDate < date && new Date(`${date}T12:00:00+09:00`) <= offer.consumeBy;
+/** Whether a person can put it on the day. Fresh meals on the day itself, others received by the day before. How long it keeps does not matter */
+export const canPlace = (offer: Offer, date: DateString): boolean =>
+  offer.level === 4 ? offer.pickupDate === date : offer.pickupDate < date;
+
+/** Whether the app may choose it for the day by itself. It must also still be good at noon */
+export const canSuggest = (offer: Offer, date: DateString): boolean =>
+  canPlace(offer, date) && (offer.level === 4 || new Date(`${date}T12:00:00+09:00`) <= offer.consumeBy);
 
 /** What can be used in the week. Except for fresh meals, each shop delivers the whole week once, before it starts */
 export function weekStock(offers: Offer[], weekStart: string): Offer[] {
@@ -187,7 +190,7 @@ export function findCandidates(
       .slice(0, rules.shortlist).map((meal) => meal.dishes[0]!);
   };
   const meals = dates.map((date): Meal[] => {
-    const edible = stock.filter((offer) => offer.price <= conditions.budget && canEat(offer, date));
+    const edible = stock.filter((offer) => offer.price <= conditions.budget && canSuggest(offer, date));
     const pick = (test: (offer: Offer) => boolean) => shortlist(date, edible.filter(test));
     const complete = [
       ...pick((o) => o.role === "set" && o.level === 4), ...pick((o) => o.role === "set" && o.level < 4),
@@ -389,7 +392,7 @@ export function buildPlan(
   let week = emptyWeek<RatedMeal>();
   for (const date of dates) {
     const meal = picked.find((m) => m.date === date);
-    if (!meal || !isMeal(meal.dishes) || !meal.dishes.every((d) => allowed.has(d) && canEat(d, date))) continue;
+    if (!meal || !isMeal(meal.dishes) || !meal.dishes.every((d) => allowed.has(d) && canSuggest(d, date))) continue;
     const next = addMeal(week, { ...meal, price: mealPrice(meal) }, { ...rules, budget: conditions.budget });
     if (typeof next !== "string") week = next;
   }

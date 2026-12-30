@@ -365,7 +365,7 @@ export const en: Messages = {
     wrongDay: (day, dish) =>
       dish.level === 4
         ? `Cannot be ordered. It is not available for ${date(day)}. This one is for ${date(dish.pickupDate)}.`
-        : `Cannot be ordered. For ${date(day)}, it arrives too late or is past its date.`,
+        : `Cannot be ordered. For ${date(day)}, it arrives too late.`,
     replacements: "Meals you can have instead",
     noReplacement: "There is no other meal to choose.",
     replace: "Take this",

@@ -5,7 +5,7 @@ import { db } from "./db";
 import { fromStored, type Stored } from "./budget";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales";
 import { findOffers, getOffers } from "./offers";
-import { canEat, mealPrice, misfitOf, shippingOf, wantedDates, weekStock } from "./planner";
+import { canPlace, canSuggest, mealPrice, misfitOf, shippingOf, wantedDates, weekStock } from "./planner";
 import { addVersion, insertProposal } from "./proposals";
 import { getLikedItems, getLikes, type LikedItem } from "./saved";
 import { getPanelSettings } from "./settings";
@@ -164,8 +164,8 @@ function pickWeek(offers: Offer[], menuIds: string[], prefs: Preferences, now: D
     const stock = weekStock(offers, week);
     const dates = wantedDates(prefs, week);
     // Without dishes, the week with the most days that anything can be ordered for
-    return menuIds.length === 0 ? dates.filter((date) => stock.some((o) => canEat(o, date))).length
-      : menuIds.filter((id) => stock.some((o) => o.menuId === id && dates.some((date) => canEat(o, date)))).length;
+    return menuIds.length === 0 ? dates.filter((date) => stock.some((o) => canPlace(o, date))).length
+      : menuIds.filter((id) => stock.some((o) => o.menuId === id && dates.some((date) => canPlace(o, date)))).length;
   };
   const counts = weeksFrom(now).map((week) => ({ week, count: count(week) }));
   return counts.reduce((best, next) => (next.count > best.count ? next : best)).week;
@@ -180,8 +180,8 @@ const conditionsOf = (prefs: Preferences): SearchConditions => ({
 type Seat = (menuId: string, date: DateString, now?: Offer) => Offer | undefined;
 const seatIn = (offers: Offer[], weekStart: DateString): Seat => {
   const stock = weekStock(offers, weekStart);
-  return (menuId, date, held) => (held && canEat(held, date) ? held : undefined)
-    ?? stock.find((o) => o.menuId === menuId && canEat(o, date))
+  return (menuId, date, held) => (held && canPlace(held, date) ? held : undefined)
+    ?? stock.find((o) => o.menuId === menuId && canPlace(o, date))
     ?? held ?? stock.find((o) => o.menuId === menuId) ?? offers.find((o) => o.menuId === menuId);
 };
 
@@ -250,13 +250,13 @@ export async function fillWeek(userId: string, prefs: Preferences, now = new Dat
     const dates = wantedDates(conditions, weekStart).filter((date) => !meals.some((meal) => meal.date === date));
     const choices = likes.filter((id) => !menusOf(meals).includes(id)).map((menuId) => {
       const own = stock.filter((o) => o.menuId === menuId && !isExtra(o));
-      return { own, days: dates.filter((date) => own.some((o) => canEat(o, date))) };
+      return { own, days: dates.filter((date) => own.some((o) => canSuggest(o, date))) };
     // The dishes with the fewest days choose first
     }).sort((a, b) => a.days.length - b.days.length);
     let filled = meals;
     for (const { own, days } of choices) {
       const date = days.find((day) => !filled.some((meal) => meal.date === day));
-      if (date) filled = put(filled, own.find((o) => canEat(o, date))!, date);
+      if (date) filled = put(filled, own.find((o) => canSuggest(o, date))!, date);
     }
     return filled === meals ? "noDay" : filled;
   });
@@ -289,7 +289,7 @@ async function refit(userId: string, prefs: Preferences, now: Date): Promise<Dra
     const stock = weekStock(offers, draft.weekStart);
     let changed = false;
     const meals = draft.meals.map((meal) => ({ ...meal, dishes: meal.dishes.map((dish) => {
-      const other = misfitOf(dish, prefs) === "receive" && stock.find((o) => o.menuId === dish.menuId && canEat(o, meal.date));
+      const other = misfitOf(dish, prefs) === "receive" && stock.find((o) => o.menuId === dish.menuId && canPlace(o, meal.date));
       changed ||= Boolean(other);
       return other || dish;
     }) }));
@@ -343,7 +343,7 @@ export async function addPlaced(
       const menus = offerIds.map((id) => chosen.get(id)!.menuId);
       if (!menus[0] || had.includes(menus[0])) continue;
       const at = addDays(weekStart, weekdayOf(date));
-      const seats = (to: DateString) => menus.map((id) => stock.find((o) => o.menuId === id && canEat(o, to)));
+      const seats = (to: DateString) => menus.map((id) => stock.find((o) => o.menuId === id && canPlace(o, to)));
       const to = [at, ...free].find((day) => !all.some((meal) => meal.date === day) && seats(day).every(Boolean));
       if (!to) return "unavailable";
       all = [...all, { date: to, dishes: seats(to) as Offer[] }];

@@ -6,7 +6,7 @@ import type { Locale } from "./i18n/locales";
 import { DEFAULT_LOCALE } from "./i18n/locales";
 import { findWeekOffers, getOffers, listLevels } from "./offers";
 import {
-  canEat, checkChange, findCandidates, isMeal, mealMinutes, mealPrice, shippingOf, usableOffers, wantedDates,
+  canPlace, checkChange, findCandidates, isMeal, mealMinutes, mealPrice, shippingOf, usableOffers, wantedDates,
   weekStock, type Violation,
 } from "./planner";
 import { getPanelSettings, getPlanningRules } from "./settings";
@@ -229,7 +229,7 @@ export async function replaceMeal(
     const rules = await getPlanningRules();
     const { conditions, weekStart } = plan;
     const stock = weekStock(await findWeekOffers(prefs, conditions, weekStart, now, DEFAULT_LOCALE), weekStart);
-    const dishes = offerIds.flatMap((id) => stock.find((o) => o.id === id && canEat(o, date)) ?? []);
+    const dishes = offerIds.flatMap((id) => stock.find((o) => o.id === id && canPlace(o, date)) ?? []);
     if (dishes.length < offerIds.length || !isMeal(dishes)) return "unavailable";
     const { rate } = findCandidates(conditions, stock, plan.meals.map((m) => m.date), rules);
     const meal = rate({ date, dishes });
@@ -364,7 +364,7 @@ export async function getMealEditor(
   const [rules, found, levels] = await Promise.all([
     getPlanningRules(), findWeekOffers(prefs, plan.conditions, plan.weekStart, now, locale), listLevels(locale),
   ]);
-  const offers = weekStock(found, plan.weekStart).filter((o) => canEat(o, date));
+  const offers = weekStock(found, plan.weekStart).filter((o) => canPlace(o, date));
   const candidates = findCandidates(plan.conditions, offers, [date], rules).byDate[0]!
     .map(({ dishes }) => ({ date, dishes }));
   const { maxProviders, maxFrozen } = rules;

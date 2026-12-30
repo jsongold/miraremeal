@@ -1,6 +1,6 @@
 import { addDays } from "./dates";
 import { EFFORTS } from "./options";
-import { canEat } from "./planner";
+import { canPlace } from "./planner";
 import type { Cuisine, DateString, Level, MealKind, Offer } from "./types";
 
 // Search conditions and sorting. The URL holds the conditions, so going back keeps them.
@@ -99,7 +99,7 @@ export function searchOffers(query: SearchQuery, offers: Offer[], dates: DateStr
       !within(offer.price, query.price) || !within(offer.homeMinutes, query.minutes) ||
       !within(offer.kcal, query.kcal) || !within(offer.salt, query.salt) ||
       (query.protein !== null && offer.protein < query.protein) ||
-      !words.every((word) => name.includes(word)) || !dates.some((date) => canEat(offer, date))
+      !words.every((word) => name.includes(word)) || !dates.some((date) => canPlace(offer, date))
     ) continue;
     const earlier = found.get(offer.menuId);
     if (!earlier || offer.pickupStart < earlier.pickupStart) found.set(offer.menuId, offer);

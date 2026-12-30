@@ -1,6 +1,6 @@
 import { jstDate } from "./dates";
 import { isOpen, type Right } from "./order-views";
-import { canEat, mealPrice, type Misfit, misfitOf, shippingOf } from "./planner";
+import { canPlace, mealPrice, type Misfit, misfitOf, shippingOf } from "./planner";
 import type { DateString, Offer, Plan, Preferences } from "./types";
 
 // Order review. Checks stock, prices, deadlines, allergens and the receiving condition again right before ordering (OD-04, PR-02).
@@ -48,7 +48,7 @@ export function reviewPlan(plan: Plan, checks: Pick<Preferences, "excludedAllerg
   const dishes = meals.flatMap((meal) => meal.dishes);
   const used = Map.groupBy(dishes, (d) => d.id);
   const problemOf = (dish: Offer, date: DateString): DishProblem | null =>
-    misfitOf(dish, checks) ?? (!canEat(dish, date) ? "day"
+    misfitOf(dish, checks) ?? (!canPlace(dish, date) ? "day"
     : dish.orderDeadline <= now ? "closed"
     : dish.remaining < used.get(dish.id)!.length ? "soldOut"
     : outOfArea.has(dish.id) ? "area"

@@ -395,7 +395,7 @@ export const ja = {
     wrongDay: (day: DateString, dish: Offer) =>
       dish.level === 4
         ? `注文できません。${date(day)}の分がありません。この品は${date(dish.pickupDate)}の分です。`
-        : `注文できません。${date(day)}は、受け取る前か、期限を過ぎています。`,
+        : `注文できません。${date(day)}は、まだ受け取る前です。`,
     replacements: "代わりの食事",
     noReplacement: "代わりに選べる食事がありません。",
     replace: "これにする",
