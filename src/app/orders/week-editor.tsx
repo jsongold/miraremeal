@@ -154,16 +154,16 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
                 onClick={() => { setChosen(date); setMoving(false); setOpen(true); }}>
                 <span className={styles.day}><b>{messages.weekdays[weekdayOf(date)]}</b>{messages.monthDay(date)}</span>
                 {there.length > 0 ? (
-                  <span className={styles.meal} data-many={new Set(there.map((dish) => dish.menuId)).size > 1 || undefined}>
-                    <span className={styles.plates}>{counted(there).map(({ dish }) => (
-                      <span key={dish.menuId} data-misfit={dish.misfit !== null || undefined}><MealImage src={dish.image} width={72} /></span>
-                    ))}</span>
-                    <span className={styles.names}>
+                  <span className={styles.meal}>
+                    <span className={styles.dishes}>
                       {counted(there).map(({ dish, times }) => (
-                        <span key={dish.menuId}>{nameOf(dish.name, times)}{dish.misfit && <small> {dish.misfit.short}</small>}</span>
+                        <span key={dish.menuId} data-misfit={dish.misfit !== null || undefined}>
+                          <MealImage src={dish.image} width={52} />
+                          <span>{nameOf(dish.name, times)}{dish.misfit && <small> {dish.misfit.short}</small>}</span>
+                        </span>
                       ))}
-                      <span>{messages.yen(there.reduce((sum, dish) => sum + dish.price, 0))}</span>
                     </span>
+                    <span className={styles.price}>{messages.yen(there.reduce((sum, dish) => sum + dish.price, 0))}</span>
                   </span>
                 ) : <span className={styles.plus} role="img" aria-label={messages.cards.empty}><Icon name="add" /></span>}
               </button>

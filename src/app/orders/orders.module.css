@@ -38,13 +38,13 @@
 .days button { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 4px 12px; border: 0; background: none; text-align: left; }
 .days button:focus-visible, .tiles button:focus-visible, .dayRow button:focus-visible { outline-offset: -3px; box-shadow: inset 0 0 0 5px var(--ink); }
 .days button[aria-current] { background: var(--highlight); }
-.meal { display: flex; align-items: center; gap: 12px; }
-.plates { display: flex; flex: none; flex-wrap: wrap; gap: 4px; }
-.names { display: flex; flex: 1; flex-wrap: wrap; gap: 0 12px; min-width: 0; line-height: 20px; }
-.names > :last-child { margin-left: auto; }
-/* Several dishes: small pictures side by side, and the names below them */
-.meal[data-many] { flex-direction: column; align-items: stretch; gap: 2px; }
-.meal[data-many] img { width: 36px; height: auto; }
+/* One line for each dish, and what the day costs at the end of the last one */
+.meal { display: flex; align-items: flex-end; gap: 8px; }
+.dishes { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+.dishes > span { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.dishes > span > :first-child { flex: none; }
+.dishes > span > :last-child { min-width: 0; line-height: 20px; overflow-wrap: anywhere; }
+.price { flex: none; line-height: 40px; }
 .day { color: var(--muted); font-size: 12px; line-height: 20px; white-space: pre; }
 .day b { display: block; color: var(--ink); font-size: 16px; }
 .plus { display: flex; align-items: center; justify-content: center; width: 72px; height: 52px; border: 1px dashed var(--field-line); border-radius: 8px; }
@@ -91,8 +91,6 @@
 /* Narrow screens leave more room for the names, and for the day beside all the actions */
 @media (max-width: 359px) {
   .days button { column-gap: 8px; }
-  .meal { gap: 8px; }
-  .meal:not([data-many]) img { width: 56px; height: auto; }
   .head { gap: 0; }
   .head h2 { font-size: 12px; }
 }
