@@ -20,6 +20,8 @@
 .two { grid-template-rows: repeat(2, auto); }
 .tiles a { display: block; font-size: 12px; font-weight: 500; line-height: 16px; text-align: center; overflow-wrap: anywhere; }
 .tiles a > :last-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 6px; }
+.tiles b { display: block; margin-top: 6px; }
+.tiles b + span { margin-top: 0 !important; }
 .picture { display: flex; align-items: center; justify-content: center; overflow: hidden; height: 80px; border-radius: 16px; background: var(--surface); }
 .round .picture { border-radius: 50%; }
 

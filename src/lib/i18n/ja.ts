@@ -223,6 +223,7 @@ export const ja = {
     recent: "最近の検索",
     forget: "消す",
     liked: "いいねした料理",
+    recommended: "おすすめ",
     easy: "手間が少ない料理",
   },
 
@@ -260,7 +261,7 @@ export const ja = {
     week: (done: number, days: number) => (done < days ? `${days}日のうち${done}日が\n決まりました` : "1週間分が\nそろいました"),
     both: "すべて",
     nearby: {
-      title: "近くのお店",
+      title: "近い場所",
       use: "現在地を使う",
       states: {
         ask: "お店で受け取れる料理を、近い順に出します。現在地はこの端末の中だけで使います。",

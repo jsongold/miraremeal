@@ -3,7 +3,7 @@ import { addDays, jstDate, mondayOf } from "./dates";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales";
 import { findOffers, findWeekOffers } from "./offers";
 import {
-  buildPlan, type BuiltPlan, NO_TASTE, wantedDates, weekStock,
+  buildPlan, type BuiltPlan, findCandidates, NO_TASTE, usableOffers, wantedDates, weekStock,
 } from "./planner";
 import { getDraft } from "./order-draft";
 import { getPlanningRules } from "./settings";
@@ -109,6 +109,17 @@ export async function planWeek(
   const { build, count } = await prepare(prefs, taps, picked, locale, now);
   const { meals, shipping, missing } = build(taps.swapped).plan;
   return { wanted: count, meals, shipping, missing };
+}
+
+/** Menu IDs that suit the preferences and the likes best, for next week. Without the dishes that are liked or in Orders already */
+export async function recommendDishes(prefs: Preferences, { likes, placed }: InOrders, locale: Locale, now = new Date()): Promise<string[]> {
+  const conditions = weeklyConditions(prefs, undefined, likes);
+  const weekStart = firstWeek(now);
+  const [rules, all] = await Promise.all([getPlanningRules(), loadOffers(prefs, conditions, now, locale, weekStart)]);
+  const known = [...likes, ...placed];
+  const { byDate } = findCandidates(conditions, usableOffers(conditions, all.filter((offer) => isExtra(offer) || !known.includes(offer.menuId))),
+    wantedDates(conditions, weekStart), rules, all.filter((offer) => likes.includes(offer.menuId)));
+  return [...new Set(byDate.flat().sort((a, b) => b.score - a.score).map((meal) => meal.dishes[0]!.menuId))];
 }
 
 /**

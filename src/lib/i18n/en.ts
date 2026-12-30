@@ -201,6 +201,7 @@ export const en: Messages = {
     recent: "Recent searches",
     forget: "Clear",
     liked: "Dishes you like",
+    recommended: "Recommended",
     easy: "Least effort",
   },
 

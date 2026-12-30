@@ -133,6 +133,18 @@ describe("the set in Plan", () => {
     expect(mainsOf(rest.meals)).not.toContain(menuId);
   });
 
+  it("recommends dishes that suit the preferences, without the ones that are known", async () => {
+    const recommend = (over: Partial<Chat.InOrders> = {}, prefs = PREFS) => chat.recommendDishes(prefs, { ...chat.NOTHING_PICKED, ...over }, "ja", EARLY);
+    const all = await recommend();
+    expect(all.length).toBeGreaterThan(5);
+    expect(new Set(all).size).toBe(all.length);
+    const [liked, placed] = all as [string, string];
+    const rest = await recommend({ likes: [liked], placed: [placed] });
+    expect(rest.length).toBeGreaterThan(0);
+    expect(rest.filter((id) => id === liked || id === placed)).toEqual([]);
+    expect(await recommend({}, { ...PREFS, areaId: "elsewhere" })).toEqual([]);
+  });
+
   it("adds only what Orders still lacks, on free days and without repeating a dish", async () => {
     const { savePreferences } = await import("@/lib/preferences");
     await savePreferences(userId, PREFS);

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
+import { NearbyDishes } from "@/app/search/nearby";
 import { BackButton } from "@/components/back-button";
 import { MealImage } from "@/components/cards/meal-row";
 import { HomeBar } from "@/components/home-bar";
@@ -10,14 +11,16 @@ import { Icon } from "@/components/icon";
 import { useMessages } from "@/lib/i18n/client";
 import { FOOD_PICTURES, LEVEL_PICTURES } from "@/lib/pictures";
 import { FOODS, matchesText, NO_CONDITIONS, queryString, TEXT_MAX } from "@/lib/search";
+import type { Place } from "@/lib/distance";
 import type { Level } from "@/lib/types";
 import styles from "./find.module.css";
 
-type Dish = { id: string; name: string; image: string | null; price: number; providerName: string; liked: boolean };
+type Tile = { id: string; name: string; image: string | null };
+type Dish = Tile & { price: number; providerName: string; liked: boolean };
 
 const RECENT = "recent-searches";
 const MAX_RECENT = 6;
-const EASY = 10;
+const SHOWN = 10;
 
 // Kept in this browser only
 const listeners = new Set<() => void>();
@@ -38,8 +41,8 @@ function parseRecent(stored: string): string[] {
 
 const resultsFor = (part: Partial<typeof NO_CONDITIONS>) => `/search${queryString({ ...NO_CONDITIONS, ...part })}`;
 
-export function FindScreen({ dishes, levels, text: first, inOrder }: {
-  dishes: Dish[]; levels: { id: Level; name: string }[]; text: string; inOrder: number;
+export function FindScreen({ dishes, recommended, nearby, levels, text: first, inOrder }: {
+  dishes: Dish[]; /** Best first */ recommended: Tile[]; /** To pick up */ nearby: (Tile & { shop: Place })[]; levels: { id: Level; name: string }[]; text: string; inOrder: number;
 }) {
   const messages = useMessages();
   const m = messages.find;
@@ -51,8 +54,11 @@ export function FindScreen({ dishes, levels, text: first, inOrder }: {
   const liked = dishes.filter((dish) => dish.liked);
 
   const remember = (word: string) => writeRecent([word, ...recent.filter((other) => other !== word)].slice(0, MAX_RECENT));
-  const tile = ({ id, name, image }: Dish) => (
-    <li key={id}><Link href={`/items/${id}`} scroll={false}><span className={styles.picture}><MealImage src={image} width={72} /></span><span>{name}</span></Link></li>
+  const tile = ({ id, name, image }: Tile, meters?: number) => (
+    <li key={id}><Link href={`/items/${id}`} scroll={false}>
+      <span className={styles.picture}><MealImage src={image} width={72} /></span>
+      {meters !== undefined && <b>{messages.search.nearby.distance(meters)}</b>}<span>{name}</span>
+    </Link></li>
   );
   const kind = (key: string | number, name: string, image: string, href: string) => (
     <li key={key}><Link href={href}><span className={styles.picture}><MealImage src={image} width={72} /></span><span>{name}</span></Link></li>
@@ -87,14 +93,21 @@ export function FindScreen({ dishes, levels, text: first, inOrder }: {
                 </div>
               </section>
             )}
-            {liked.length > 0 && <section><h2>{m.liked}</h2><ul className={`${styles.tiles} ${styles.round}`}>{liked.map(tile)}</ul></section>}
+            {liked.length > 0 && <section><h2>{m.liked}</h2><ul className={`${styles.tiles} ${styles.round}`}>{liked.map((dish) => tile(dish))}</ul></section>}
+            {recommended.length > 0 && <section><h2>{m.recommended}</h2><ul className={styles.tiles}>{recommended.slice(0, SHOWN).map((dish) => tile(dish))}</ul></section>}
+            {nearby.length > 0 && (
+              <section>
+                <h2>{messages.search.nearby.title}</h2>
+                <NearbyDishes dishes={nearby}>{(near) => <ul className={styles.tiles}>{near.map((dish) => tile(dish, dish.meters))}</ul>}</NearbyDishes>
+              </section>
+            )}
             <section><h2>{messages.search.foods}</h2><ul className={styles.tiles}>
               {FOODS.map((food) => kind(food, messages.kinds[food], FOOD_PICTURES[food], resultsFor({ kind: [food] })))}
             </ul></section>
             <section><h2>{messages.search.fields.level}</h2><ul className={styles.tiles}>
               {levels.map(({ id, name }) => kind(id, name, LEVEL_PICTURES[id], resultsFor({ level: [id] })))}
             </ul></section>
-            <section><h2>{m.easy}</h2><ul className={`${styles.tiles} ${styles.two}`}>{dishes.slice(0, EASY).map(tile)}</ul></section>
+            <section><h2>{m.easy}</h2><ul className={`${styles.tiles} ${styles.two}`}>{dishes.slice(0, SHOWN).map((dish) => tile(dish))}</ul></section>
           </>
         )}
       </main>
