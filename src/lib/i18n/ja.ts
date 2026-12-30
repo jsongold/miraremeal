@@ -138,7 +138,7 @@ export const ja = {
   /** The set of dishes the app picks, and its messages */
   plan: {
     suggestion: "おまかせ",
-    settings: "くわしく",
+    settings: "好みをえらぶ",
     count: (count: number) => `${count}品`,
     /** Orders already has some dishes */
     rest: (count: number) => `あと${count}品`,
@@ -228,7 +228,6 @@ export const ja = {
   /** Opened from the search bar: words, or a chat */
   find: {
     open: "料理をさがす",
-    ways: "さがし方",
     placeholder: "料理名、お店",
     recent: "最近の検索",
     forget: "消す",

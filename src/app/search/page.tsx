@@ -100,7 +100,9 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           )}
         </div>
       </main>
-      <HomeBar inOrder={placed.length} />
+      <HomeBar current="search" inOrder={placed.length} floating>
+        {query.text && <Link href={`/find?${new URLSearchParams({ text: query.text })}`}><Icon name="search" size={24} />{query.text}</Link>}
+      </HomeBar>
     </>
   );
 }

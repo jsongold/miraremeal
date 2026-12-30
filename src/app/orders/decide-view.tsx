@@ -37,15 +37,14 @@ function SavedPlans({ plans, m }: { plans: Plan[]; m: Messages }) {
   );
 }
 
-/** Where the week is put together from the liked dishes. top is the heading of the screen */
-export function DecideView({ draft, plans, prefs, allergens, top, m }: {
-  draft: OrderDraft | null; plans: Plan[]; prefs: Preferences; allergens: Allergen[]; top: React.ReactNode; m: Messages;
+/** Where the week is put together from the liked dishes. */
+export function DecideView({ draft, plans, prefs, allergens, m }: {
+  draft: OrderDraft | null; plans: Plan[]; prefs: Preferences; allergens: Allergen[]; m: Messages;
 }) {
   const saved = plans.length > 0 && <SavedPlans plans={plans} m={m} />;
   if (!isStarted(draft)) {
     return (
       <main className={styles.page}>
-        {top}
         <div className={styles.group}>
           <p>{m.orders.noLikes}</p>
           <Link className="button" href="/search">{m.orders.toSearch}</Link>
@@ -68,7 +67,7 @@ export function DecideView({ draft, plans, prefs, allergens, top, m }: {
   const rank = (dish: { closed: boolean; misfit: unknown }) => (dish.closed ? 2 : dish.misfit ? 1 : 0);
   const dates = draft.dates.length > 0 ? draft.dates : all;
   return (
-    <WeekEditor all={all} weekStart={weekStart} weeks={weeks} canUndo={draft.canUndo} top={top} notice={gone > 0 ? m.checkout.gone(gone) : null}
+    <WeekEditor all={all} weekStart={weekStart} weeks={weeks} canUndo={draft.canUndo} notice={gone > 0 ? m.checkout.gone(gone) : null}
       liked={liked.map(({ menuId, name, image, price, role, offer }) => ({ menuId, name, image, price, extra: isExtra(role), closed: offer === null, misfit: misfit(offer) }))
         .sort((a, b) => rank(a) - rank(b))}
       days={dates.map((date) => ({

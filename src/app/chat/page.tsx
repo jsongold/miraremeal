@@ -68,6 +68,7 @@ export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
   return (
     <ChatScreen
       set={await loadSet(prefs, taps, picked, choices, now)}
+      inOrder={picked.placed.length}
       deadline={deadline ? m.dateTime(deadline) : null}
       chosen={{ levels: taps.levels, kinds: taps.kinds }}
       levels={levels.map(({ id, name }) => ({ id, name }))}

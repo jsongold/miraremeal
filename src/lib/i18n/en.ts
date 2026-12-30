@@ -206,7 +206,6 @@ export const en: Messages = {
 
   find: {
     open: "Find a dish",
-    ways: "Ways to find",
     placeholder: "Dish or shop",
     recent: "Recent searches",
     forget: "Clear",

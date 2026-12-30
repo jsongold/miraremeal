@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { HomeBar } from "@/components/home-bar";
 import { TopBar } from "@/components/top-bar";
 import { addMonths, isOpen, parseMonth } from "@/lib/order-views";
 import { jstDate } from "@/lib/dates";
@@ -41,7 +42,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const order = calendar && userId && draft?.proposalId ? await getCurrentPlan(userId, draft.proposalId, locale) : null;
   const excluded = allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name);
 
-  const top = (
+  const views = (
     <nav className={styles.views} aria-label={m.view}>
       {VIEWS.map((id) => (
         <Link key={id} href={id === "decide" ? "/orders" : `/orders?view=${id}`} aria-current={id === view ? "page" : undefined}>{m.views[id]}</Link>
@@ -51,10 +52,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
 
   return (
     <>
-      <TopBar title={m.title} />
-      {view === "decide" ? <DecideView draft={draft} plans={plans} prefs={prefs} allergens={allergens} top={top} m={messages} /> : (
+      <h1 className={styles.hidden}>{m.title}</h1>
+      <TopBar>{views}</TopBar>
+      {view === "decide" ? <DecideView draft={draft} plans={plans} prefs={prefs} allergens={allergens} m={messages} /> : (
       <main className={styles.page}>
-        {top}
         {view === "ordered" && <OrderedView rights={rights.filter(isOpen)} receiving={params.by === "receive"} m={messages} />}
         {view === "calendar" && (
           <CalendarView month={month} day={typeof params.day === "string" ? params.day : null} today={today} now={now}
@@ -65,6 +66,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
       {view === "decide" && isStarted(draft) && (
         <DecideFooter draft={draft} prefs={prefs} allergens={taps?.allergensAnswered ? excluded : null} m={messages} />
       )}
+      <HomeBar current="orders" inOrder={draft?.meals.flatMap((meal) => meal.dishes).length ?? 0} />
     </>
   );
 }

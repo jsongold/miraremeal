@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { HomeBar } from "@/components/home-bar";
 import { TopBar } from "@/components/top-bar";
 import { getAddress } from "@/lib/addresses";
 import { getUser } from "@/lib/auth";
-import { getMessages } from "@/lib/i18n/server";
+import { getInOrders, NOTHING_PICKED } from "@/lib/chat";
+import { getLocale, getMessages } from "@/lib/i18n/server";
 import { getSupport } from "@/lib/settings";
+import { getViewer } from "@/lib/viewer";
 import { logOut } from "./actions";
 import { loadExcludedNames } from "./allergens/load";
 import { allergensPath } from "./allergens/path";
@@ -17,16 +20,19 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function MyPage() {
-  const [user, messages, support, excluded] = await Promise.all([getUser(), getMessages(), getSupport(), loadExcludedNames()]);
+  const [user, messages, support, excluded, { userId, prefs }, locale] = await Promise.all([
+    getUser(), getMessages(), getSupport(), loadExcludedNames(), getViewer(), getLocale(),
+  ]);
+  const { placed } = userId ? await getInOrders(userId, prefs, locale) : NOTHING_PICKED;
   const address = user && (await getAddress(user.id));
   const m = messages.me;
   return (
     <>
-      <TopBar title={messages.nav.me} />
-      <main className={styles.page}>
+      <TopBar><h1>{messages.nav.me}</h1></TopBar>
+      <main className={`${styles.page} ${styles.withBar}`}>
         <nav className={styles.places} aria-label={messages.nav.label}>
           {([["/orders", "bag", messages.nav.orders], ["/orders?view=ordered", "check", messages.orders.views.ordered],
-            ["/orders?view=calendar", "calendar", messages.orders.views.calendar], ["/chat", "chat", messages.nav.chat]] as const).map(([href, icon, name]) => (
+            ["/orders?view=calendar", "calendar", messages.orders.views.calendar]] as const).map(([href, icon, name]) => (
             <Link key={href} href={href}><Icon name={icon} size={26} />{name}</Link>
           ))}
         </nav>
@@ -76,6 +82,7 @@ export default async function MyPage() {
           </section>
         )}
       </main>
+      <HomeBar current="me" inOrder={placed.length} floating />
     </>
   );
 }

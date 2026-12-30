@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
+import { BackButton } from "@/components/back-button";
 import { MealImage } from "@/components/cards/meal-row";
+import { HomeBar } from "@/components/home-bar";
 import { Icon } from "@/components/icon";
 import { useMessages } from "@/lib/i18n/client";
 import { FOOD_PICTURES, LEVEL_PICTURES } from "@/lib/pictures";
@@ -36,7 +38,9 @@ function parseRecent(stored: string): string[] {
 
 const resultsFor = (part: Partial<typeof NO_CONDITIONS>) => `/search${queryString({ ...NO_CONDITIONS, ...part })}`;
 
-export function FindScreen({ dishes, levels, text: first }: { dishes: Dish[]; levels: { id: Level; name: string }[]; text: string }) {
+export function FindScreen({ dishes, levels, text: first, inOrder }: {
+  dishes: Dish[]; levels: { id: Level; name: string }[]; text: string; inOrder: number;
+}) {
   const messages = useMessages();
   const m = messages.find;
   const router = useRouter();
@@ -55,53 +59,57 @@ export function FindScreen({ dishes, levels, text: first }: { dishes: Dish[]; le
   );
 
   return (
-    <main className={styles.page}>
-      <h1 className={styles.hidden}>{messages.nav.search}</h1>
-      <form className={styles.box} role="search" onSubmit={(e) => {
-        e.preventDefault();
-        if (words) remember(words);
-        router.push(resultsFor({ text: words }));
-      }}>
-        <Icon name="search" size={22} />
-        {/* The person came here to type */}
-        <input type="search" autoFocus value={text} maxLength={TEXT_MAX} enterKeyHint="search" placeholder={m.placeholder} aria-label={m.placeholder}
-          onChange={(e) => setText(e.target.value)} />
-      </form>
-      {words ? (
-        <>
-          <p role="status" className="muted">{found.length > 0 ? messages.search.count(found.length) : messages.search.noMatch}</p>
-          <ul className={styles.found}>
-            {found.map((dish) => (
-              <li key={dish.id}>
-                <Link href={`/items/${dish.id}`} scroll={false} onClick={() => remember(words)}>
-                  <span className={styles.picture}><MealImage src={dish.image} width={52} /></span>
-                  <span><b>{dish.name}</b><span className="muted">{dish.providerName}</span></span>
-                  <span>{messages.yen(dish.price)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <>
-          {recent.length > 0 && (
-            <section>
-              <div className={styles.head}><h2>{m.recent}</h2><button type="button" onClick={() => writeRecent([])}>{m.forget}</button></div>
-              <div className={styles.recent}>
-                {recent.map((word) => <Link key={word} href={resultsFor({ text: word })}><Icon name="clock" />{word}</Link>)}
-              </div>
-            </section>
-          )}
-          {liked.length > 0 && <section><h2>{m.liked}</h2><ul className={`${styles.tiles} ${styles.round}`}>{liked.map(tile)}</ul></section>}
-          <section><h2>{messages.search.foods}</h2><ul className={styles.tiles}>
-            {FOODS.map((food) => kind(food, messages.kinds[food], FOOD_PICTURES[food], resultsFor({ kind: [food] })))}
-          </ul></section>
-          <section><h2>{messages.search.fields.level}</h2><ul className={styles.tiles}>
-            {levels.map(({ id, name }) => kind(id, name, LEVEL_PICTURES[id], resultsFor({ level: [id] })))}
-          </ul></section>
-          <section><h2>{m.easy}</h2><ul className={`${styles.tiles} ${styles.two}`}>{dishes.slice(0, EASY).map(tile)}</ul></section>
-        </>
-      )}
-    </main>
+    <>
+      <main className={styles.page}>
+        <h1 className={styles.hidden}>{messages.nav.search}</h1>
+        {words ? (
+          <>
+            <p role="status" className="muted">{found.length > 0 ? messages.search.count(found.length) : messages.search.noMatch}</p>
+            <ul className={styles.found}>
+              {found.map((dish) => (
+                <li key={dish.id}>
+                  <Link href={`/items/${dish.id}`} scroll={false} onClick={() => remember(words)}>
+                    <span className={styles.picture}><MealImage src={dish.image} width={52} /></span>
+                    <span><b>{dish.name}</b><span className="muted">{dish.providerName}</span></span>
+                    <span>{messages.yen(dish.price)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <>
+            {recent.length > 0 && (
+              <section>
+                <div className={styles.head}><h2>{m.recent}</h2><button type="button" onClick={() => writeRecent([])}>{m.forget}</button></div>
+                <div className={styles.recent}>
+                  {recent.map((word) => <Link key={word} href={resultsFor({ text: word })}><Icon name="clock" />{word}</Link>)}
+                </div>
+              </section>
+            )}
+            {liked.length > 0 && <section><h2>{m.liked}</h2><ul className={`${styles.tiles} ${styles.round}`}>{liked.map(tile)}</ul></section>}
+            <section><h2>{messages.search.foods}</h2><ul className={styles.tiles}>
+              {FOODS.map((food) => kind(food, messages.kinds[food], FOOD_PICTURES[food], resultsFor({ kind: [food] })))}
+            </ul></section>
+            <section><h2>{messages.search.fields.level}</h2><ul className={styles.tiles}>
+              {levels.map(({ id, name }) => kind(id, name, LEVEL_PICTURES[id], resultsFor({ level: [id] })))}
+            </ul></section>
+            <section><h2>{m.easy}</h2><ul className={`${styles.tiles} ${styles.two}`}>{dishes.slice(0, EASY).map(tile)}</ul></section>
+          </>
+        )}
+      </main>
+      <HomeBar current="search" inOrder={inOrder} floating>
+        <form className={styles.box} role="search" onSubmit={(e) => {
+          e.preventDefault();
+          if (words) remember(words);
+          router.push(resultsFor({ text: words }));
+        }}>
+          <BackButton fallback="/search" round />
+          {/* The person came here to type */}
+          <input type="search" autoFocus value={text} maxLength={TEXT_MAX} enterKeyHint="search" placeholder={m.placeholder} aria-label={m.placeholder}
+            onChange={(e) => setText(e.target.value)} />
+        </form>
+      </HomeBar>
+    </>
   );
 }

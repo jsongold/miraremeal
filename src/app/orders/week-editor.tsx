@@ -34,13 +34,13 @@ const counted = (dishes: Dish[]) =>
 const nameOf = (name: string, times: number) => (times > 1 ? `${name} ×${times}` : name);
 
 /** The week to read on top, and below it the editor that fills a day with liked dishes */
-export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice, top, children }: {
+export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice, children }: {
   days: Day[];
   /** Every day of the week, to move a day to */
   all: DateString[];
   liked: LikedDish[]; weekStart: DateString; weeks: DateString[]; canUndo: boolean; notice: string | null;
-  /** Shown before the week, and children after it */
-  top: React.ReactNode; children: React.ReactNode;
+  /** Shown after the week */
+  children: React.ReactNode;
 }) {
   const messages = useMessages();
   const m = messages.orders;
@@ -157,7 +157,6 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
   return (
     <>
       <main ref={main} className={`${styles.page} ${styles.week}`}>
-        {top}
         {/* The order follows its week. Without one, the week is chosen by what is liked */}
         <div className={styles.month}>
           {turn(-1, "back", m.previousWeek)}<h2>{m.span(weekStart, addDays(weekStart, 6))}</h2>{turn(1, "next", m.nextWeek)}

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { unstable_rethrow, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { allergensPath } from "@/app/me/allergens/path";
-import { FindBar } from "@/components/find-bar";
+import { HomeBar } from "@/components/home-bar";
 import { Icon } from "@/components/icon";
 import { isId } from "@/lib/ids";
 import { useMessages } from "@/lib/i18n/client";
@@ -36,6 +36,8 @@ export type SetCard = {
 
 type Props = {
   set: SetCard;
+  /** How many dishes are in Orders */
+  inOrder: number;
   /** When the dishes in Orders must be ordered. null if nothing there has a day */
   deadline: string | null;
   chosen: { levels: Level[]; kinds: FoodType[] };
@@ -64,7 +66,7 @@ function Message({ children, ref }: { children: React.ReactNode; ref?: React.Ref
 }
 
 /** A chat in which only the app writes. The user answers by tapping, in the messages or in the dock below them */
-export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answered, choices, children }: Props) {
+export function ChatScreen({ set, inOrder, deadline, chosen: stored, levels, prefs, answered, choices, children }: Props) {
   const messages = useMessages();
   const m = messages.plan;
   const router = useRouter();
@@ -141,7 +143,6 @@ export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answe
 
   return (
     <>
-      <FindBar current="chat" />
       <main className={styles.main}>
         <h1 className={styles.hidden}>{messages.chat.title}</h1>
         <div ref={log} className={styles.log}>
@@ -231,13 +232,15 @@ export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answe
                     onClick={() => handleTap({ kinds: toggled(chosen.kinds, kind) })}>{messages.kinds[kind]}</button>
                 ))}
               </div>
-              <button ref={settings} type="button" className={styles.settings} aria-label={m.settings} onClick={() => openForm("")}>
-                <Icon name="add" />
-              </button>
             </div>
           </section>
         )}
       </main>
+      <HomeBar current="chat" inOrder={inOrder}>
+        <button ref={settings} type="button" aria-expanded={formOpen} onClick={() => (formOpen ? closeTo("/chat") : openForm(""))}>
+          <Icon name="filter" size={24} />{m.settings}
+        </button>
+      </HomeBar>
     </>
   );
 }

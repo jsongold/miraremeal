@@ -34,13 +34,12 @@
 .order { min-height: 48px; }
 
 /* What to pick from, where a chat has its text box */
-.dock { display: grid; flex: none; gap: 6px; padding: 12px 8px max(12px, env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; background: #fff; box-shadow: 0 -4px 20px rgb(22 24 22 / 0.12); }
+.dock { display: grid; flex: none; gap: 6px; padding: 12px 8px 6px; border-radius: 24px 24px 0 0; background: #fff; box-shadow: 0 -4px 20px rgb(22 24 22 / 0.12); }
 .types { display: grid; grid-template-columns: repeat(4, auto); gap: 4px; }
 .types button { gap: 3px; min-width: 0; padding: 0 2px; font-size: 12px; }
 .kinds { display: flex; gap: 4px; }
 .kinds > div { display: grid; flex: 1; grid-template-columns: repeat(5, auto); gap: 4px; min-width: 0; }
 .kinds > div button { min-width: 0; padding: 0; font-size: 13px; }
-.settings { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); }
 
 /* Text for screen readers only */
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

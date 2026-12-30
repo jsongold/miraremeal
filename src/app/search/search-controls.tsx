@@ -126,6 +126,7 @@ export function SearchControls({ query: stored, receive, settings, prices, level
             <Icon name={icon} size={22} />{id ? m.methods[id] : m.both}
           </button>
         ))}
+        <Link href="/me" aria-label={messages.nav.me}><Icon name="person" size={24} /></Link>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       <div className={styles.foods} role="group" aria-label={m.foods}>
@@ -137,7 +138,6 @@ export function SearchControls({ query: stored, receive, settings, prices, level
       </div>
       <div className={styles.filters} role="group" aria-label={m.filters}>
         {queryString(query) && <button type="button" className="chip" onClick={() => change(NO_CONDITIONS)}>{m.clear}</button>}
-        {query.text && <Link className="chip" href={`/find?${new URLSearchParams({ text: query.text })}`}><Icon name="search" size={18} />{query.text}</Link>}
         <button type="button" className="chip" aria-haspopup="dialog" aria-pressed={inUse > 0} onClick={() => setOpen(true)}>
           <Icon name="filter" size={18} />{m.filters}{inUse > 0 && ` ${inUse}`}
         </button>
