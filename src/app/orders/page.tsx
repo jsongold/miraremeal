@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { TabBar } from "@/components/tab-bar";
+import { TopBar } from "@/components/top-bar";
 import { addMonths, isOpen, parseMonth } from "@/lib/order-views";
 import { jstDate } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
@@ -42,18 +42,16 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const excluded = allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name);
 
   const top = (
-    <>
-      <h1>{m.title}</h1>
-      <nav className={styles.views} aria-label={m.view}>
-        {VIEWS.map((id) => (
-          <Link key={id} href={id === "decide" ? "/orders" : `/orders?view=${id}`} aria-current={id === view ? "page" : undefined}>{m.views[id]}</Link>
-        ))}
-      </nav>
-    </>
+    <nav className={styles.views} aria-label={m.view}>
+      {VIEWS.map((id) => (
+        <Link key={id} href={id === "decide" ? "/orders" : `/orders?view=${id}`} aria-current={id === view ? "page" : undefined}>{m.views[id]}</Link>
+      ))}
+    </nav>
   );
 
   return (
     <>
+      <TopBar title={m.title} />
       {view === "decide" ? <DecideView draft={draft} plans={plans} prefs={prefs} allergens={allergens} top={top} m={messages} /> : (
       <main className={styles.page}>
         {top}
@@ -67,7 +65,6 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
       {view === "decide" && isStarted(draft) && (
         <DecideFooter draft={draft} prefs={prefs} allergens={taps?.allergensAnswered ? excluded : null} m={messages} />
       )}
-      <TabBar current="orders" />
     </>
   );
 }

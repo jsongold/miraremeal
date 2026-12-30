@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { LanguageSwitcher } from "@/components/language-switcher";
-import { TabBar } from "@/components/tab-bar";
+import { TopBar } from "@/components/top-bar";
 import { getAddress } from "@/lib/addresses";
 import { getUser } from "@/lib/auth";
 import { getMessages } from "@/lib/i18n/server";
@@ -22,8 +22,14 @@ export default async function MyPage() {
   const m = messages.me;
   return (
     <>
+      <TopBar title={messages.nav.me} />
       <main className={styles.page}>
-        <h1>{messages.nav.me}</h1>
+        <nav className={styles.places} aria-label={messages.nav.label}>
+          {([["/orders", "bag", messages.nav.orders], ["/orders?view=ordered", "check", messages.orders.views.ordered],
+            ["/orders?view=calendar", "calendar", messages.orders.views.calendar], ["/chat", "chat", messages.nav.chat]] as const).map(([href, icon, name]) => (
+            <Link key={href} href={href}><Icon name={icon} size={26} />{name}</Link>
+          ))}
+        </nav>
         <section className="card" aria-labelledby="account">
           <h2 id="account" className={styles.title}>{m.account}</h2>
           {user?.email ? (
@@ -70,7 +76,6 @@ export default async function MyPage() {
           </section>
         )}
       </main>
-      <TabBar current="me" />
     </>
   );
 }

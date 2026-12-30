@@ -7,7 +7,7 @@ export default async function NotFound() {
     <main className="notice">
       <h1>{m.notFound}</h1>
       <p>{m.notFoundLead}</p>
-      <Link className="button" href="/chat">{m.toChat}</Link>
+      <Link className="button" href="/search">{m.toHome}</Link>
     </main>
   );
 }

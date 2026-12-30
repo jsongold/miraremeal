@@ -46,13 +46,13 @@ export const en: Messages = {
   app: {
     notFound: "Page not found",
     notFoundLead: "The link is old, or the item is no longer offered.",
-    toChat: "Open Plan",
+    toHome: "Back to the top",
     broken: "This page could not be shown",
     brokenLead: "Please wait a moment and try again.",
     retry: "Try again",
     description: "Reserve a week of meals from shops near you.", language: "Language",
   },
-  nav: { label: "Main", chat: "Plan", search: "Search", orders: "Orders", me: "My page" },
+  nav: { label: "Main", home: "Back to the top", chat: "Chat", search: "Search", orders: "Orders", me: "My page" },
 
   login: {
     pageTitle: "Get started",
@@ -91,7 +91,7 @@ export const en: Messages = {
     noPriorities: "Nothing in particular",
     upTo: (amount) => `Up to ${yen(amount)}`,
     atMost: (meals, total) => `At most ${yen(total)} for ${count(meals, "meal")}, plus delivery.`,
-    followNote: "Changing these also changes the set in Plan. The dishes in Orders stay.",
+    followNote: "Changing these also changes the set in Chat. The dishes in Orders stay.",
     noDays: "Choose at least one day.",
     invalid: "Some choices could not be saved. Reload the page and choose again.",
     failed: "Could not save. Please try again.",
@@ -103,7 +103,7 @@ export const en: Messages = {
     login: "Log in or sign up",
     logOut: "Log out",
     preferences: "Meal preferences",
-    change: "Change preferences in Plan",
+    change: "Change preferences in Chat",
     allergens: "Allergens",
     leaveOut: "Cannot eat",
     none: "None",
@@ -114,7 +114,7 @@ export const en: Messages = {
   },
 
   chat: {
-    title: "Plan",
+    title: "Chat",
     nothing: "No meals can be ordered with these conditions",
     networkError: "Could not connect. Please try again.",
     changeFailed: "Could not make the change. Please try again.",
@@ -204,14 +204,22 @@ export const en: Messages = {
     failed: "Could not change the meal. Please try again.",
   },
 
+  find: {
+    open: "Find a dish",
+    ways: "Ways to find",
+    placeholder: "Dish or shop",
+    recent: "Recent searches",
+    forget: "Clear",
+    liked: "Dishes you like",
+    easy: "Least effort",
+  },
+
   search: {
     title: "Search",
     results: "Items",
     filters: "Filters",
     foods: "Kind of food",
-    fields: { level: "How ready it is", price: "Limit per meal", text: "Dish or shop", more: "More" },
-    open: (n) => (n ? `Show more filters (${n} in use)` : "Show more filters"),
-    shut: "Hide more filters",
+    fields: { level: "How ready it is", price: "Limit per meal" },
     any: "Any",
     names: {
       effort: "Effort", minutes: "Work time", storage: "Storage", kcal: "Energy",
@@ -230,8 +238,13 @@ export const en: Messages = {
     noMatch: "No items match.",
     clear: "Remove the filters",
     like: (name) => `Like ${name}`,
-    liked: (n) => `${n} liked`,
-    toOrders: "To Orders",
+    toOrders: "See Orders",
+    start: "Plan a week of meals\nin one go",
+    toChat: "See suggestions",
+    week: (done, days) => (done < days ? `${done} of ${days} days\ndecided` : "Your week\nis ready"),
+    both: "All",
+    seeAll: (name) => `See all: ${name}`,
+    showResults: (n) => `Show ${count(n, "item")}`,
   },
   item: {
     back: "Back",
@@ -330,7 +343,7 @@ export const en: Messages = {
     },
     changeFailed: "Could not change it. Please try again.",
     toSearch: "Go to Search",
-    toPlan: "See what Plan suggests",
+    toPlan: "See what Chat suggests",
     plans: "Saved meal plans",
     usePlan: "Use this plan",
     planTitle: (from, to, n) => `${from === to ? date(from) : `${date(from)} – ${date(to)}`}, ${count(n, "item")}`,
@@ -386,7 +399,7 @@ export const en: Messages = {
     pay: (total) => `Agree and pay ${total}`,
     payLater: "Payment is not available yet. Nothing has been ordered.",
     stale: "This plan was updated or skipped. Please check the current one in Orders.",
-    noPreferences: "Please choose your preferences in Plan first, so we can check the allergens you exclude.",
+    noPreferences: "Please choose your preferences in Chat first, so we can check the allergens you exclude.",
     failed: "Could not review again. Please try again.",
   },
   address: {

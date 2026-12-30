@@ -13,7 +13,7 @@ export const SORTS = ["ease", "price", "protein", "kcal", "salt"] as const;
 export const FOODS: readonly (MealKind | Cuisine)[] = ["meat", "fish", "vegetable", "japanese", "western"];
 const LEVELS: readonly Level[] = [1, 2, 3, 4];
 export const STORAGES: readonly Offer["storageId"][] = ["ambient", "chilled", "frozen"];
-const TEXT_MAX = 50;
+export const TEXT_MAX = 50;
 
 /** null and an empty list mean no filter. An item matches a list if it matches any value in it */
 export type SearchQuery = {
@@ -85,13 +85,17 @@ const MEASURES: Record<SearchQuery["sort"], (offer: Offer) => number> = {
   ease: (o) => o.homeMinutes, price: (o) => o.price, protein: (o) => -o.protein, kcal: (o) => o.kcal, salt: (o) => o.salt,
 };
 
+/** Whether the name of the dish or the shop has every word */
+export function matchesText(text: string, { name, providerName }: Pick<Offer, "name" | "providerName">): boolean {
+  const own = plain(`${name} ${providerName}`);
+  return plain(text).split(/\s+/).filter(Boolean).every((word) => own.includes(word));
+}
+
 /** Lists the matches, keeping only the earliest offer of each dish on the menu */
 export function searchOffers(query: SearchQuery, offers: Offer[], dates: DateString[]): Offer[] {
-  const words = plain(query.text).split(/\s+/).filter(Boolean);
   const within = (value: number, limit: number | null) => limit === null || value <= limit;
   const found = new Map<string, Offer>();
   for (const offer of offers) {
-    const name = plain(`${offer.name} ${offer.providerName}`);
     if (
       (query.level.length > 0 && !query.level.includes(offer.level)) ||
       (query.kind.length > 0 && !query.kind.some((kind) => kind === offer.kind || kind === offer.cuisine)) ||
@@ -99,7 +103,7 @@ export function searchOffers(query: SearchQuery, offers: Offer[], dates: DateStr
       !within(offer.price, query.price) || !within(offer.homeMinutes, query.minutes) ||
       !within(offer.kcal, query.kcal) || !within(offer.salt, query.salt) ||
       (query.protein !== null && offer.protein < query.protein) ||
-      !words.every((word) => name.includes(word)) || !dates.some((date) => canPlace(offer, date))
+      !matchesText(query.text, offer) || !dates.some((date) => canPlace(offer, date))
     ) continue;
     const earlier = found.get(offer.menuId);
     if (!earlier || offer.pickupStart < earlier.pickupStart) found.set(offer.menuId, offer);

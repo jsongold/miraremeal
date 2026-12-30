@@ -5,8 +5,8 @@ import Link from "next/link";
 import { unstable_rethrow, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { allergensPath } from "@/app/me/allergens/path";
+import { FindBar } from "@/components/find-bar";
 import { Icon } from "@/components/icon";
-import { TabBar } from "@/components/tab-bar";
 import { isId } from "@/lib/ids";
 import { useMessages } from "@/lib/i18n/client";
 import { FOOD_TYPES } from "@/lib/options";
@@ -63,7 +63,7 @@ function Message({ children, ref }: { children: React.ReactNode; ref?: React.Ref
   );
 }
 
-/** Plan as a chat in which only the app writes. The user answers by tapping, in the messages or in the dock below them */
+/** A chat in which only the app writes. The user answers by tapping, in the messages or in the dock below them */
 export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answered, choices, children }: Props) {
   const messages = useMessages();
   const m = messages.plan;
@@ -141,6 +141,7 @@ export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answe
 
   return (
     <>
+      <FindBar current="chat" />
       <main className={styles.main}>
         <h1 className={styles.hidden}>{messages.chat.title}</h1>
         <div ref={log} className={styles.log}>
@@ -237,7 +238,6 @@ export function ChatScreen({ set, deadline, chosen: stored, levels, prefs, answe
           </section>
         )}
       </main>
-      <TabBar current="chat" />
     </>
   );
 }

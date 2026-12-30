@@ -58,14 +58,14 @@ export const ja = {
   app: {
     notFound: "ページが見つかりません",
     notFoundLead: "リンクが古いか、商品の提供が終わっています。",
-    toChat: "Plan を開く",
+    toHome: "トップへ戻る",
     broken: "表示できませんでした",
     brokenLead: "少し待ってから、もう一度試してください。",
     retry: "もう一度試す",
     description: "近くのお店の食事を、1週間分まとめて予約できます。", language: "言語",
   },
   // The Japanese names of the menu tabs are not decided yet
-  nav: { label: "メイン", chat: "Plan", search: "Search", orders: "Orders", me: "My page" },
+  nav: { label: "メイン", home: "トップへ戻る", chat: "Chat", search: "Search", orders: "Orders", me: "My page" },
 
   login: {
     pageTitle: "はじめる",
@@ -118,7 +118,7 @@ export const ja = {
     login: "ログイン・登録",
     logOut: "ログアウト",
     preferences: "献立の好み",
-    change: "Plan で好みを変える",
+    change: "Chat で好みを変える",
     allergens: "アレルゲン",
     leaveOut: "食べられないもの",
     none: "なし",
@@ -129,7 +129,7 @@ export const ja = {
   },
 
   chat: {
-    title: "Plan",
+    title: "Chat",
     nothing: "今の条件で注文できる食事が見つかりません",
     networkError: "通信できませんでした。もう一度試してください。",
     changeFailed: "変えられませんでした。もう一度試してください。",
@@ -225,14 +225,23 @@ export const ja = {
     failed: "変えられませんでした。もう一度試してください。",
   },
 
+  /** Opened from the search bar: words, or a chat */
+  find: {
+    open: "料理をさがす",
+    ways: "さがし方",
+    placeholder: "料理名、お店",
+    recent: "最近の検索",
+    forget: "消す",
+    liked: "いいねした料理",
+    easy: "手間が少ない料理",
+  },
+
   search: {
     title: "Search",
     results: "商品",
     filters: "絞り込み",
     foods: "食べ物の種類",
-    fields: { level: "加工の段階", price: "1食の上限", text: "料理名、お店", more: "そのほか" },
-    open: (count: number) => (count ? `ほかの条件を開く（${count}件を指定中）` : "ほかの条件を開く"),
-    shut: "ほかの条件を閉じる",
+    fields: { level: "加工の段階", price: "1食の上限" },
     any: "指定しない",
     names: {
       effort: "手間", minutes: "作業時間", storage: "保存", kcal: "エネルギー",
@@ -254,8 +263,14 @@ export const ja = {
     noMatch: "条件に合う商品がありません。",
     clear: "絞り込みを外す",
     like: (name: string) => `${name}をいいね`,
-    liked: (n: number) => `いいね ${n}品`,
-    toOrders: "Ordersへ",
+    toOrders: "Orders を見る",
+    /** On the banner */
+    start: "1週間のごはん、\nまとめて決めよう",
+    toChat: "おまかせを見る",
+    week: (done: number, days: number) => (done < days ? `${days}日のうち${done}日が\n決まりました` : "1週間分が\nそろいました"),
+    both: "すべて",
+    seeAll: (name: string) => `${name}をすべて見る`,
+    showResults: (n: number) => `${n}件を見る`,
   },
   item: {
     back: "戻る",
@@ -358,7 +373,7 @@ export const ja = {
     } as Record<DraftFailure, string>,
     changeFailed: "変えられませんでした。もう一度試してください。",
     toSearch: "Search で探す",
-    toPlan: "Plan のおまかせを見る",
+    toPlan: "Chat のおまかせを見る",
     plans: "保存した献立",
     usePlan: "この献立を入れる",
     planTitle: (from: DateString, to: DateString, count: number) =>
@@ -416,7 +431,7 @@ export const ja = {
     pay: (total: string) => `同意して支払う ${total}`,
     payLater: "支払いは、まだ使えません。注文は確定していません。",
     stale: "この献立は、新しくなったか、見送り済みです。Orders で今の内容を確かめてください。",
-    noPreferences: "除くアレルゲンを確かめるため、先に Plan で好みを選んでください。",
+    noPreferences: "除くアレルゲンを確かめるため、先に Chat で好みを選んでください。",
     failed: "確認し直せませんでした。もう一度試してください。",
   },
   address: {
