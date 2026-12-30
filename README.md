@@ -1,6 +1,6 @@
 # MiraReMeal
 
-Reserve a week of meals from nearby shops at once. So far there is Plan (preferences, suggestions, search), Search, Orders (choose the days, ordered, calendar), My page, signup and the order review. Payments and placing orders do not exist yet. People can start without signing up and are asked to sign up at their first order. Available in Japanese and English.
+Reserve a week of meals from nearby shops at once. So far there is Search (the top screen), an inbox (suggestions and deadlines from the app), Orders (choose the days, ordered, calendar), My page (preferences), signup and the order review. Payments and placing orders do not exist yet. People can start without signing up and are asked to sign up at their first order. Available in Japanese and English.
 
 ## Run
 
@@ -31,7 +31,8 @@ pnpm test                    # wipes and uses the database in TEST_DATABASE_URL
 - `src/lib/planner.ts` rules for building a meal plan. Depends on neither the database nor the UI
 - `src/lib/offers.ts` finds what can be ordered. Allergens, effort limit, deadlines, stock and delivery areas are always enforced here
 - `src/lib/proposals.ts` reads and writes meal plan proposals. Every change makes a new version and is recorded
-- `src/lib/chat.ts` picks the set of dishes shown in Plan, from the settings and what Orders already has
+- `src/lib/chat.ts` picks the set of dishes shown in the inbox, from the preferences and what Orders already has
+- `src/lib/inbox.ts` which messages are new, the reactions to them and the earlier sets
 - `src/lib/settings.ts` which rules to use (Mode) and the available choices. Stored in the `settings` table, where changes add a row
 - `src/lib/registration.ts` when to ask for signup
 - `src/lib/order-draft.ts` the week being put together in Orders
