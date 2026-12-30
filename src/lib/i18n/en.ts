@@ -127,7 +127,8 @@ export const en: Messages = {
     setChanged: "The dishes have changed. Please check them again.",
     complete: "Orders has all the meals for the week.",
     toOrders: "See Orders",
-    intro: (n, amount) => `I picked ${count(n, "meal")} for up to ${yen(amount)} each.`,
+    intro: (n, amount, only) => `I picked ${count(n, "meal")} for up to ${yen(amount)} each${only && ` from ${only}`}.`,
+    fromAll: "Pick without the filters",
     shipping: (fee) => (fee === 0 ? "No delivery fee." : `Delivery is ${yen(fee)} extra.`),
     deadline: (at) => `Order the dishes in Orders by ${at}.`,
     leftOut: (names) =>

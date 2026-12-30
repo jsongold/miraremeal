@@ -12,7 +12,7 @@ import { addDays, jstDate } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOffers, getShopPlaces, listLevels } from "@/lib/offers";
 import { listEfforts } from "@/lib/preferences";
-import { NO_CONDITIONS, parseQuery, queryString, searchDates, searchOffers } from "@/lib/search";
+import { chatConditions, NO_CONDITIONS, parseQuery, queryString, searchDates, searchOffers } from "@/lib/search";
 import { getPanelSettings, getSearchSettings } from "@/lib/settings";
 import type { Offer } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
@@ -44,6 +44,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   ]);
   const found = searchOffers(query, offers, dates);
   const conditions = queryString(query);
+  const forChat = queryString(chatConditions(query));
   const days = prefs.days.length;
 
   const inside = (offer: Offer) => (
@@ -75,7 +76,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           <section className={styles.hero}>
             <div>
               <h2>{meals.length === 0 ? m.start : m.week(meals.length, days)}</h2>
-              <Link href={meals.length === 0 ? "/chat" : "/orders"}>{meals.length === 0 ? m.toChat : m.toOrders}</Link>
+              <Link href={meals.length === 0 ? "/chat" : "/orders"} scroll={meals.length > 0}>{meals.length === 0 ? m.toChat : m.toOrders}</Link>
             </div>
             <Image src="/meals/saba.svg" alt="" width={180} height={130} priority />
             <Image src="/meals/bibimbap.svg" alt="" width={130} height={94} priority />
@@ -111,7 +112,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           )}
         </div>
       </main>
-      <HomeBar current="search" inOrder={placed.length} floating>
+      <HomeBar current="search" inOrder={placed.length} conditions={forChat} floating>
         {query.text && <Link href={`/find?${new URLSearchParams({ text: query.text })}`}><Icon name="search" size={24} />{query.text}</Link>}
       </HomeBar>
     </>

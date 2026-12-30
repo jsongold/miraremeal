@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { amountsOf } from "@/lib/budget";
 import { getUser, startGuest } from "@/lib/auth";
 import { getInOrders, planWeek, swapWeek } from "@/lib/chat";
@@ -15,6 +15,7 @@ import { getPanelSettings, getStrategies } from "@/lib/settings";
 import type { DateString, Preferences } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 import { isId, parseDate } from "./ids";
+import { readConditions } from "./read-conditions";
 import { parsePreferences } from "./parse-preferences";
 
 // Every action returns a message to show only when it fails.
@@ -65,22 +66,25 @@ export async function changePreferences(change: Partial<Preferences>, none = fal
   return run(savePreferences(userId, prefs).then(() => saveTaps(userId, { ...taps, swapped: [] })), m.failed);
 }
 
+/** The conditions the set was picked with, sent from the browser as in an address */
+const conditionsOf = (sent: string) => readConditions(Object.fromEntries(new URLSearchParams(String(sent))));
+
 /** Passes over the dishes that are shown, for another set */
-export async function swapSet(): Promise<string | null> {
+export async function swapSet(conditions: string): Promise<string | null> {
   const { userId, prefs } = await requireUser({ create: true });
   const { chat: m, plan } = await getMessages();
   const taps = await getTaps(userId);
-  const swapped = await swapWeek(prefs, taps, await getInOrders(userId, prefs, DEFAULT_LOCALE));
+  const swapped = await swapWeek(prefs, taps, await getInOrders(userId, prefs, DEFAULT_LOCALE), new Date(), await conditionsOf(conditions));
   return swapped ? run(saveTaps(userId, { ...taps, swapped }), m.changeFailed) : plan.noOther;
 }
 
 /** Puts the set in Orders on its days, if it is still the one that was shown (offer IDs of the mains) */
-export async function orderSet(shown: string[]): Promise<string | null> {
+export async function orderSet(shown: string[], conditions: string): Promise<string | null> {
   const { userId, prefs } = await requireUser({ create: true });
   const { chat: m, plan } = await getMessages();
   try {
     const picked = await getInOrders(userId, prefs, DEFAULT_LOCALE);
-    const { meals } = await planWeek(prefs, await getTaps(userId), picked, DEFAULT_LOCALE);
+    const { meals } = await planWeek(prefs, await getTaps(userId), picked, DEFAULT_LOCALE, new Date(), await conditionsOf(conditions));
     const same = Array.isArray(shown) && meals.length > 0 && meals.map((meal) => meal.dishes[0]!.id).join() === shown.join();
     const failure = same && (await addPlaced(userId, prefs,
       meals.map(({ date, dishes }) => ({ date, offerIds: dishes.map((d) => d.id) }))));
@@ -135,5 +139,5 @@ export async function changeMeal(
     () => (offerIds ? replaceMeal(userId, prefs, proposalId, parsed, offerIds) : removeMeal(userId, proposalId, parsed)),
     m.failed,
   );
-  return message ?? redirect(`/chat#${groupId}`);
+  return message ?? redirect(`/chat?plan=${groupId}`, RedirectType.replace);
 }

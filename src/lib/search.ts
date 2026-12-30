@@ -79,6 +79,9 @@ export function queryString(query: SearchQuery): string {
   return params.size ? `?${params}` : "";
 }
 
+/** The conditions that the chat follows too. With more of them, few weeks could be filled */
+export const chatConditions = ({ kind, level, price }: SearchQuery): SearchQuery => ({ ...NO_CONDITIONS, kind, level, price });
+
 const plain = (text: string) => text.normalize("NFKC").toLowerCase();
 
 const MEASURES: Record<SearchQuery["sort"], (offer: Offer) => number> = {

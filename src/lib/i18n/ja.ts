@@ -144,7 +144,9 @@ export const ja = {
     setChanged: "品が変わりました。もう一度確かめてください。",
     complete: "1週間分の品が、Orders にそろっています。",
     toOrders: "Orders を見る",
-    intro: (count: number, amount: number) => `1食${yen(amount)}までで、${count}品選びました。`,
+    /** only names what was chosen in Search, if anything */
+    intro: (count: number, amount: number, only: string) => `${only && `${only}から、`}1食${yen(amount)}までで、${count}品選びました。`,
+    fromAll: "絞り込みなしで選び直す",
     shipping: (fee: number) => (fee === 0 ? "送料はかかりません。" : `送料は別に${yen(fee)}です。`),
     deadline: (at: string) => `Orders の品は、${at}までに注文してください。`,
     /** What is left out. null when not answered yet */

@@ -3,9 +3,10 @@ import { addDays, jstDate, mondayOf } from "./dates";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales";
 import { findOffers, findWeekOffers } from "./offers";
 import {
-  buildPlan, type BuiltPlan, findCandidates, NO_TASTE, usableOffers, wantedDates, weekStock,
+  buildPlan, type BuiltPlan, findCandidates, usableOffers, wantedDates, weekStock,
 } from "./planner";
 import { getDraft } from "./order-draft";
+import type { SearchQuery } from "./search";
 import { getPlanningRules } from "./settings";
 import type {
   DateString, Meal, Offer, PlanMeal, PlanningRules, Preferences,
@@ -54,19 +55,22 @@ function findWeek(
 
 // Build the result ---------------------------------------------------------
 
+/** What was chosen in Search, to pick only from that */
+export type Only = Partial<Pick<SearchQuery, "kind" | "level" | "price">>;
+
 /** The conditions for building a week from the saved preferences, the dishes to pass over, and the dishes the person likes */
 export function weeklyConditions(
-  prefs: Preferences, { swapped }: Pick<Taps, "swapped"> = { swapped: [] }, likes: string[] = [],
+  prefs: Preferences, { swapped }: Pick<Taps, "swapped"> = { swapped: [] }, likes: string[] = [], only: Only = {},
 ): SearchConditions {
   return {
     mode: "plan",
     days: prefs.days,
-    budget: prefs.mealBudget,
-    kinds: [],
+    budget: only.price ?? prefs.mealBudget,
+    kinds: only.kind ?? [],
     goal: prefs.nutritionGoal,
     maxEffort: prefs.maxEffort,
     priorities: prefs.priorities,
-    taste: { ...NO_TASTE, likes, swapped },
+    taste: { likes, swapped, levels: only.level ?? [] },
   };
 }
 
@@ -82,8 +86,8 @@ const countMissing = (prefs: Preferences, { meals }: InOrders) =>
 /** wanted is how many meals the week still lacks, and meals the ones that were found */
 export type PlannedWeek = { wanted: number; meals: PlanMeal[]; shipping: number; missing: number };
 
-async function prepare(prefs: Preferences, taps: Taps, picked: InOrders, locale: Locale, now: Date) {
-  const conditions = weeklyConditions(prefs, taps, [...picked.likes, ...picked.placed]);
+async function prepare(prefs: Preferences, picked: InOrders, locale: Locale, now: Date, only: Only) {
+  const conditions = weeklyConditions(prefs, undefined, [...picked.likes, ...picked.placed], only);
   const { weekStart, meals: taken } = picked;
   const [rules, all] = await Promise.all([getPlanningRules(), loadOffers(prefs, conditions, now, locale, weekStart)]);
   const count = countMissing(prefs, picked);
@@ -91,7 +95,12 @@ async function prepare(prefs: Preferences, taps: Taps, picked: InOrders, locale:
   const offers = all.filter((offer) => isExtra(offer) || !picked.placed.includes(offer.menuId));
   const build = (swapped: string[]) =>
     findWeek({ ...conditions, taste: { ...conditions.taste!, swapped } }, offers, now, rules, { weekStart, taken, count });
-  return { build, count };
+  /** Without passing over dishes when that alone leaves days empty, as after choosing other conditions */
+  const current = (swapped: string[]) => {
+    const [week, all] = [build(swapped), build([])];
+    return all.plan.meals.length > week.plan.meals.length ? all : week;
+  };
+  return { build, current, count };
 }
 
 export async function getInOrders(userId: string, prefs: Preferences, locale: Locale, now = new Date()): Promise<InOrders> {
@@ -104,10 +113,10 @@ export async function getInOrders(userId: string, prefs: Preferences, locale: Lo
 
 /** The dishes that fill what the week still lacks. Stores nothing. The same input always gives the same dishes */
 export async function planWeek(
-  prefs: Preferences, taps: Taps, picked: InOrders, locale: Locale, now = new Date(),
+  prefs: Preferences, taps: Taps, picked: InOrders, locale: Locale, now = new Date(), only: Only = {},
 ): Promise<PlannedWeek> {
-  const { build, count } = await prepare(prefs, taps, picked, locale, now);
-  const { meals, shipping, missing } = build(taps.swapped).plan;
+  const { current, count } = await prepare(prefs, picked, locale, now, only);
+  const { meals, shipping, missing } = current(taps.swapped).plan;
   return { wanted: count, meals, shipping, missing };
 }
 
@@ -127,10 +136,10 @@ export async function recommendDishes(prefs: Preferences, { likes, placed }: InO
  * With too few dishes to fill the week again, the ones passed over first come back. null if there is no other set.
  */
 export async function swapWeek(
-  prefs: Preferences, taps: Taps, picked: InOrders, now = new Date(),
+  prefs: Preferences, taps: Taps, picked: InOrders, now = new Date(), only: Only = {},
 ): Promise<string[] | null> {
-  const { build } = await prepare(prefs, taps, picked, DEFAULT_LOCALE, now);
-  const shown = build(taps.swapped).plan.meals.map((meal) => meal.dishes[0]!.menuId);
+  const { build, current } = await prepare(prefs, picked, DEFAULT_LOCALE, now, only);
+  const shown = current(taps.swapped).plan.meals.map((meal) => meal.dishes[0]!.menuId);
   const passed = [...taps.swapped.filter((id) => !shown.includes(id)), ...shown];
   for (let i = 0; i < passed.length; i++) {
     const swapped = passed.slice(i);

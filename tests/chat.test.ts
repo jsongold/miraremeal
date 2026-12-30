@@ -94,6 +94,18 @@ describe("the set in Plan", () => {
     }
   });
 
+  it("picks only from what was chosen in Search, also after passing over dishes without it", async () => {
+    const pick = (only: Chat.Only, swapped: string[] = [], prefs = PREFS) =>
+      chat.planWeek(prefs, { ...NO_TAPS, swapped }, chat.NOTHING_PICKED, "ja", EARLY, only);
+    const { meals } = await pick({ kind: ["fish"], price: 1200 });
+    expect(meals.length).toBeGreaterThan(0);
+    expect(meals.every((m) => m.dishes[0]!.kind === "fish" && m.price <= 1200)).toBe(true);
+    expect((await pick({ kind: ["fish"], price: 1200 }, mainsOf(meals))).meals).toHaveLength(meals.length);
+    const single = await pick({ level: [2] }, [], { ...PREFS, maxEffort: "none" });
+    expect(single.meals.length).toBeGreaterThan(0);
+    expect(single.meals.every((m) => m.dishes[0]!.level === 2)).toBe(true);
+  });
+
   it("counts the meals that have no dish left", async () => {
     const everyMeal: Preferences = { ...PREFS, maxEffort: "none", days: [0, 1, 2, 3, 4, 5, 6], mealBudget: 2000 };
     // At most 3 shops. Without shrimp, 3 shops with 2 dishes each make 6
