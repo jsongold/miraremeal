@@ -311,6 +311,7 @@ export const en: Messages = {
     undo: "Undo",
     auto: "Auto",
     placeAll: "Auto-place liked dishes",
+    andMore: (count) => `+${count} more`,
     dayWith: (day, names) => `${date(day)}${names ? `, now ${names}` : ""}`,
     takeOut: (name) => `Remove ${name} from the order`,
     takeOne: (name) => `Take off one ${name}`,

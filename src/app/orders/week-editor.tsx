@@ -31,6 +31,8 @@ const withDay = (days: Day[], date: DateString, dishes: Dish[]): Day[] =>
 const counted = (dishes: Dish[]) =>
   [...Map.groupBy(dishes, (dish) => dish.menuId).values()].map((all) => ({ dish: all[0]!, times: all.length }));
 
+const nameOf = (name: string, times: number) => (times > 1 ? `${name} ×${times}` : name);
+
 /** The week to read on top, and below it the editor that fills a day with liked dishes */
 export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice, top, children }: {
   days: Day[];
@@ -57,7 +59,6 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
   const { date: current, dishes } = day;
   const inWeek = shown.flatMap((other) => other.dishes.map((dish) => dish.menuId));
   const canFill = empty.length > 0 && liked.some((dish) => !dish.extra && !dish.closed && !dish.misfit && !inWeek.includes(dish.menuId));
-  const nameOf = (name: string, times: number) => (times > 1 ? `${name} ×${times}` : name);
   const names = (of: Dish[]) => messages.list(counted(of).map(({ dish, times }) => nameOf(dish.name, times)));
   // A dish of the day can be changed here even if it is no longer liked
   const tiles: LikedDish[] = [
@@ -158,17 +159,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
                 onClick={() => { setChosen(date); setMoving(false); setOpen(true); }}>
                 <span className={styles.day}><b>{messages.weekdays[weekdayOf(date)]}</b>{messages.monthDay(date)}</span>
                 {there.length > 0 ? (
-                  <span className={styles.meal}>
-                    <span className={styles.dishes}>
-                      {counted(there).map(({ dish, times }) => (
-                        <span key={dish.menuId} data-misfit={dish.misfit !== null || undefined}>
-                          <MealImage src={dish.image} width={52} />
-                          <span>{nameOf(dish.name, times)}{dish.misfit && <small> {dish.misfit.short}</small>}</span>
-                        </span>
-                      ))}
-                    </span>
-                    <span className={styles.price}>{messages.yen(there.reduce((sum, dish) => sum + dish.price, 0))}</span>
-                  </span>
+                  <DayDishes dishes={counted(there)} open={date === current} />
                 ) : <span className={styles.plus} role="img" aria-label={messages.cards.empty}><Icon name="add" /></span>}
               </button>
             </li>
@@ -216,6 +207,49 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
         )}
       </section>
     </>
+  );
+}
+
+const PICTURES = 3;
+
+/** The dishes of a day in the week. An open day has a line for each, and the others keep one height however many there are */
+function DayDishes({ dishes, open }: { dishes: ReturnType<typeof counted>; open: boolean }) {
+  const messages = useMessages();
+  const m = messages.orders;
+  const price = <span className={styles.price}>{messages.yen(dishes.reduce((sum, { dish, times }) => sum + dish.price * times, 0))}</span>;
+  const [first] = dishes;
+  const count = (of: typeof dishes) => of.reduce((sum, { times }) => sum + times, 0);
+  if (open || dishes.length === 1) {
+    return (
+      <span className={styles.meal}>
+        <span className={styles.dishes}>
+          {dishes.map(({ dish, times }) => (
+            <span key={dish.menuId} data-misfit={dish.misfit !== null || undefined}>
+              <MealImage src={dish.image} width={52} />
+              <span>{nameOf(dish.name, times)}{dish.misfit && <small> {dish.misfit.short}</small>}</span>
+            </span>
+          ))}
+        </span>
+        {price}
+      </span>
+    );
+  }
+  const misfit = dishes.find(({ dish }) => dish.misfit)?.dish.misfit;
+  return (
+    <span className={styles.summary}>
+      <span className={styles.plates}>
+        {dishes.slice(0, PICTURES).map(({ dish, times }) => (
+          <span key={dish.menuId} data-misfit={dish.misfit !== null || undefined}>
+            <MealImage src={dish.image} width={48} />{times > 1 && <b>×{times}</b>}
+          </span>
+        ))}
+        {dishes.length > PICTURES && <span className={styles.rest}>+{count(dishes.slice(PICTURES))}</span>}
+        {price}
+      </span>
+      <span className={styles.line}>
+        <span>{first!.dish.name}</span><span>{m.andMore(count(dishes.slice(1)))}</span>{misfit && <small>{misfit.short}</small>}
+      </span>
+    </span>
   );
 }
 

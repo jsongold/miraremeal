@@ -338,6 +338,7 @@ export const ja = {
     undo: "元に戻す",
     auto: "自動",
     placeAll: "自動で並べる",
+    andMore: (count: number) => `ほか${count}品`,
     dayWith: (day: DateString, names: string) => `${date(day)}${names ? `、今は${names}` : ""}`,
     takeOut: (name: string) => `${name}を注文から外す`,
     takeOne: (name: string) => `${name}を1つ減らす`,
