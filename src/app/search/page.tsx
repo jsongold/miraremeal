@@ -17,6 +17,7 @@ import { getPanelSettings, getSearchSettings } from "@/lib/settings";
 import type { Offer } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 import { Nearby } from "./nearby";
+import { OpenChat } from "./open-chat";
 import { SearchControls } from "./search-controls";
 import styles from "./search.module.css";
 
@@ -33,7 +34,8 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const now = new Date();
   const dates = searchDates(jstDate(now), settings);
   const prices = amountsOf(budgets.plan);
-  const query = parseQuery(await searchParams, settings, prices);
+  const params = await searchParams;
+  const query = parseQuery(params, settings, prices);
   const [offers, levels, efforts, excluded, { likes, placed, meals }, places] = await Promise.all([
     // Items delivered earlier can still be eaten, so look at receiving days from a week before
     findOffers(prefs, { maxEffort: query.effort ?? "cook" },
@@ -112,6 +114,8 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           )}
         </div>
       </main>
+      <OpenChat search={`/search${conditions}`}
+        chat={params.chat === undefined ? null : params.chat ? `/chat?${new URLSearchParams({ plan: String(params.chat) })}` : `/chat${forChat}`} />
       <HomeBar current="search" inOrder={placed.length} conditions={forChat} floating>
         {query.text && <Link href={`/find?${new URLSearchParams({ text: query.text })}`}><Icon name="search" size={24} />{query.text}</Link>}
       </HomeBar>
