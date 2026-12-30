@@ -1,6 +1,6 @@
 const PATHS = {
-  /** What the app picks */
-  chat: <path d="M10 4l1.900 5.100L17 11l-5.100 1.900L10 18l-1.900-5.100L3 11l5.100-1.900zM18.500 3v4M16.500 5h4M18.500 16.500v4M16.500 18.500h4" />,
+  /** An inbox, for what the app sends */
+  chat: <path d="M4 13 6.500 5h11L20 13v6H4zM4 13h5a3 3 0 0 0 6 0h5" />,
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
   bag: <><path d="M6 8h12l1 12H5z" /><path d="M9 8a3 3 0 0 1 6 0" /></>,
   person: <><circle cx="12" cy="8" r="4" /><path d="M4 20a8 8 0 0 1 16 0" /></>,
