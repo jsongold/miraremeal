@@ -159,11 +159,11 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
 
   return (
     <>
+      {/* The order follows its week. Without one, the week is chosen by what is liked. It stays while the days scroll */}
+      <div className={`${styles.month} ${styles.fixed}`}>
+        {turn(-1, "back", m.previousWeek)}<h2>{m.span(weekStart, addDays(weekStart, 6))}</h2>{turn(1, "next", m.nextWeek)}
+      </div>
       <main ref={main} className={`${styles.page} ${styles.week}`}>
-        {/* The order follows its week. Without one, the week is chosen by what is liked */}
-        <div className={styles.month}>
-          {turn(-1, "back", m.previousWeek)}<h2>{m.span(weekStart, addDays(weekStart, 6))}</h2>{turn(1, "next", m.nextWeek)}
-        </div>
         {notice && <p className={styles.closed}>{notice}</p>}
         <ul className={`card ${styles.days}`} aria-busy={pending}>
           {shown.map(({ date, dishes: there }) => (

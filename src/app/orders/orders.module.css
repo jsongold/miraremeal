@@ -32,7 +32,8 @@
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* The week, to read. Tapping a day opens it in the editor */
-.week { gap: 8px; padding-top: 8px; }
+.fixed { flex: none; padding: 0 16px; }
+.week { gap: 8px; padding-top: 4px; }
 .days { margin: 0; padding: 0; list-style: none; }
 .days li + li { border-top: 1px solid var(--line); }
 .days button { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 4px 12px; border: 0; background: none; text-align: left; }
