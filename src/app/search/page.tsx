@@ -95,7 +95,12 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         )}
         <div className={styles.sheet}>
           <SearchControls query={query} receive={prefs.receive} count={found.length} />
-          {found.length === 0 && <p className={styles.empty}>{conditions ? m.noMatch : m.empty}</p>}
+          {found.length === 0 && (
+            <div className={styles.empty}>
+              <p>{conditions ? m.noMatch : m.empty}</p>
+              {conditions && <Link className="chip" href="/search" replace scroll={false}>{m.clear}</Link>}
+            </div>
+          )}
           {nearby.length > 0 && <Nearby dishes={nearby} />}
           {conditions ? (
             found.length > 0 && (

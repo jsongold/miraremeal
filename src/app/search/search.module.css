@@ -23,7 +23,7 @@
 .foods button[aria-pressed="true"] span { background: var(--yellow); box-shadow: inset 0 0 0 2px var(--ink); }
 
 
-.empty { padding: 24px 16px; }
+.empty { display: grid; justify-items: start; gap: 12px; padding: 24px 16px; }
 .group { padding-top: 16px; }
 .group h2 { font-size: 20px; line-height: 28px; }
 .group > h2 { padding: 0 16px; }
@@ -43,9 +43,10 @@
 .picture > :global(.error) { padding: 4px 8px 0; }
 
 .distance { position: absolute; top: 10px; left: 10px; padding: 0 10px; border-radius: 12px; background: #fff; box-shadow: 0 1px 4px rgb(22 24 22 / 0.2); line-height: 24px; pointer-events: none; }
-.locate { display: grid; justify-items: start; gap: 10px; margin: 10px 0 4px; padding: 16px; border-radius: 16px; background: var(--surface); }
+.locate { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; padding: 8px 8px 8px 16px; border-radius: 16px; background: var(--surface); }
 .group > .locate { margin-inline: 16px; }
-.locate button { background: var(--ink); color: #fff; }
+.locate p { flex: 1; font-size: 13px; line-height: 18px; }
+.locate button { flex: none; background: var(--ink); color: #fff; }
 
 @media (max-width: 359px) {
   .ways { gap: 8px; }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "@/lib/dates";
-import { buildPlan, canPlace, canSuggest, checkWeek, isMeal, mealMinutes, type PickItems, tuneWeek, weekStock } from "@/lib/planner";
+import { buildPlan, canPlace, canSuggest, checkWeek, isMeal, mealMinutes, misfitOf, type PickItems, tuneWeek, weekStock } from "@/lib/planner";
 import type { Meal, Offer, PlanningRules, SearchConditions, Taste, Weekday } from "@/lib/types";
 
 const MONDAY = "2027-01-04";
@@ -49,6 +49,16 @@ function conditions(over: Partial<SearchConditions> = {}): SearchConditions {
 const build = (over: Partial<SearchConditions>, offers: Offer[], rules = RULES) =>
   buildPlan(conditions(over), offers, MONDAY, rules);
 const menus = (meals: Meal[]) => meals.map((m) => m.dishes.map((d) => d.menuId.slice(5)).join("+"));
+
+describe("misfitOf", () => {
+  const of = (allergens: string[], excludedAllergens: string[]) => misfitOf({ allergens, method: "pickup" }, { excludedAllergens, receive: ["delivery"] });
+  it("treats a dish without allergens as not registered, but only for someone who leaves some out", () => {
+    expect(of(["egg"], ["egg"])).toBe("excluded");
+    expect(of([], ["egg"])).toBe("unregistered");
+    expect(of(["milk"], ["egg"])).toBe("receive");
+    expect(of([], [])).toBe("receive");
+  });
+});
 
 describe("days it can be eaten", () => {
   it("allows fresh meals on the day only, and others from the day after arrival. Only suggestions stop when it expires", () => {

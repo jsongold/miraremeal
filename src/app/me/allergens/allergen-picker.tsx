@@ -8,7 +8,7 @@ import { useMessages } from "@/lib/i18n/client";
 import type { Allergen } from "@/lib/types";
 import styles from "../me.module.css";
 
-/** What to leave out. Every tap is saved at once, so there is nothing to lose by closing */
+/** What to leave out. Every tap is saved at once, and Done waits for it, so that a failure is seen */
 export function AllergenPicker({ allergens, excluded, answered, next, inSheet = false }: {
   allergens: Allergen[]; excluded: string[]; answered: boolean; next: string | null; inSheet?: boolean;
 }) {
@@ -56,7 +56,7 @@ export function AllergenPicker({ allergens, excluded, answered, next, inSheet = 
     <div className={styles.picker}>
       <div className={styles.pickerTitle}>
         <h1>{m.leaveOut}</h1>
-        {!next && <button type="button" className={styles.done} onClick={finish}>{m.done}</button>}
+        {!next && <button type="button" className={styles.done} disabled={pending} onClick={finish}>{m.done}</button>}
       </div>
       {next && !shown.answered && <p>{m.answerFirst}</p>}
       <div className={styles.chips}>

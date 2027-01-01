@@ -5,6 +5,7 @@ import { jstDate, jstTime } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOffers } from "@/lib/offers";
 import { getLikes } from "@/lib/saved";
+import { misfitOf } from "@/lib/planner";
 import type { Offer } from "@/lib/types";
 import { getViewer } from "@/lib/viewer";
 import styles from "../items.module.css";
@@ -34,7 +35,9 @@ export async function ItemDetails({ offerId, inSheet = false, children }: {
   const m = messages.item;
   const now = new Date();
   const [extras, likes] = await Promise.all([findExtras(item, prefs, now), userId ? getLikes(userId) : ([] as string[])]);
-  const problem = item.allergens.some((id) => prefs.excludedAllergens.includes(id)) ? m.excluded
+  const misfit = misfitOf(item, prefs);
+  const problem = misfit === "excluded" ? m.excluded
+    : misfit === "unregistered" ? m.unregistered
     : item.orderDeadline <= now ? m.closed
     : item.remaining <= 0 ? m.soldOut
     : null;

@@ -39,6 +39,7 @@
 .page > .picker { padding: 0; }
 .picker > * { flex: none; }
 .pickerTitle { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; }
+.done:disabled { color: var(--muted); }
 .done { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .more summary { min-height: 44px; padding: 12px 0; line-height: 20px; cursor: pointer; }

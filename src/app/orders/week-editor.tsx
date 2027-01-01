@@ -61,6 +61,8 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
   const { date: current, dishes } = day;
   const inWeek = shown.flatMap((other) => other.dishes.map((dish) => dish.menuId));
   const canFill = empty.length > 0 && liked.some((dish) => !dish.extra && !dish.closed && !dish.misfit && !inWeek.includes(dish.menuId));
+  // Told until the day has something
+  const hint = dishes.length === 0 && liked.some((dish) => !dish.closed && !dish.misfit) ? m.tapToAdd : null;
   const names = (of: Dish[]) => messages.list(counted(of).map(({ dish, times }) => nameOf(dish.name, times)));
   // A dish of the day can be changed here even if it is no longer liked
   const tiles: LikedDish[] = [
@@ -197,7 +199,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
           <button type="button" className={styles.fold} aria-expanded={open} aria-label={open ? m.fold : m.unfold}
             onClick={() => { setOpen(!open); setMoving(false); }}><Icon name="down" /></button>
         </div>
-        <p className={styles.say} role="status">{moving ? m.moveWhere : message}</p>
+        <p className={styles.say} role="status">{moving ? m.moveWhere : message ?? (open ? hint : null)}</p>
         {open && (
           <>
             <div ref={dayRow} className={styles.dayRow} role="group" aria-label={moving ? m.moveWhere : m.dayToEdit}>

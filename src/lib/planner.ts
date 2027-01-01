@@ -49,12 +49,16 @@ export function weekStock(offers: Offer[], weekStart: string): Offer[] {
   ];
 }
 
-/** Why a dish does not match what the person set: it has an excluded allergen, or cannot be received that way */
-export type Misfit = "excluded" | "receive";
+/**
+ * Why a dish does not match what the person set: it has an excluded allergen, the shop registered no allergens so nobody can
+ * tell, or it cannot be received that way
+ */
+export type Misfit = "excluded" | "unregistered" | "receive";
 export const misfitOf = (
   { allergens, method }: Pick<Offer, "allergens" | "method">, { excludedAllergens, receive }: Pick<Preferences, "excludedAllergens" | "receive">,
 ): Misfit | null =>
   allergens.some((id) => excludedAllergens.includes(id)) ? "excluded"
+  : excludedAllergens.length > 0 && allergens.length === 0 ? "unregistered"
   : receive.length > 0 && !receive.includes(method) ? "receive" : null;
 
 // Properties of a meal -----------------------------------------------------

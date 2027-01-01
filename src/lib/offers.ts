@@ -50,7 +50,7 @@ export async function findOutOfArea(ids: string[], areaId: string): Promise<Set<
 /**
  * Offers that can be received from `from` until the day before `until`, and ordered now.
  * A chosen type raises the effort limit to the work that type needs.
- * Excluded allergens, the receiving condition, effort limit, deadlines, stock and delivery areas are always enforced here, whatever the settings.
+ * Excluded allergens (an empty list on the dish means not registered, not free of them), the receiving condition, effort limit, deadlines, stock and delivery areas are always enforced here, whatever the settings.
  */
 export async function findOffers(
   prefs: Pick<Preferences, "areaId" | "excludedAllergens" | "receive">,
@@ -71,6 +71,7 @@ export async function findOffers(
       and order_deadline > ${now}
       and remaining > 0
       and not allergens && ${prefs.excludedAllergens}::text[]
+      and (${prefs.excludedAllergens.length === 0} or cardinality(allergens) > 0)
     order by pickup_start, id`;
   const offers = rows.map(toOffer);
   // A fresh meal is needed once a day: for pickup if it can be, which has no fee, and then the earliest that can still be ordered

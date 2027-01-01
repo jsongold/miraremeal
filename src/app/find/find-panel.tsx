@@ -137,7 +137,7 @@ export function FindPanel({ dishes, recommended, nearby, query: stored, receive,
         <CloseSheetButton />
       </div>
       <div className={styles.page} aria-busy={pending || saving}>
-        {words && (found.length > 0 ? (
+        {words && found.length > 0 && (
           <ul className={styles.found}>
             {found.slice(0, MAX_FOUND).map((dish) => (
               <li key={dish.id}>
@@ -149,7 +149,7 @@ export function FindPanel({ dishes, recommended, nearby, query: stored, receive,
               </li>
             ))}
           </ul>
-        ) : <p>{s.noMatch}</p>)}
+        )}
         <section role="group" aria-label={s.foods}><h3>{s.foods}</h3><div className={styles.chips}>
           {FOODS.map((kind) => chip(kind, messages.kinds[kind], query.kind.includes(kind), () => change({ kind: toggled(query.kind, kind) })))}
         </div></section>
@@ -193,6 +193,12 @@ export function FindPanel({ dishes, recommended, nearby, query: stored, receive,
           </>
         )}
       </div>
+      {found.length === 0 && (words || !none) && (
+        <div className={styles.noMatch}>
+          <p role="status">{s.noMatch}</p>
+          <button type="button" className="chip" onClick={() => { setText(""); setPrice(null); change(NO_CONDITIONS); }}>{m.clearAll}</button>
+        </div>
+      )}
       <form className={styles.box} role="search" onSubmit={(e) => {
         e.preventDefault();
         remember();

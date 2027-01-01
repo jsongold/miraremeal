@@ -14,7 +14,8 @@
 .steps li::marker { font-weight: 700; }
 .warning { padding: 12px 16px; border-radius: 12px; background: var(--highlight); line-height: 20px; }
 
-.nutrition { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 8px; margin: 0; padding: 16px; border-radius: 12px; background: var(--surface); }
+.nutrition { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 12px 8px; margin: 0; padding: 16px; border-radius: 12px; background: var(--surface); }
+@media (max-width: 359px) { .nutrition { grid-template-columns: repeat(3, auto); } }
 .nutrition div { display: flex; flex-direction: column-reverse; }
 .nutrition dt { color: var(--muted); font-size: 12px; line-height: 16px; }
 .nutrition dd { margin: 0; font-size: 18px; font-weight: 700; line-height: 24px; }

@@ -60,6 +60,7 @@ export function DecideView({ draft, plans, prefs, allergens, m }: {
     const problem = offer && misfitOf(offer, prefs);
     if (!problem) return null;
     if (problem === "receive") return { short: m.orders.only[offer.method], why: m.orders.onlyWhy[offer.method], include: offer.method };
+    if (problem === "unregistered") return { ...m.orders.unregistered, include: null };
     const names = m.list(allergens.filter(({ id }) => prefs.excludedAllergens.includes(id) && offer.allergens.includes(id)).map(({ name }) => name));
     return { short: names, why: m.orders.excludedWhy(names), include: null };
   };

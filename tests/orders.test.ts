@@ -109,6 +109,14 @@ describe("saved items and rights", () => {
     const [excluded] = await saved.getLikedItems(userId, { ...PREFS, excludedAllergens: menu!.allergens }, "ja", EARLY);
     expect(excluded!.misfit).toBe("excluded");
 
+    // Nobody can tell for an item without registered allergens, so it is not offered to someone who leaves some out
+    const [unknown] = await db()<{ menuId: string }[]>`select menu_id from offer_details where cardinality(allergens) = 0 limit 1`;
+    await saved.setLike(userId, unknown!.menuId, true);
+    const misfitFor = async (excludedAllergens: string[]) =>
+      (await saved.getLikedItems(userId, { ...PREFS, excludedAllergens }, "ja", EARLY)).find((i) => i.menuId === unknown!.menuId)!.misfit;
+    expect([await misfitFor([]), await misfitFor(["shrimp"])]).toEqual([null, "unregistered"]);
+    expect(await saved.setLike(userId, unknown!.menuId, false)).toBe(true);
+
     expect(await saved.setLike(userId, menu!.menuId, false)).toBe(true);
     expect(await saved.getLikedItems(userId, PREFS, "ja", EARLY)).toEqual([]);
   });
