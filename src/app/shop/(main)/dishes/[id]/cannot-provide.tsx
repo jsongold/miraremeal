@@ -1,20 +1,19 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { send } from "@/api/client";
 import { ja } from "@/lib/i18n/ja";
 import { shopText } from "@/lib/i18n/shop-ja";
 import type { Affected } from "@/lib/refunds";
-import type { Result } from "../../../actions";
-import { cancelDelivery } from "../../../order-actions";
 import styles from "../../../shop.module.css";
+import { useAsk } from "../../../use-ask";
 
 const t = shopText.cannot;
 
 /** The orders that are hit when the dish cannot be made, and the way to cancel and refund them */
 export function CannotProvide({ affected }: { affected: Affected[] }) {
   const [open, setOpen] = useState<string | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
-  const [pending, start] = useTransition();
+  const { ask, pending, result, setResult } = useAsk();
   return (
     <section className={styles.day}>
       <h2>{t.title}</h2>
@@ -30,7 +29,11 @@ export function CannotProvide({ affected }: { affected: Affected[] }) {
               <form className={styles.stack} onSubmit={(event) => {
                 event.preventDefault();
                 const reason = String(new FormData(event.currentTarget).get("reason") ?? "");
-                start(async () => { setResult(await cancelDelivery(offerId, reason).catch(() => ({ ok: false, message: shopText.failed }))); setOpen(null); });
+                ask(async () => {
+                  const { count } = await send("POST /shop/offers/:id/cancel", { params: { id: offerId }, body: { reason } });
+                  setOpen(null);
+                  return t.done(count);
+                });
               }}>
                 <label className={styles.field}>{t.reason}<input name="reason" maxLength={200} required /></label>
                 <div className={styles.actions}>

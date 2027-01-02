@@ -9,8 +9,9 @@ type Context<A extends Access> = {
   params: Record<string, string>; query: URLSearchParams; body: Record<string, unknown>;
   user: A extends "anyone" | "batch" ? null : User; shop: A extends "shop" ? Shop : null;
 };
-export type Route<A extends Access = Access, T = unknown> = { access: A; run: (context: Context<A>) => Promise<T> };
-export const route = <A extends Access, T>(access: A, run: (context: Context<A>) => Promise<T>): Route<A, T> => ({ access, run });
+export type Route<A extends Access = Access, T = unknown> = { access: A; run: (context: Context<A>) => Promise<T>; maxBody?: number };
+/** maxBody is in characters */
+export const route = <A extends Access, T>(access: A, run: (context: Context<A>) => Promise<T>, maxBody?: number): Route<A, T> => ({ access, run, maxBody });
 
 /** An answer that is not a result. The code is for the app, which has the words for it. details say what exactly is wrong */
 export class Refused extends Error {

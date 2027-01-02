@@ -85,3 +85,35 @@ it("answers bad requests without doing anything", async () => {
   expect(broken.status).toBe(400);
   expect((await handle(new Request("http://app.test/api/v1/pickups/%E0%A4%A"))).status).toBe(400);
 });
+
+it("adds and changes dishes in lists, all or nothing, and only for the shop itself", async () => {
+  const added = await ask("POST /shop/dishes", shop(), { body: { dishes: [{ name: "A", price: 500 }, { name: "B" }] } });
+  const [a, b] = added.body.ids as [string, string];
+  const change = (changes: object[], cookie = shop()) => ask("POST /shop/dishes/changes", cookie, { body: { changes } });
+  const priceOf = async (id: string) => (await ask("GET /shop/dishes/:id", shop(), { params: { id } })).body.dish.price;
+
+  expect(await change([{ id: a, set: { price: 600 } }, { id: b, set: { price: -1 } }]))
+    .toEqual({ status: 400, body: { error: { code: "wrong", item: 1, fields: ["price"] } } });
+  expect((await change([{ id: a, set: { price: 600 } }, { id: b, set: { status: "published" } }])).body.error).toMatchObject({ code: "incomplete" });
+  expect((await change([{ id: a, set: { price: 600 }, seen: { price: 1 } }])).body.error.code).toBe("changed");
+  expect(await priceOf(a)).toBe(500);
+
+  const other = await t.addBuyer();
+  await t.sql`insert into provider_members (user_id, provider_id) values (${other}, ${OTHER_SHOP.providerId})`;
+  expect((await change([{ id: a, set: { price: 1 } }], shop(other))).body.error.code).toBe("gone");
+  expect((await ask("GET /shop/dishes/:id", shop(other), { params: { id: a } })).status).toBe(404);
+
+  const { body: { batchId } } = await change([{ id: a, set: { price: 600 } }, { id: b, set: { price: 700 } }]);
+  expect([await priceOf(a), await priceOf(b)]).toEqual([600, 700]);
+  expect((await ask("POST /shop/dishes/undo", shop(), { body: { batchId } })).status).toBe(200);
+  expect([await priceOf(a), await priceOf(b)]).toEqual([500, null]);
+});
+
+it("takes only small pictures, and closed days that exist", async () => {
+  const photo = (bytes: number[]) => ask("POST /shop/photos", shop(), { body: { data: Buffer.from(bytes).toString("base64") } });
+  expect((await photo([0xff, 0xd8, 0xff, 0])).body.address).toMatch(/^\/photos\//);
+  expect(await photo([0x3c, 0x73, 0x76, 0x67])).toEqual(refused(400, "invalid"));
+  expect((await ask("POST /shop/photos", shop(), { body: { data: "A".repeat(1_500_000) } })).status).toBe(400);
+  expect((await ask("POST /shop/closures", shop(), { body: { from: "2027-02-30", to: "2027-03-01" } })).body.error.fields).toEqual(["from", "to"]);
+  expect((await ask("POST /shop/fees", shop(), { body: { fees: { sample: 300, other: 1 } } })).body.error.fields).toEqual(["other"]);
+});

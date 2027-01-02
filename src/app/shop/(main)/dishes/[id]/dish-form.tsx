@@ -1,26 +1,27 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { send } from "@/api/client";
 import { MealImage } from "@/components/cards/meal-row";
 import { suggestAllergens } from "@/lib/dish-chat";
 import { DATE_TYPES, type Dish, KINDS, LEVELS, NUTRIENTS, ROLES, STORAGES } from "@/lib/dish-fields";
 import { shopText } from "@/lib/i18n/shop-ja";
 import type { Allergen } from "@/lib/types";
-import { type Result, saveDish, uploadPhoto } from "../../../actions";
 import styles from "../../../shop.module.css";
+import { useAsk } from "../../../use-ask";
 
 const t = shopText.form;
 const PHOTO_WIDTH = 1200;
 
-/** Makes the picture small enough to store, and leaves out where it was taken */
-async function shrink(file: File): Promise<Blob> {
+/** Makes the picture small enough to store, and leaves out where it was taken. Returns it in base64 */
+async function shrink(file: File): Promise<string> {
   const picture = await createImageBitmap(file);
   const scale = Math.min(1, PHOTO_WIDTH / picture.width);
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(picture.width * scale);
   canvas.height = Math.round(picture.height * scale);
   canvas.getContext("2d")!.drawImage(picture, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("toBlob"))), "image/jpeg", 0.8));
+  return canvas.toDataURL("image/jpeg", 0.8).split(",")[1]!;
 }
 
 export function DishForm({ dish, allergens }: { dish: Dish; allergens: Allergen[] }) {
@@ -29,8 +30,7 @@ export function DishForm({ dish, allergens }: { dish: Dish; allergens: Allergen[
   const [chosen, setChosen] = useState(dish.allergens);
   const [confirmed, setConfirmed] = useState(dish.allergensConfirmed);
   const [cooking, setCooking] = useState(dish.needsCooking);
-  const [result, setResult] = useState<Result | null>(null);
-  const [pending, start] = useTransition();
+  const { ask, pending, result, setResult } = useAsk();
   const hints = allergens.filter((a) => !chosen.includes(a.id) && suggestAllergens(ingredients, allergens).includes(a.id));
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -38,8 +38,8 @@ export function DishForm({ dish, allergens }: { dish: Dish; allergens: Allergen[
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").normalize("NFKC").trim();
     const number = (name: string) => (text(name) === "" ? null : Number(text(name)));
-    start(async () => {
-      const input = {
+    ask(async () => {
+      const set = {
         name: String(form.get("name") ?? ""), kind: text("kind") || null, level: number("level"), role: text("role") || null,
         price: number("price"), grams: number("grams"), dailyCount: number("dailyCount"),
         ...(image === dish.image ? {} : { image }),
@@ -48,14 +48,14 @@ export function DishForm({ dish, allergens }: { dish: Dish; allergens: Allergen[
         storageId: text("storageId") || null, dateType: text("dateType"), homeMinutes: number("homeMinutes") ?? 0, consumeHours: number("consumeHours"),
         needsCooking: cooking, cookingSteps: String(form.get("cookingSteps") ?? "").split("\n"),
       };
-      setResult(await saveDish(dish.id, input).catch(() => ({ ok: false, message: shopText.failed })));
+      await send("POST /shop/dishes/changes", { body: { changes: [{ id: dish.id, set }] } });
+      return shopText.saved;
     });
   };
-  const choose = (file: File | undefined) => file && start(async () => {
-    const form = new FormData();
-    const address = await shrink(file).then((blob) => { form.set("photo", blob); return uploadPhoto(form); }).catch(() => null);
-    if (address) setImage(address); else setResult({ ok: false, message: t.photoFailed });
-  });
+  const choose = async (file: File | undefined) => {
+    if (!file) return;
+    try { setImage((await send("POST /shop/photos", { body: { data: await shrink(file) } })).address); } catch { setResult({ ok: false, message: t.photoFailed }); }
+  };
   const select = (name: "kind" | "level" | "role" | "storageId", label: string, options: readonly (string | number)[], names: Record<string, string>) => (
     <label className={styles.field}>{label}
       <select name={name} defaultValue={dish[name] ?? ""}>
@@ -132,7 +132,7 @@ export function DishForm({ dish, allergens }: { dish: Dish; allergens: Allergen[
         <label className={styles.field}>{t.steps}<textarea name="cookingSteps" rows={3} defaultValue={dish.cookingSteps.join("\n")} /></label>
       </fieldset>
       <footer className={styles.saveBar}>
-        <p className={result && !result.ok ? "error" : "muted"} role="status">{result?.message ?? t.ordered}</p>
+        <p className={result && !result.ok ? "error" : "muted"} role="status">{result?.message || t.ordered}</p>
         <button className={styles.dark} disabled={pending}>{shopText.save}</button>
       </footer>
     </form>

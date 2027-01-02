@@ -23,7 +23,7 @@ export async function handle(request: Request): Promise<Response> {
     if (request.method !== "GET") checkOrigin(request);
     const params = Object.fromEntries(found.parts.flatMap((part, i) => (part.startsWith(":") ? [[part.slice(1), decode(parts[i]!)]] : [])));
     const who = await authorize(request, found.route.access);
-    const body = request.method === "GET" ? {} : await readBody(request);
+    const body = request.method === "GET" ? {} : await readBody(request, found.route.maxBody);
     // The types of who fit the access of the route, which the table cannot express
     return answer(200, (await found.route.run({ params, query: url.searchParams, body, ...who } as never)) ?? null);
   } catch (error) {
@@ -61,9 +61,9 @@ async function authorize(request: Request, access: Access) {
   return { user: session.user, shop: { userId: session.user.id, providerId } };
 }
 
-async function readBody(request: Request): Promise<Record<string, unknown>> {
+async function readBody(request: Request, max = MAX_BODY): Promise<Record<string, unknown>> {
   const text = await request.text();
-  if (text.length > MAX_BODY) throw invalid();
+  if (text.length > max) throw invalid();
   if (text === "") return {};
   let body: unknown;
   try { body = JSON.parse(text); } catch { throw invalid(); }

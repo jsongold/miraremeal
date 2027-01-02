@@ -7,29 +7,19 @@ import { parsePlan } from "@/lib/plan-fields";
 import { listAllergens } from "@/lib/preferences";
 import { parseShopDetails } from "@/lib/shop";
 import { invalid, Refused, route } from "../route";
+import { isObject, readItems } from "../values";
 
 const MAX_ITEMS = 50;
 type Item = Record<string, unknown>;
-const isObject = (value: unknown): value is Item => typeof value === "object" && value !== null && !Array.isArray(value);
-const text = (value: unknown, max = 200) => (typeof value === "string" && value.trim() !== "" && value.length <= max ? value.trim() : null);
+const short = (value: unknown, max: number) => (typeof value === "string" && value.trim() !== "" && value.length <= max ? value.trim() : null);
 
-/** Checks every item before any is stored. check returns the fields that are wrong, or what to store */
-async function readAll<T extends object>(list: unknown, check: (item: Item) => T | string[] | Promise<T | string[]>): Promise<T[]> {
-  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_ITEMS || !list.every(isObject)) throw invalid();
-  const ready: T[] = [];
-  for (const [item, value] of list.entries()) {
-    const result = isId(value.id) ? await check(value) : ["id"];
-    if (Array.isArray(result)) throw new Refused(400, "wrong", { item, fields: result });
-    ready.push(result);
-  }
-  return ready;
-}
+const withId = <T,>(check: (item: Item) => T | string[]) => (item: Item) => (isId(item.id) ? check(item) : ["id"]);
 const shopsOf = (list: unknown) => findShops((Array.isArray(list) ? list : []).map((x) => x?.shopId).filter(isId));
 
 function readShop(s: Item): NewShop | string[] {
   const fields = ["name", "address", "contact", "invoiceNumber", "latitude", "longitude"] as const;
   const parsed = parseShopDetails(Object.fromEntries(fields.map((f) => [f, String(s[f] ?? "")])) as Record<(typeof fields)[number], string>);
-  const area = isObject(s.area) ? { id: text(s.area.id, 40), name: text(s.area.name, 40), en: text(s.area.en, 40) } : null;
+  const area = isObject(s.area) ? { id: short(s.area.id, 40), name: short(s.area.name, 40), en: short(s.area.en, 40) } : null;
   const { shipping = null, member = null, isSample = false } = s;
   const wrong = [
     ...("wrong" in parsed ? parsed.wrong : []),
@@ -67,19 +57,19 @@ function readDish(d: Item, shops: Map<string, boolean>, allergenIds: string[]): 
 
 /** For programs that make catalog data. Each request has up to 50 items, and is stored completely or not at all */
 export const batchRoutes = {
-  "POST /batch/shops": route("batch", async ({ body }) => ({ added: await addShops(await readAll(body.shops, readShop)) })),
+  "POST /batch/shops": route("batch", async ({ body }) => ({ added: await addShops(await readItems(body.shops, withId(readShop))) })),
   "POST /batch/dishes": route("batch", async ({ body }) => {
     const [shops, allergens] = await Promise.all([shopsOf(body.dishes), listAllergens("ja")]);
-    return { added: await addDishes(await readAll(body.dishes, (d) => readDish(d, shops, allergens.map((a) => a.id)))) };
+    return { added: await addDishes(await readItems(body.dishes, withId((d) => readDish(d, shops, allergens.map((a) => a.id))))) };
   }),
   "POST /batch/plans": route("batch", async ({ body }) => {
     const shops = await shopsOf(body.plans);
     const dishes = new Map(await Promise.all([...shops.keys()].map(async (id) => [id, await listDishes(id)] as const)));
-    return { added: await addPlans(await readAll<NewPlan>(body.plans, ({ id, shopId, ...input }) => {
+    return { added: await addPlans(await readItems(body.plans, withId<NewPlan>(({ id, shopId, ...input }) => {
       const own = dishes.get(shopId as string);
       const parsed = own ? parsePlan(input, own) : { wrong: ["shopId"] };
       return "plan" in parsed ? { id: id as string, shopId: shopId as string, plan: parsed.plan } : "wrong" in parsed ? parsed.wrong : [parsed.problem];
-    })) };
+    }))) };
   }),
   /** Only for sample shops. Their dishes, and the orders people made there, go too */
   "DELETE /batch/shops": route("batch", async ({ body: { ids } }) => {

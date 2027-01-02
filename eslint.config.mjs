@@ -10,9 +10,9 @@ const config = [
     files: ["src/app/**", "src/components/**"],
     ignores: ["src/app/api/**"],
     rules: {
-      "no-restricted-imports": ["error", {
-        paths: ["place-order", "handover", "shop-orders", "rights", "payments/ledger"].map((name) => ({
-          name: `@/lib/${name}`, message: "Ask the API instead: read() from @/api/page, or send() from @/api/client.",
+      "@typescript-eslint/no-restricted-imports": ["error", {
+        paths: ["place-order", "handover", "shop-orders", "rights", "payments/ledger", "dishes", "plans", "photos", "refunds"].map((name) => ({
+          name: `@/lib/${name}`, message: "Ask the API instead: read() from @/api/page, or send() from @/api/client.", allowTypeImports: true,
         })),
       }],
     },

@@ -1,25 +1,11 @@
 import "server-only";
-import { redirect } from "next/navigation";
-import { cache } from "react";
-import { getUser, passedSecondStep } from "./auth";
 import { db } from "./db";
-import type { Shop } from "./dishes";
 
 /** The shop that a member runs, or null */
 export async function getShopOf(userId: string): Promise<string | null> {
   const [row] = await db()<{ providerId: string }[]>`select provider_id from provider_members where user_id = ${userId}`;
   return row?.providerId ?? null;
 }
-
-/** Every screen and action of a shop starts here. Sends everyone else away */
-export const requireShop = cache(async (): Promise<Shop> => {
-  const user = await getUser();
-  if (!user?.email) redirect("/login");
-  const providerId = await getShopOf(user.id);
-  if (!providerId) redirect("/me");
-  if (!(await passedSecondStep(user.id))) redirect("/shop/verify");
-  return { userId: user.id, providerId };
-});
 
 export type ShopDetails = {
   name: string; address: string; contact: string; invoiceNumber: string | null; latitude: number | null; longitude: number | null;

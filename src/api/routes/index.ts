@@ -3,8 +3,10 @@ import { listAllergens } from "@/lib/preferences";
 import { route } from "../route";
 import { localeOf } from "../values";
 import { batchRoutes } from "./batch";
+import { dishRoutes } from "./dishes";
 import { orderRoutes } from "./orders";
 import { shopRoutes } from "./shop";
+import { shopSettingRoutes } from "./shop-settings";
 
 // Everything the screens and the apps can ask for. The rules themselves are in src/lib.
 // Installed apps stay old for a while, so add to an answer but do not remove from it.
@@ -13,6 +15,8 @@ export const routes = {
   "GET /allergens": route("anyone", ({ query }) => listAllergens(localeOf(query))),
   ...orderRoutes,
   ...shopRoutes,
+  ...dishRoutes,
+  ...shopSettingRoutes,
   ...batchRoutes,
 };
 export type Routes = typeof routes;
