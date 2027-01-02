@@ -17,6 +17,18 @@ const config = [
       }],
     },
   },
+  {
+    // Types may still come from the library, because only types of answers reach a screen
+    files: ["src/app/**", "src/components/**"],
+    ignores: ["src/app/api/**"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": ["error", {
+        paths: ["chat", "checkout", "inbox", "offers", "order-draft", "orders", "proposals", "saved", "parse-preferences"].map((name) => ({
+          name: `@/lib/${name}`, allowTypeImports: true, message: "Ask the API instead: read() from @/api/page, or useAsk() from @/api/use-ask.",
+        })),
+      }],
+    },
+  },
 ];
 
 export default config;

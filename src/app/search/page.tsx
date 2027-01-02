@@ -1,19 +1,14 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { read } from "@/api/page";
+import { getChoices, getMe, getStatus } from "@/app/load";
 import { HomeBar } from "@/components/home-bar";
 import { Icon } from "@/components/icon";
 import { LikeButton } from "@/components/like-button";
-import { amountsOf } from "@/lib/budget";
-import { getInOrders, NOTHING_PICKED } from "@/lib/chat";
-import { addDays, jstDate } from "@/lib/dates";
 import { getLocale, getMessages } from "@/lib/i18n/server";
-import { countUnread } from "@/lib/inbox";
-import { findOffers, getShopPlaces, listLevels } from "@/lib/offers";
-import { chatConditions, DETAILS, NO_CONDITIONS, parseQuery, queryString, searchDates, searchOffers } from "@/lib/search";
-import { getPanelSettings, getSearchSettings } from "@/lib/settings";
+import { chatConditions, DETAILS, NO_CONDITIONS, parseQuery, queryString } from "@/lib/search";
 import type { Offer } from "@/lib/types";
-import { getViewer } from "@/lib/viewer";
 import { Nearby } from "./nearby";
 import { OpenPanel } from "./open-panel";
 import { SearchControls } from "./search-controls";
@@ -25,26 +20,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** The top screen. Find dishes and like them. The week is put together in Orders */
 export default async function SearchPage({ searchParams }: PageProps<"/search">) {
-  const [{ userId, prefs }, locale, messages, settings, { budgets }] = await Promise.all([
-    getViewer(), getLocale(), getMessages(), getSearchSettings(), getPanelSettings(),
+  const [params, { prefs }, { levels, budgets, search }, { dishes, meals, unread }, locale, messages] = await Promise.all([
+    searchParams, getMe(), getChoices(), getStatus(), getLocale(), getMessages(),
   ]);
   const m = messages.search;
-  const now = new Date();
-  const dates = searchDates(jstDate(now), settings);
-  const params = await searchParams;
-  const query = parseQuery(params, settings, amountsOf(budgets.plan));
-  const [offers, levels, picked, places] = await Promise.all([
-    // Items delivered earlier can still be eaten, so look at receiving days from a week before
-    findOffers(prefs, { maxEffort: query.effort ?? "cook" },
-      addDays(dates[0]!, -7), addDays(dates.at(-1)!, 1), now, locale),
-    listLevels(locale),
-    userId ? getInOrders(userId, prefs, locale, now) : NOTHING_PICKED,
-    getShopPlaces(prefs.areaId),
-  ]);
-  const { likes, placed, meals } = picked;
-  const unread = userId ? await countUnread(userId, prefs, picked, now) : 0;
-  const found = searchOffers(query, offers, dates);
+  const query = parseQuery(params, search, budgets);
   const conditions = queryString(query);
+  const { offers: found, nearby: near, likes } = await read("GET /dishes", { query: { ...Object.fromEntries(new URLSearchParams(conditions)), locale } });
   const forChat = queryString(chatConditions(query));
   const panel = params.find !== undefined ? `/find${conditions}` : params.chat === undefined ? null
     : params.chat ? `/chat?${new URLSearchParams({ plan: String(params.chat) })}` : `/chat${forChat}`;
@@ -71,11 +53,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
     </>
   );
   // The distance only matters for what is picked up
-  const nearby = conditions ? [] : searchOffers(query, offers.filter((offer) => offer.method === "pickup"), dates)
-    .flatMap((offer) => {
-      const shop = places.get(offer.providerId);
-      return shop ? [{ id: offer.menuId, shop, card: inside(offer) }] : [];
-    });
+  const nearby = near.map(({ offer, shop }) => ({ id: offer.menuId, shop, card: inside(offer) }));
 
   const card = (offer: Offer) => <li key={offer.menuId} className={styles.card}>{inside(offer)}</li>;
 
@@ -86,8 +64,8 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         {!conditions && (
           <section className={styles.hero}>
             <div>
-              <h2>{meals.length === 0 ? m.start : m.week(meals.length, days)}</h2>
-              <Link href={meals.length === 0 ? "/chat" : "/orders"} scroll={meals.length > 0}>{meals.length === 0 ? m.toChat : m.toOrders}</Link>
+              <h2>{meals === 0 ? m.start : m.week(meals, days)}</h2>
+              <Link href={meals === 0 ? "/chat" : "/orders"} scroll={meals > 0}>{meals === 0 ? m.toChat : m.toOrders}</Link>
             </div>
             <Image src="/meals/saba.svg" alt="" width={180} height={130} priority />
             <Image src="/meals/bibimbap.svg" alt="" width={130} height={94} priority />
@@ -127,7 +105,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         </div>
       </main>
       <OpenPanel search={`/search${conditions}`} panel={panel} />
-      <HomeBar current="search" inOrder={placed.length} unread={unread} conditions={forChat} floating>
+      <HomeBar current="search" inOrder={dishes} unread={unread} conditions={forChat} floating>
         {names.length > 0 && (
           <div>
             <Link href={`/find${conditions}`} scroll={false}><Icon name="search" size={24} /><span>{messages.find.chosen(names)}</span></Link>

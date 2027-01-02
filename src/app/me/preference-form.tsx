@@ -1,14 +1,14 @@
 "use client";
 
-import { unstable_rethrow, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { changePreferences } from "@/app/chat/actions";
+import type { Answer } from "@/api/call";
+import { useAsk } from "@/api/use-ask";
 import { allergensPath } from "@/app/me/allergens/path";
 import { Sheet, useCloseSheet } from "@/components/sheet";
 import { useMessages } from "@/lib/i18n/client";
 import { GOALS, PRIORITIES } from "@/lib/options";
 import type { Preferences, Weekday } from "@/lib/types";
-import type { PreferenceChoices } from "./load-choices";
 import styles from "./preference-form.module.css";
 
 /** The preferences, in the order shown. /me?change=<name> opens the picker of that one, except the allergens, see /me/allergens */
@@ -16,6 +16,7 @@ export const PREFERENCE_NAMES = [
   "allergens", "days", "budget", "effort", "priorities", "goal", "area",
 ] as const;
 export type PreferenceName = (typeof PREFERENCE_NAMES)[number];
+type PreferenceChoices = Pick<Answer<"GET /choices">, "budgets" | "areas" | "efforts">;
 type Change = Partial<Preferences>;
 
 const DAYS: readonly Weekday[] = [0, 1, 2, 3, 4, 5, 6];
@@ -34,6 +35,7 @@ export function PreferenceForm({ prefs, excluded, choices }: {
 }) {
   const messages = useMessages();
   const m = messages.preferences;
+  const ask = useAsk();
   const router = useRouter();
   // Goes back to the stored values by itself when saving fails
   const [shown, show] = useOptimistic(prefs, (now, change: Change) => ({ ...now, ...change }));
@@ -59,13 +61,7 @@ export function PreferenceForm({ prefs, excluded, choices }: {
     startTransition(async () => {
       show(change);
       setError(null);
-      let message: string | null;
-      try {
-        message = await changePreferences(change);
-      } catch (thrown) {
-        unstable_rethrow(thrown);
-        message = messages.chat.networkError;
-      }
+      const message = await ask("POST /preferences", { body: { change } }, m);
       startTransition(() => setError(message));
     });
   }

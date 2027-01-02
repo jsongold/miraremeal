@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { useAsk } from "@/api/use-ask";
 import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
 import { useMessages } from "@/lib/i18n/client";
@@ -11,7 +12,6 @@ import {
 } from "@/lib/planner";
 import type { MealEditorData } from "@/lib/proposals";
 import type { Level, Meal, Offer, Priority } from "@/lib/types";
-import { changeMeal } from "../../actions";
 import styles from "./meal-editor.module.css";
 
 const totalOf = (meals: Meal[]) => meals.reduce((sum, m) => sum + mealPrice(m), 0) + shippingOf(meals);
@@ -21,6 +21,8 @@ const idsOf = (meal: Meal) => meal.dishes.map((d) => d.id).sort().join();
 export function MealEditor({ plan, meal, offers, candidates, levels, rules }: MealEditorData) {
   const messages = useMessages();
   const m = messages.meal;
+  const ask = useAsk();
+  const router = useRouter();
   const [dishes, setDishes] = useState(meal.dishes);
   const [tip, setTip] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -78,13 +80,9 @@ export function MealEditor({ plan, meal, offers, candidates, levels, rules }: Me
   function submit(offerIds: string[] | null) {
     setError(null);
     startTransition(async () => {
-      try {
-        const message = await changeMeal(plan.proposalId, plan.groupId, date, offerIds);
-        startTransition(() => setError(message));
-      } catch (thrown) {
-        unstable_rethrow(thrown);
-        startTransition(() => setError(messages.chat.networkError));
-      }
+      const message = await ask("POST /plans/:id/meals/:date", { params: { id: plan.proposalId, date }, body: { offerIds } },
+        { ...messages.cards.failures, failed: m.failed }, { then: () => router.replace(`/chat?plan=${plan.groupId}`) });
+      startTransition(() => setError(message));
     });
   }
 

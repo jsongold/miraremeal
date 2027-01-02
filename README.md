@@ -38,7 +38,7 @@ pnpm test                    # wipes and uses the database in TEST_DATABASE_URL
 - `src/lib/order-draft.ts` the week being put together in Orders
 - `src/lib/saved.ts` liked dishes. `src/lib/order-views.ts` is how Orders is shown, and `src/lib/orders.ts` reads the rights to receive dishes
 - `src/lib/checkout.ts` the order review. Checks stock, prices, deadlines and allergens again right before ordering
-- `src/api` the backend API at `/api/v1`. `routes` lists everything it answers. Pages use `read()` and buttons use `send()`, and screens do not reach past it
+- `src/api` the backend API at `/api/v1`. `routes` lists everything it answers. Pages use `read()`, and buttons use `useAsk()` or `send()`, and screens do not reach past it
 - `src/api/routes/batch.ts` adds shops, dishes and plans in batches of up to 50, for programs that make catalog data. Dishes of a real shop arrive as drafts
 - `src/lib/place-order.ts` placing orders and what happens when a payment succeeds or fails. `src/lib/payments/gateway.ts` is the interface that a real payment service has to fill, and `ledger.ts` records every movement of money
 - `src/lib/handover.ts` pickup codes, and the only place that decides if a dish can be handed over

@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { allergensPath } from "@/app/me/allergens/path";
-import { queryString } from "@/lib/search";
-import { isId } from "./ids";
-import { readConditions } from "./read-conditions";
+import { getChoices } from "@/app/load";
+import { isId } from "@/lib/ids";
+import { chatConditions, parseQuery, queryString } from "@/lib/search";
 
 /** The chat only opens over another screen (see @sheet). Its address opens it over Search, also after a reload */
 export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
@@ -13,7 +13,8 @@ export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
   if (change === "allergens") redirect(allergensPath());
   if (change !== undefined) redirect(change ? `/me?${new URLSearchParams({ change: String(change) })}` : "/me#preferences");
 
-  const to = new URLSearchParams(queryString(await readConditions(params)));
+  const { search, budgets } = await getChoices();
+  const to = new URLSearchParams(queryString(chatConditions(parseQuery(params, search, budgets))));
   to.set("chat", isId(plan) ? plan : "");
   redirect(`/search?${to}`);
 }

@@ -1,11 +1,10 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { useAsk } from "@/api/use-ask";
 import { Icon } from "@/components/icon";
 import { useMessages } from "@/lib/i18n/client";
 import type { Reaction } from "@/lib/inbox";
-import { react } from "./actions";
 import styles from "./chat.module.css";
 
 const EMOJI: Record<Reaction, string> = { good: "👍", love: "❤️", yum: "😋", hmm: "🤔", bad: "👎" };
@@ -14,6 +13,7 @@ const EMOJI: Record<Reaction, string> = { good: "👍", love: "❤️", yum: "�
 export function Reactions({ of: key, chosen: stored, conditions }: { /** The message */ of: string; chosen: Reaction | null; conditions: string }) {
   const messages = useMessages();
   const m = messages.inbox;
+  const ask = useAsk();
   const [chosen, show] = useOptimistic(stored);
   const [, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
@@ -30,13 +30,7 @@ export function Reactions({ of: key, chosen: stored, conditions }: { /** The mes
     setOpen(false);
     startTransition(async () => {
       show(reaction);
-      let message: string | null;
-      try {
-        message = await react(key, reaction, conditions);
-      } catch (thrown) {
-        unstable_rethrow(thrown);
-        message = messages.chat.networkError;
-      }
+      const message = await ask("POST /inbox/reactions", { body: { key, reaction, conditions } }, { setChanged: messages.plan.setChanged, failed: messages.chat.changeFailed });
       startTransition(() => setError(message));
     });
   }
