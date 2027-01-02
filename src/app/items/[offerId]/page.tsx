@@ -6,7 +6,7 @@ import { loadItem } from "./load-item";
 type Props = PageProps<"/items/[offerId]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  return { title: (await loadItem((await params).offerId)).name };
+  return { title: (await loadItem((await params).offerId)).item.name };
 }
 
 /** The full page, when opened directly or from Search */

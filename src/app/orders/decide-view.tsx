@@ -2,10 +2,10 @@ import Link from "next/link";
 import { allergensPath } from "@/app/me/allergens/path";
 import { MealImage } from "@/components/cards/meal-row";
 import type { Messages } from "@/lib/i18n/messages";
-import { allDates, type OrderDraft } from "@/lib/order-draft";
+import { addDays } from "@/lib/dates";
+import type { OrderDraft } from "@/lib/order-draft";
 import { misfitOf } from "@/lib/planner";
 import type { Allergen, Offer, Plan, Preferences } from "@/lib/types";
-import { dropPlan, usePlan } from "./actions";
 import styles from "./orders.module.css";
 import { PlanButton } from "./plan-button";
 import { type Dish, WeekEditor } from "./week-editor";
@@ -27,8 +27,8 @@ function SavedPlans({ plans, m }: { plans: Plan[]; m: Messages }) {
               {dishes.map((dish, i) => <MealImage key={i} src={dish.image} width={56} />)}
             </div>
             <div className={styles.actions}>
-              {meals.length > 0 && <PlanButton id={proposalId} action={usePlan} label={m.orders.usePlan} />}
-              <PlanButton id={proposalId} action={dropPlan} label={m.orders.remove} name={m.orders.removeNamed(title)} />
+              {meals.length > 0 && <PlanButton id={proposalId} use label={m.orders.usePlan} />}
+              <PlanButton id={proposalId} label={m.orders.remove} name={m.orders.removeNamed(title)} />
             </div>
           </div>
         );
@@ -55,7 +55,7 @@ export function DecideView({ draft, plans, prefs, allergens, m }: {
     );
   }
   const { weekStart, weeks, meals, liked, gone } = draft;
-  const all = allDates(weekStart);
+  const all = [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(weekStart, n));
   const misfit = (offer: Offer | null): Dish["misfit"] => {
     const problem = offer && misfitOf(offer, prefs);
     if (!problem) return null;

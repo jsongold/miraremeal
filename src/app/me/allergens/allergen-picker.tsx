@@ -1,8 +1,8 @@
 "use client";
 
-import { unstable_rethrow, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
-import { changePreferences } from "@/app/chat/actions";
+import { useAsk } from "@/api/use-ask";
 import { useCloseSheet } from "@/components/sheet";
 import { useMessages } from "@/lib/i18n/client";
 import type { Allergen } from "@/lib/types";
@@ -14,6 +14,7 @@ export function AllergenPicker({ allergens, excluded, answered, next, inSheet = 
 }) {
   const messages = useMessages();
   const m = messages.me;
+  const ask = useAsk();
   const router = useRouter();
   const close = useCloseSheet();
   const [shown, show] = useOptimistic({ excluded, answered });
@@ -30,13 +31,7 @@ export function AllergenPicker({ allergens, excluded, answered, next, inSheet = 
     startTransition(async () => {
       show({ excluded: list, answered: none || list.length > 0 });
       setError(null);
-      let message: string | null;
-      try {
-        message = await changePreferences({ excludedAllergens: list }, none);
-      } catch (thrown) {
-        unstable_rethrow(thrown);
-        message = messages.chat.networkError;
-      }
+      const message = await ask("POST /preferences", { body: { change: { excludedAllergens: list }, noAllergens: none } }, messages.preferences);
       startTransition(() => {
         setError(message);
         if (none && !message) finish();

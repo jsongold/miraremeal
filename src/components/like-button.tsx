@@ -1,8 +1,7 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
-import { likeItem } from "@/app/items/actions";
+import { useAsk } from "@/api/use-ask";
 import { useMessages } from "@/lib/i18n/client";
 import { Icon } from "./icon";
 
@@ -11,6 +10,7 @@ export function LikeButton({ menuId, name, liked, className, text }: {
   menuId: string; name: string; liked: boolean; className: string | undefined; /** Beside the heart */ text?: string;
 }) {
   const messages = useMessages();
+  const ask = useAsk();
   const [on, show] = useOptimistic(liked);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -18,13 +18,7 @@ export function LikeButton({ menuId, name, liked, className, text }: {
   function toggle() {
     startTransition(async () => {
       show(!on);
-      let message: string | null;
-      try {
-        message = await likeItem(menuId, !on);
-      } catch (thrown) {
-        unstable_rethrow(thrown);
-        message = messages.chat.networkError;
-      }
+      const message = await ask("POST /likes/:id", { params: { id: menuId }, body: { liked: !on } }, { failed: messages.orders.saveFailed });
       startTransition(() => setError(message));
     });
   }
