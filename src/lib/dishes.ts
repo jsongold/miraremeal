@@ -6,7 +6,7 @@ import { type Dish, type DishFields, type DishStatus, EMPTY_DISH, type Missing, 
 
 // The catalog of a shop. Every change is recorded, and dishes already ordered keep what they were (CG-04).
 
-/** Who is changing it, as checked by requireShop */
+/** Who is changing it, as checked by the API */
 export type Shop = { userId: string; providerId: string };
 export type Change = { id: string; set: Partial<DishFields> & { status?: DishStatus }; /** What the person saw. Stops if it changed since */ seen?: Partial<Dish> };
 export type Failure = { error: "gone" | "changed" } | { error: "incomplete"; missing: Missing[] }
@@ -34,15 +34,18 @@ const row = (fields: Partial<DishFields> & { status?: DishStatus }) => {
     ...(rest.measured ? { nutritionBasis: rest.measured.length === 5 ? "measured" : "estimated" } : {}) };
 };
 
+/** Returns null if a dish with the ID is already there */
+export async function insertDish(tx: TransactionSql, fields: DishFields, rest: { providerId: string; status: DishStatus } & Record<string, unknown>): Promise<string | null> {
+  const [added] = await tx<{ id: string }[]>`insert into menus ${tx({ ...row(fields), ...rest } as never)} on conflict (id) do nothing returning id`;
+  return added?.id ?? null;
+}
+
 /** Adds drafts. A draft is never shown to buyers */
 export async function addDrafts(shop: Shop, drafts: Partial<DishFields>[]): Promise<string[]> {
   return db().begin(async (tx) => {
     const ids: string[] = [];
     for (const draft of drafts) {
-      const [added] = await tx<{ id: string }[]>`
-        insert into menus ${tx({ ...row({ ...EMPTY_DISH, ...draft }), providerId: shop.providerId, status: "draft" } as never)}
-        returning id`;
-      ids.push(added!.id);
+      ids.push((await insertDish(tx, { ...EMPTY_DISH, ...draft }, { providerId: shop.providerId, status: "draft" }))!);
     }
     return ids;
   });

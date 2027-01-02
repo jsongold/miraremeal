@@ -14,7 +14,7 @@ export async function read<K extends Key & `GET ${string}`>(key: K, options?: Op
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     if (error.code === "login") redirect("/login");
-    if (error.code === "notShop") redirect("/me");
+    if (error.code === "notShop" || error.code === "notOperator") redirect("/me");
     if (error.code === "secondStep") redirect("/shop/verify");
     if (error.status === 404 || error.status === 400) notFound();
     throw error;

@@ -1,23 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { read } from "@/api/page";
 import { MealImage } from "@/components/cards/meal-row";
-import { Icon } from "@/components/icon";
 import { missingOf } from "@/lib/dish-fields";
-import { listDishes } from "@/lib/dishes";
 import { shopText } from "@/lib/i18n/shop-ja";
-import { requireShop } from "@/lib/shop";
-import { addDish } from "../../actions";
 import styles from "../../shop.module.css";
 import { Chat } from "../chat";
-import { StatusButton } from "./status-button";
+import { AddDish, StatusButton } from "./dish-buttons";
 
 const t = shopText.dishes;
 export const metadata: Metadata = { title: t.title };
 const FILTERS = ["all", "published", "draft", "stopped"] as const;
 
 export default async function DishesPage({ searchParams }: PageProps<"/shop/dishes">) {
-  const [{ providerId }, params] = await Promise.all([requireShop(), searchParams]);
-  const all = await listDishes(providerId);
+  const [all, params] = await Promise.all([read("GET /shop/dishes"), searchParams]);
   const filter = FILTERS.find((f) => f === params.show) ?? "all";
   const word = typeof params.q === "string" ? params.q.trim() : "";
   const shown = all.filter((d) => (filter === "all" || d.status === filter) && d.name.includes(word));
@@ -27,7 +23,7 @@ export default async function DishesPage({ searchParams }: PageProps<"/shop/dish
       <main className={styles.page}>
         <header className={styles.head}>
           <h1>{t.title}</h1>
-          <form action={addDish}><button className={styles.dark}><Icon name="add" />{t.add}</button></form>
+          <AddDish />
         </header>
         <div className={styles.tools}>
           <nav className={styles.tabs} aria-label={t.title}>

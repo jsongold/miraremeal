@@ -1,20 +1,24 @@
 "use client";
 
-import { useActionState, useTransition } from "react";
+import { send } from "@/api/client";
 import { shopText } from "@/lib/i18n/shop-ja";
 import type { Closure, Fee } from "@/lib/plans";
-import type { Result } from "../../actions";
-import { closeShop, openShop, saveFees } from "../../plan-actions";
 import styles from "../../shop.module.css";
+import { type Result, useAsk } from "../../use-ask";
 
 const t = shopText.plans;
 const Message = ({ result }: { result: Result | null }) =>
   result?.message ? <p className={result.ok ? "muted" : "error"} role="status">{result.message}</p> : null;
 
 export function Fees({ fees }: { fees: Fee[] }) {
-  const [result, action, pending] = useActionState<Result | null, FormData>(saveFees, null);
+  const { ask, pending, result } = useAsk(Object.fromEntries(fees.map((f) => [f.areaId, t.fee(f.name)])));
+  const save = (form: FormData) => ask(async () => {
+    const entries = fees.map(({ areaId }) => [areaId, String(form.get(areaId) ?? "").normalize("NFKC").trim()] as const);
+    await send("POST /shop/fees", { body: { fees: Object.fromEntries(entries.map(([id, text]) => [id, text === "" ? null : Number(text)])) } });
+    return shopText.saved;
+  });
   return (
-    <form action={action} className={styles.form}>
+    <form action={save} className={styles.form}>
       <fieldset>
         <legend>{t.fees}</legend>
         <div className={styles.grid}>
@@ -30,10 +34,14 @@ export function Fees({ fees }: { fees: Fee[] }) {
 }
 
 export function Closures({ closures }: { closures: Closure[] }) {
-  const [result, action, pending] = useActionState<Result | null, FormData>(closeShop, null);
-  const [removing, start] = useTransition();
+  const { ask, pending, result } = useAsk({ from: t.from, to: t.to });
+  const close = (form: FormData) => ask(async () => {
+    await send("POST /shop/closures", { body: { from: form.get("from"), to: form.get("to") || form.get("from") } });
+    return shopText.saved;
+  });
+  const open = (id: string) => ask(async () => { await send("DELETE /shop/closures/:id", { params: { id } }); });
   return (
-    <form action={action} className={styles.form}>
+    <form action={close} className={styles.form}>
       <fieldset>
         <legend>{t.closures}</legend>
         {closures.map(({ id, fromDate, toDate, orders }) => {
@@ -41,7 +49,7 @@ export function Closures({ closures }: { closures: Closure[] }) {
           return (
             <div key={id} className={styles.actions}>
               <b>{text}</b>{orders > 0 && <span className="error">{t.closureNote(orders)}</span>}
-              <button type="button" disabled={removing} aria-label={t.removeClosure(text)} onClick={() => start(async () => { await openShop(id); })}>{t.remove}</button>
+              <button type="button" disabled={pending} aria-label={t.removeClosure(text)} onClick={() => open(id)}>{t.remove}</button>
             </div>
           );
         })}

@@ -1,10 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { ApiError } from "@/api/call";
+import { send } from "@/api/client";
 import { useMessages } from "@/lib/i18n/client";
 import { creditOf } from "@/lib/payments/fee";
 import type { ResaleFailure } from "@/lib/resale";
-import { changeResale } from "./resale-actions";
 
 export function ResaleButton({ rightId, price, onSale }: { rightId: string; price: number; onSale: boolean }) {
   const messages = useMessages();
@@ -12,8 +14,15 @@ export function ResaleButton({ rightId, price, onSale }: { rightId: string; pric
   const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState<ResaleFailure | "failed" | null>(null);
   const [pending, start] = useTransition();
+  const router = useRouter();
   const change = (offer: boolean) => start(async () => {
-    setFailure(await changeResale(rightId, offer).catch(() => "failed" as const));
+    try {
+      setFailure((await send("POST /rights/:id/resale", { params: { id: rightId }, body: { offer } })).failure);
+      router.refresh();
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "login") { router.push("/login"); return; }
+      setFailure("failed");
+    }
     setAsking(false);
   });
   return (

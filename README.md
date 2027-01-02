@@ -15,7 +15,7 @@ Local development uses a temporary login that only asks for an email address. `s
 
 `make setup` does not update a database that already has tables. After pulling new migrations, run `make db-reset` (this deletes your local data).
 
-To add the test products, or extend their offers to 5 weeks from today, without deleting anything: `docker compose exec -T db psql -U postgres -d miraremeal -1 -v ON_ERROR_STOP=1 < scripts/test-products.sql`
+With the app running, `pnpm samples load` adds the full set of sample dishes and plans, and `pnpm samples remove` takes the sample shops away again, with the orders made there. Both send small batches to the API and leave real shops alone. For another server, add its address and set `BATCH_SECRET` to the same value on both sides.
 
 ## Check
 
@@ -39,6 +39,7 @@ pnpm test                    # wipes and uses the database in TEST_DATABASE_URL
 - `src/lib/saved.ts` liked dishes. `src/lib/order-views.ts` is how Orders is shown, and `src/lib/orders.ts` reads the rights to receive dishes
 - `src/lib/checkout.ts` the order review. Checks stock, prices, deadlines and allergens again right before ordering
 - `src/api` the backend API at `/api/v1`. `routes` lists everything it answers. Pages use `read()`, and buttons use `useAsk()` or `send()`, and screens do not reach past it
+- `src/api/routes/batch.ts` adds shops, dishes and plans in batches of up to 50, for programs that make catalog data. Dishes of a real shop arrive as drafts
 - `src/lib/place-order.ts` placing orders and what happens when a payment succeeds or fails. `src/lib/payments/gateway.ts` is the interface that a real payment service has to fill, and `ledger.ts` records every movement of money
 - `src/lib/handover.ts` pickup codes, and the only place that decides if a dish can be handed over
 - `src/lib/refunds.ts`, `src/lib/resale.ts`, `src/lib/sales.ts` cancelling, reselling, and what a shop earns

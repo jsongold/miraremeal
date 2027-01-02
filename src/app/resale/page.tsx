@@ -1,13 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { read } from "@/api/page";
 import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
-import { getUser } from "@/lib/auth";
 import { getLocale, getMessages } from "@/lib/i18n/server";
-import { listListings } from "@/lib/resale";
-import { isResaleOn } from "@/lib/settings";
-import { getViewer } from "@/lib/viewer";
 import styles from "../checkout/checkout.module.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,11 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** Dishes that other people let go of, without those the person cannot eat */
 export default async function ResalePage() {
-  const [user, locale, m] = await Promise.all([getUser(), getLocale(), getMessages()]);
-  if (!user?.email) redirect("/login");
-  if (!(await isResaleOn())) notFound();
-  const { prefs } = await getViewer();
-  const listings = await listListings(user.id, prefs, locale);
+  const [locale, m] = await Promise.all([getLocale(), getMessages()]);
+  const listings = await read("GET /resale", { query: { locale } });
   return (
     <>
       <header className={styles.top}><Link href="/orders?view=ordered" aria-label={m.checkout.back}><Icon name="back" /></Link><h1>{m.resale.title}</h1></header>
