@@ -2,6 +2,7 @@ import "server-only";
 import { listAllergens } from "@/lib/preferences";
 import { route } from "../route";
 import { localeOf } from "../values";
+import { batchRoutes } from "./batch";
 import { orderRoutes } from "./orders";
 import { shopRoutes } from "./shop";
 
@@ -12,5 +13,6 @@ export const routes = {
   "GET /allergens": route("anyone", ({ query }) => listAllergens(localeOf(query))),
   ...orderRoutes,
   ...shopRoutes,
+  ...batchRoutes,
 };
 export type Routes = typeof routes;

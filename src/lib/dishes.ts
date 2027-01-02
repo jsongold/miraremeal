@@ -34,15 +34,18 @@ const row = (fields: Partial<DishFields> & { status?: DishStatus }) => {
     ...(rest.measured ? { nutritionBasis: rest.measured.length === 5 ? "measured" : "estimated" } : {}) };
 };
 
+/** Returns null if a dish with the ID is already there */
+export async function insertDish(tx: TransactionSql, fields: DishFields, rest: { providerId: string; status: DishStatus } & Record<string, unknown>): Promise<string | null> {
+  const [added] = await tx<{ id: string }[]>`insert into menus ${tx({ ...row(fields), ...rest } as never)} on conflict (id) do nothing returning id`;
+  return added?.id ?? null;
+}
+
 /** Adds drafts. A draft is never shown to buyers */
 export async function addDrafts(shop: Shop, drafts: Partial<DishFields>[]): Promise<string[]> {
   return db().begin(async (tx) => {
     const ids: string[] = [];
     for (const draft of drafts) {
-      const [added] = await tx<{ id: string }[]>`
-        insert into menus ${tx({ ...row({ ...EMPTY_DISH, ...draft }), providerId: shop.providerId, status: "draft" } as never)}
-        returning id`;
-      ids.push(added!.id);
+      ids.push((await insertDish(tx, { ...EMPTY_DISH, ...draft }, { providerId: shop.providerId, status: "draft" }))!);
     }
     return ids;
   });

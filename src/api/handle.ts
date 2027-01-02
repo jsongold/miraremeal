@@ -1,5 +1,5 @@
 import "server-only";
-import { readSession } from "@/lib/auth";
+import { isProgram, readSession } from "@/lib/auth";
 import { getShopOf } from "@/lib/shop";
 import { type Access, invalid, notFound, Refused, type Route } from "./route";
 import { routes } from "./routes";
@@ -27,7 +27,7 @@ export async function handle(request: Request): Promise<Response> {
     // The types of who fit the access of the route, which the table cannot express
     return answer(200, (await found.route.run({ params, query: url.searchParams, body, ...who } as never)) ?? null);
   } catch (error) {
-    if (error instanceof Refused) return answer(error.status, { error: { code: error.code } });
+    if (error instanceof Refused) return answer(error.status, { error: { code: error.code, ...error.details } });
     console.error(error);
     return answer(500, { error: { code: "failed" } });
   }
@@ -48,6 +48,10 @@ function checkOrigin({ headers }: Request): void {
 
 async function authorize(request: Request, access: Access) {
   if (access === "anyone") return { user: null, shop: null };
+  if (access === "batch") {
+    if (!isProgram(request.headers.get("authorization"))) throw new Refused(401, "key");
+    return { user: null, shop: null };
+  }
   const session = await readSession(request.headers.get("cookie") ?? "");
   if (!session || (access !== "user" && !session.user.email)) throw new Refused(401, "login");
   if (access !== "shop") return { user: session.user, shop: null };

@@ -24,6 +24,14 @@ export function isDevLogin(): boolean {
   return true;
 }
 
+/** Whether a program sent BATCH_SECRET. Local development needs no secret, and without one nobody gets in elsewhere */
+export function isProgram(authorization: string | null): boolean {
+  const secret = process.env.BATCH_SECRET;
+  if (!secret) return isDevLogin();
+  const [given, wanted] = [Buffer.from(authorization ?? ""), Buffer.from(`Bearer ${secret}`)];
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
+
 // Guests and members are signed differently, so a guest cookie cannot be used to log in as the member after signup
 // "shop" is for the cookie that says a member has also passed the second step
 type SessionKind = "guest" | "member" | "shop";
