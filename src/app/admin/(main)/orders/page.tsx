@@ -20,7 +20,7 @@ function Counts({ orders }: { orders: ShopOrder[] }) {
   );
 }
 
-export default async function ShopOrdersPage({ searchParams }: PageProps<"/shop/orders">) {
+export default async function ShopOrdersPage({ searchParams }: PageProps<"/admin/orders">) {
   const { q } = await searchParams;
   const now = new Date();
   const word = typeof q === "string" ? q.normalize("NFKC").trim().toUpperCase() : "";
@@ -30,7 +30,7 @@ export default async function ShopOrdersPage({ searchParams }: PageProps<"/shop/
   return (
     <main className={styles.page}>
       <header className={styles.head}>
-        <h1>{t.title}</h1><Link className={styles.dark} href="/shop/handover">{t.hand}</Link>
+        <h1>{t.title}</h1><Link className={styles.dark} href="/admin/handover">{t.hand}</Link>
       </header>
       {fresh > 0 && <><p className={styles.notice} role="status">{t.fresh(fresh)}</p><MarkSeen key={fresh} /></>}
       <form className={styles.search} role="search">

@@ -11,7 +11,7 @@ const t = shopText.sales;
 const yen = shopText.yen;
 export const metadata: Metadata = { title: t.title };
 
-export default async function SalesPage({ searchParams }: PageProps<"/shop/sales">) {
+export default async function SalesPage({ searchParams }: PageProps<"/admin/sales">) {
   const { month: asked } = await searchParams;
   const { month, sales, payouts, due, terms, listings, isMock } = await read("GET /shop/sales", { query: typeof asked === "string" ? { month: asked } : {} });
   return (
@@ -19,7 +19,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/shop/sales
       <header className={styles.head}><h1>{t.title}</h1></header>
       {isMock && <p className={styles.notice}>{t.mock}</p>}
       <nav className={styles.tools} aria-label={t.month(month)}>
-        <div className={styles.tabs}><Link href={`/shop/sales?month=${addMonths(month, -1)}`}>{t.previous}</Link><Link href={`/shop/sales?month=${addMonths(month, 1)}`}>{t.next}</Link></div>
+        <div className={styles.tabs}><Link href={`/admin/sales?month=${addMonths(month, -1)}`}>{t.previous}</Link><Link href={`/admin/sales?month=${addMonths(month, 1)}`}>{t.next}</Link></div>
       </nav>
       <ul className={styles.counts}>
         <li><span>{t.month(month)} {t.total}</span><b>{yen(sales.reduce((sum, s) => sum + s.amount, 0))}</b></li>

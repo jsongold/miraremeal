@@ -38,7 +38,7 @@ export default async function MyPage() {
           {email ? (
             <>
               <div className={styles.row}><span className={styles.email}>{email}</span></div>
-              {runsShop && <Link className={styles.row} href="/shop">{shopText.title}<Icon name="next" /></Link>}
+              {runsShop && <Link className={styles.row} href="/admin">{shopText.title}<Icon name="next" /></Link>}
               {isOperator && <Link className={styles.row} href="/operator">{operatorText.title}<Icon name="next" /></Link>}
               <LogOutButton className={styles.row} />
             </>

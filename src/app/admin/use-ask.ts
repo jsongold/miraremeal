@@ -8,7 +8,7 @@ import { shopText } from "@/lib/i18n/shop-ja";
 const t = shopText.form;
 const FIELDS: Record<string, string> = { ...t.nutrients, ...shopText.fields, homeMinutes: t.homeMinutes, consumeHours: t.consumeHours };
 /** Where to go when the login has run out */
-const GO: Record<string, string> = { login: "/login", notShop: "/me", notOperator: "/me", secondStep: "/shop/verify" };
+const GO: Record<string, string> = { login: "/login", notShop: "/me", notOperator: "/me", secondStep: "/admin/verify" };
 
 /** The words for what the API said. labels are the names of the fields on the screen */
 function wordsFor(error: unknown, labels: Record<string, string>): string {

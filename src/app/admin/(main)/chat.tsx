@@ -84,7 +84,7 @@ export function Chat() {
                 <div className={styles.reply}>
                   <p>{t.drafts(entry.reply.drafts.length)}</p>
                   <ul>{entry.reply.drafts.map(({ id, name }) => (
-                    <li key={id}><b>{name}</b><br /><Link href={`/shop/dishes/${id}`}>{t.open}</Link></li>
+                    <li key={id}><b>{name}</b><br /><Link href={`/admin/dishes/${id}`}>{t.open}</Link></li>
                   ))}</ul>
                 </div>
               )}

@@ -5,7 +5,7 @@ Reserve a week of meals from nearby shops at once, in Japanese or English. Payme
 | Who | Where | What they do |
 |---|---|---|
 | Buyers | `/` | Search, plan a week, order, pick up with a code, pass a dish on. They sign up at their first order |
-| Shops | `/shop` | Register dishes by chat, choose the days, hand over, refund, see sales |
+| Shops | `/admin` | Register dishes by chat, choose the days, hand over, refund, see sales |
 | Operators | `/operator` | Stop sales in an emergency, approve refunds, answer shops |
 
 ## Run

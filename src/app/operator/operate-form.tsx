@@ -3,8 +3,8 @@
 import type { Key } from "@/api/call";
 import { send } from "@/api/client";
 import { operatorText as t } from "@/lib/i18n/operator-ja";
-import shop from "../shop/shop.module.css";
-import { useAsk } from "../shop/use-ask";
+import shop from "../admin/shop.module.css";
+import { useAsk } from "../admin/use-ask";
 
 const WORDS = { invalid: t.wrong, gone: t.gone, own: t.money.own, nothing: t.payouts.nothing };
 
