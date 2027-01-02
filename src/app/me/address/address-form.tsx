@@ -6,6 +6,7 @@ import { ApiError } from "@/api/call";
 import { send } from "@/api/client";
 import { ADDRESS_FIELDS, ADDRESS_MAX, type Address, type AddressField } from "@/lib/address-fields";
 import { useMessages } from "@/lib/i18n/client";
+import { loginPath } from "@/lib/next-path";
 import styles from "@/app/login/login.module.css";
 
 type AddressState = { values: Address; wrong: AddressField[]; failed: boolean };
@@ -28,7 +29,7 @@ export function AddressForm({ address, plan }: { address: Address | null; plan: 
       if (wrong.length > 0) return { values, wrong, failed: false };
     } catch (error) {
       if (!(error instanceof ApiError && error.code === "login")) return { values, wrong: [], failed: true };
-      router.push(plan ? `/login?plan=${plan}` : "/login");
+      router.push(plan ? `/login?plan=${plan}` : loginPath("/me/address"));
       return { ...before, values };
     }
     router.push(plan ? `/checkout/${plan}` : "/me");

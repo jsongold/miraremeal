@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 import { db } from "./db";
 import { isId } from "./ids";
+import { pagePath } from "./next-path";
 import { movePlan } from "./proposals";
 import { completeLink, type SendError, sendLink } from "./supabase-login";
 import type { User } from "./types";
@@ -14,8 +15,8 @@ import type { User } from "./types";
 const SESSION_COOKIE = "session";
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const VERIFIER_COOKIE = "login-verifier";
-/** The plan to review after signing up */
-const PLAN_COOKIE = "login-plan";
+/** What to open after the email link: the ID of a plan to review, or a page */
+const NEXT_COOKIE = "login-next";
 const VERIFIER_SECONDS = 60 * 60;
 
 export function isDevLogin(): boolean {
@@ -132,10 +133,10 @@ function siteUrl(): string {
 
 /**
  * Emails a login link. The temporary login skips the email and logs in right away.
- * planId is the plan of someone who signs up while ordering
+ * planId is the plan of someone who signs up while ordering, and next the page to return to
  */
 export async function requestLogin(
-  email: string, planId: string | null = null,
+  email: string, planId: string | null = null, next: string | null = null,
 ): Promise<"signedIn" | "sent" | SendError> {
   if (isDevLogin()) {
     await startSession(email, planId);
@@ -145,24 +146,28 @@ export async function requestLogin(
   if ("error" in result) return result.error;
   const jar = await cookies();
   jar.set(VERIFIER_COOKIE, result.verifier, cookieOptions(VERIFIER_SECONDS));
-  if (planId) jar.set(PLAN_COOKIE, planId, cookieOptions(VERIFIER_SECONDS));
-  else jar.delete(PLAN_COOKIE);
+  const after = planId ?? next;
+  if (after) jar.set(NEXT_COOKIE, after, cookieOptions(VERIFIER_SECONDS));
+  else jar.delete(NEXT_COOKIE);
   return "sent";
 }
 
-/** Logs in someone who came back from the email link. Returns null unless it is the browser that asked for the link */
-export async function finishLogin(code: string): Promise<{ planId: string | null } | null> {
+/**
+ * Logs in someone who came back from the email link. done is false unless it is the browser that asked for the link.
+ * plan or next is what they wanted to open. Users can change these, so the one who uses them checks them
+ */
+export async function finishLogin(code: string | null): Promise<{ done: boolean; plan: string | null; next: string | null }> {
   const jar = await cookies();
   const verifier = jar.get(VERIFIER_COOKIE)?.value;
-  const email = verifier ? await completeLink(code, verifier) : null;
-  if (!email) return null;
-  // Users can change this value, so only accept the shape of an ID. Ownership is checked where it is used
-  const stored = jar.get(PLAN_COOKIE)?.value;
-  const planId = isId(stored) ? stored : null;
-  await startSession(email, planId);
+  const stored = jar.get(NEXT_COOKIE)?.value;
+  const plan = isId(stored) ? stored : null;
+  const wanted = { plan, next: pagePath(stored) };
+  const email = code && verifier ? await completeLink(code, verifier) : null;
+  if (!email) return { done: false, ...wanted };
+  await startSession(email, plan);
   jar.delete(VERIFIER_COOKIE);
-  jar.delete(PLAN_COOKIE);
-  return { planId };
+  jar.delete(NEXT_COOKIE);
+  return { done: true, ...wanted };
 }
 
 export async function signOut(): Promise<void> {

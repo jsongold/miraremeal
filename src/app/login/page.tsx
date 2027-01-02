@@ -7,6 +7,7 @@ import { BackToMe } from "@/components/back-to-me";
 import { MealImage } from "@/components/cards/meal-row";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { isId } from "@/lib/ids";
+import { afterLogin, pagePath } from "@/lib/next-path";
 import { LoginForm } from "./login-form";
 import styles from "./login.module.css";
 
@@ -21,10 +22,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const [{ email, isDevLogin }, messages, params] = await Promise.all([read("GET /session"), getMessages(), searchParams]);
   const planId = isId(params.plan) ? params.plan : null;
-  if (email) redirect(planId ? `/checkout/${planId}` : "/me");
+  const next = pagePath(params.next);
+  if (email) redirect(afterLogin({ plan: planId, next }));
   const m = messages.login;
   const plan = planId ? await read("GET /plans/:id", { params: { id: planId }, query: { locale: await getLocale() } }) : null;
-  const form = <LoginForm linkFailed={params.error === "link"} plan={planId} />;
+  const form = <LoginForm linkFailed={params.error === "link"} plan={planId} next={next} />;
   const notes = (
     <>
       <p className="muted">{m.returning}</p>

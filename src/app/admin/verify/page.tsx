@@ -3,15 +3,17 @@ import { redirect } from "next/navigation";
 import { create } from "qrcode";
 import { read } from "@/api/page";
 import { shopText } from "@/lib/i18n/shop-ja";
+import { pagePath } from "@/lib/next-path";
 import { QrCode } from "@/components/qr-code";
 import styles from "../shop.module.css";
 import { VerifyForm } from "./verify-form";
 
 export const metadata: Metadata = { title: shopText.verify.title };
 
-export default async function VerifyPage() {
-  const step = await read("GET /second-step");
-  if (step.passed) redirect(step.home);
+export default async function VerifyPage({ searchParams }: PageProps<"/admin/verify">) {
+  const [step, params] = await Promise.all([read("GET /second-step"), searchParams]);
+  const next = pagePath(params.next) ?? step.home;
+  if (step.passed) redirect(next);
   const { setup, devCode } = step;
   const t = shopText.verify;
   return (
@@ -24,7 +26,7 @@ export default async function VerifyPage() {
           <p className="muted">{t.manual}<br /><code>{setup.key}</code></p>
         </>
       )}
-      <VerifyForm />
+      <VerifyForm next={next} />
       {devCode && <p className="muted">{t.dev(devCode)}</p>}
     </main>
   );

@@ -5,24 +5,25 @@ import { useActionState } from "react";
 import { ApiError } from "@/api/call";
 import { send } from "@/api/client";
 import { useMessages } from "@/lib/i18n/client";
+import { afterLogin } from "@/lib/next-path";
 import styles from "./login.module.css";
 
 const ERRORS = ["emailMissing", "emailInvalid", "linkInvalid", "rateLimited", "notAllowed", "sendFailed"] as const;
 type LoginState = { email: string; sent: boolean; error: (typeof ERRORS)[number] | null };
 
-export function LoginForm({ linkFailed, plan }: { linkFailed: boolean; plan: string | null }) {
+export function LoginForm({ linkFailed, plan, next }: { linkFailed: boolean; plan: string | null; next: string | null }) {
   const m = useMessages().login;
   const router = useRouter();
   async function login(_: LoginState, form: FormData): Promise<LoginState> {
     const email = String(form.get("email") ?? "").trim();
     try {
-      const { signedIn } = await send("POST /login", { body: { email, planId: plan } });
+      const { signedIn } = await send("POST /login", { body: { email, planId: plan, next } });
       if (!signedIn) return { email, sent: true, error: null };
     } catch (thrown) {
       const code = thrown instanceof ApiError ? thrown.code : "";
       return { email, sent: false, error: ERRORS.find((error) => error === code) ?? "sendFailed" };
     }
-    router.push(plan ? `/checkout/${plan}` : "/me");
+    router.push(afterLogin({ plan, next }));
     router.refresh();
     return { email, sent: false, error: null };
   }

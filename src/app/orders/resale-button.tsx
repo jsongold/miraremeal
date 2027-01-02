@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { ApiError } from "@/api/call";
 import { send } from "@/api/client";
 import { useMessages } from "@/lib/i18n/client";
+import { loginPath } from "@/lib/next-path";
 import { creditOf } from "@/lib/payments/fee";
 import type { ResaleFailure } from "@/lib/resale";
 
@@ -20,7 +21,7 @@ export function ResaleButton({ rightId, price, onSale }: { rightId: string; pric
       setFailure((await send("POST /rights/:id/resale", { params: { id: rightId }, body: { offer } })).failure);
       router.refresh();
     } catch (error) {
-      if (error instanceof ApiError && error.code === "login") { router.push("/login"); return; }
+      if (error instanceof ApiError && error.code === "login") { router.push(loginPath(location.pathname + location.search)); return; }
       setFailure("failed");
     }
     setAsking(false);

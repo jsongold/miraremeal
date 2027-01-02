@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { ApiError } from "@/api/call";
 import { send } from "@/api/client";
 import { useMessages } from "@/lib/i18n/client";
+import { loginPath } from "@/lib/next-path";
 import type { Outcome } from "@/lib/payments/gateway";
 import styles from "./checkout.module.css";
 
@@ -26,7 +27,7 @@ export function PayButton({ item, total, label, isMock, canChoose }: {
       router.push(`/checkout/result/${orderId}`);
     } catch (problem) {
       const code = problem instanceof ApiError ? problem.code : "failed";
-      if (code === "login") { router.push("planId" in item ? `/login?plan=${item.planId}` : "/login"); return; }
+      if (code === "login") { router.push("planId" in item ? `/login?plan=${item.planId}` : loginPath(location.pathname)); return; }
       const known = code === "changed" || code === "soldOut";
       setError(m.payFailures[known ? code : "failed"]);
       if (known) router.refresh();

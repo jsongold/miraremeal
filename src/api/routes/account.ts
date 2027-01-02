@@ -5,6 +5,7 @@ import { isDevLogin, requestLogin, signOut } from "@/lib/auth";
 import { amountsOf } from "@/lib/budget";
 import { DEFAULT_LOCALE } from "@/lib/i18n/locales";
 import { isId } from "@/lib/ids";
+import { pagePath } from "@/lib/next-path";
 import { listLevels } from "@/lib/offers";
 import { isOperator } from "@/lib/operator";
 import { parsePreferences } from "@/lib/parse-preferences";
@@ -22,12 +23,12 @@ const ids = <T,>(list: { id: T }[]) => list.map(({ id }) => id);
 export const accountRoutes = {
   /** Also answers people who have to sign up before anything else */
   "GET /session": route("visitor", async ({ user }) => ({ email: user?.email ?? null, isDevLogin: isDevLogin() })),
-  /** signedIn is false when an email was sent. planId is the plan of someone who signs up while ordering */
+  /** signedIn is false when an email was sent. planId is the plan of someone who signs up while ordering, and next the page to return to */
   "POST /login": route("anyone", async ({ body }) => {
     const email = typeof body.email === "string" ? body.email.trim() : "";
     if (!email) throw new Refused(400, "emailMissing");
     if (email.length > 254 || !EMAIL.test(email)) throw new Refused(400, "emailInvalid");
-    const result = await requestLogin(email, isId(body.planId) ? body.planId : null);
+    const result = await requestLogin(email, isId(body.planId) ? body.planId : null, pagePath(body.next));
     if (result !== "signedIn" && result !== "sent") throw new Refused(409, result);
     return { signedIn: result === "signedIn" };
   }),

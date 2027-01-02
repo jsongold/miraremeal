@@ -4,11 +4,12 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ApiError } from "@/api/call";
 import { shopText } from "@/lib/i18n/shop-ja";
+import { loginPath, verifyPath } from "@/lib/next-path";
 
 const t = shopText.form;
 const FIELDS: Record<string, string> = { ...t.nutrients, ...shopText.fields, homeMinutes: t.homeMinutes, consumeHours: t.consumeHours };
-/** Where to go when the login has run out */
-const GO: Record<string, string> = { login: "/login", notShop: "/me", notOperator: "/me", secondStep: "/admin/verify" };
+/** Where to go when the login has run out. Both lead back to the same page */
+const GO: Record<string, (page: string) => string> = { login: loginPath, secondStep: verifyPath };
 
 /** The words for what the API said. labels are the names of the fields on the screen */
 function wordsFor(error: unknown, labels: Record<string, string>): string {
@@ -42,7 +43,7 @@ export function useAsk(labels = FIELDS, words: Record<string, string> = {}) {
       router.refresh();
     } catch (error) {
       const go = error instanceof ApiError ? GO[error.code] : undefined;
-      if (go) router.push(go); else setResult({ ok: false, message: (error instanceof ApiError && words[error.code]) || wordsFor(error, labels) });
+      if (go) router.push(go(location.pathname + location.search)); else setResult({ ok: false, message: (error instanceof ApiError && words[error.code]) || wordsFor(error, labels) });
     }
   });
   return { ask, pending, result, setResult };
