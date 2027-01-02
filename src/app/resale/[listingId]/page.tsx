@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { allergensPath } from "@/app/me/allergens/path";
-import { payListing } from "@/app/checkout/pay-actions";
 import { PayButton } from "@/app/checkout/pay-button";
 import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
@@ -70,7 +69,7 @@ export default async function ResaleItemPage({ params }: PageProps<"/resale/[lis
       </main>
       {listing && !needsAddress && (
         <footer className={styles.footer}>
-          <PayButton action={payListing.bind(null, listing.id, listing.price)} label={m.checkout.pay(m.yen(listing.price))}
+          <PayButton item={{ listingId: listing.id }} total={listing.price} label={m.checkout.pay(m.yen(listing.price))}
             isMock={gateway().isMock} canChoose={gateway().isMock && isDevLogin()} />
         </footer>
       )}

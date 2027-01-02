@@ -37,6 +37,8 @@ it("moves a dish to the next person only when they have paid, with a new code", 
 
   const waiting = await t.place.buyListing(b, a.listingId, a.total, "pending");
   if ("error" in waiting) throw new Error(waiting.error);
+  // An app that lost the answer asks again, and gets the same order
+  expect(await t.place.buyListing(b, a.listingId, a.total)).toEqual(waiting);
   // While someone pays, nobody else can buy it, and it cannot be taken back
   expect(await t.place.buyListing(await t.addBuyer(), a.listingId, a.total)).toEqual({ error: "soldOut" });
   expect(await resale.withdraw(a.userId, a.rightId)).toBe("busy");

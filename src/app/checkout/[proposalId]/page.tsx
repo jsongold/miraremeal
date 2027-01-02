@@ -18,7 +18,6 @@ import { getPreferences, getTaps, listAllergens } from "@/lib/preferences";
 import { isMeal } from "@/lib/planner";
 import { findReplacements, getCurrentPlan, getNewestId } from "@/lib/proposals";
 import { getCheckoutSettings, isResaleOn } from "@/lib/settings";
-import { pay } from "../pay-actions";
 import { PayButton } from "../pay-button";
 import { ReplaceButton } from "../replace-button";
 import { RepriceButton } from "../reprice-button";
@@ -175,7 +174,7 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
         {status === "changed" && <RepriceButton proposalId={proposalId} />}
         {status === "address" && <Link className="button" href={`/me/address?plan=${proposalId}`}>{m.address.enter}</Link>}
         {status === "ready" && (
-          <PayButton action={pay.bind(null, proposalId, review.total)} label={m.checkout.pay(m.yen(review.total))}
+          <PayButton item={{ planId: proposalId }} total={review.total} label={m.checkout.pay(m.yen(review.total))}
             isMock={gateway().isMock} canChoose={gateway().isMock && isDevLogin()} />
         )}
       </footer>

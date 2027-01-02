@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { read } from "@/api/page";
 import { PickupCard } from "@/components/pickup-card";
-import { getShared } from "@/lib/handover";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import checkout from "../../checkout/checkout.module.css";
 
@@ -13,7 +12,6 @@ export async function generateMetadata(): Promise<Metadata> {
 /** For someone who picks a dish up for the buyer. Works without logging in */
 export default async function SharedPickupPage({ params }: PageProps<"/r/[token]">) {
   const [{ token }, locale, m] = await Promise.all([params, getLocale(), getMessages()]);
-  const pickup = await getShared(token, locale);
-  if (!pickup) notFound();
+  const pickup = await read("GET /pickups/:token", { params: { token }, query: { locale } });
   return <main className={checkout.page}><h1>{m.orders.pickup.title}</h1><PickupCard pickup={pickup} m={m} locale={locale} /></main>;
 }

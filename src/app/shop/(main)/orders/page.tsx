@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { jstDate } from "@/lib/dates";
+import type { Answer } from "@/api/call";
+import { read } from "@/api/page";
 import { ja } from "@/lib/i18n/ja";
 import { shopText } from "@/lib/i18n/shop-ja";
-import { listAllergens } from "@/lib/preferences";
-import { requireShop } from "@/lib/shop";
-import { countNewOrders, listShopOrders, type ShopOrder } from "@/lib/shop-orders";
 import styles from "../../shop.module.css";
 import { MarkSeen, MoveButton } from "./order-buttons";
 
+type ShopOrder = Answer<"GET /shop/orders">[number];
 const t = shopText.orders;
 export const metadata: Metadata = { title: t.title };
 
@@ -22,10 +21,10 @@ function Counts({ orders }: { orders: ShopOrder[] }) {
 }
 
 export default async function ShopOrdersPage({ searchParams }: PageProps<"/shop/orders">) {
-  const [{ providerId, userId }, { q }] = await Promise.all([requireShop(), searchParams]);
+  const { q } = await searchParams;
   const now = new Date();
   const word = typeof q === "string" ? q.normalize("NFKC").trim().toUpperCase() : "";
-  const [all, fresh, allergens] = await Promise.all([listShopOrders(providerId, jstDate(now)), countNewOrders(userId), listAllergens("ja")]);
+  const [all, { newOrders: fresh }, allergens] = await Promise.all([read("GET /shop/orders"), read("GET /shop"), read("GET /allergens")]);
   const names = new Map(allergens.map((a) => [a.id, a.name]));
   const shown = word ? all.filter((o) => o.number?.includes(word)) : all;
   return (
