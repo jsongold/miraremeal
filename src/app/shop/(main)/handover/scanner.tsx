@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import type { Answer } from "@/api/call";
+import { send } from "@/api/client";
 import { MealImage } from "@/components/cards/meal-row";
-import type { Found, Refusal } from "@/lib/handover";
 import { ja } from "@/lib/i18n/ja";
 import { shopText } from "@/lib/i18n/shop-ja";
 import type { Allergen } from "@/lib/types";
-import { give, lookUp } from "../../order-actions";
 import styles from "../../shop.module.css";
 
+type Found = Answer<"POST /shop/pickups/lookup">;
+type Refusal = Answer<"POST /shop/rights/:id/receive">["refusal"];
 const t = shopText.handover;
 /** Wide enough to read a code at arm's length, and small enough for a phone to keep up */
 const SCAN_WIDTH = 640;
@@ -55,8 +57,8 @@ function Camera({ onRead, onFail }: { onRead: (text: string) => void; onFail: ()
 export function Scanner({ allergens }: { allergens: Allergen[] }) {
   const [camera, setCamera] = useState(false);
   const [number, setNumber] = useState("");
-  const [found, setFound] = useState<Found | null>(null);
-  const [refusal, setRefusal] = useState<Refusal | "gone" | null>(null);
+  const [found, setFound] = useState<Found>(null);
+  const [refusal, setRefusal] = useState<Refusal>(null);
   const [given, setGiven] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, start] = useTransition();
@@ -64,7 +66,7 @@ export function Scanner({ allergens }: { allergens: Allergen[] }) {
     setCamera(false);
     start(async () => {
       try {
-        const result = await lookUp(text);
+        const result = await send("POST /shop/pickups/lookup", { body: { code: text } });
         setFound(result); setRefusal(result?.refusal ?? null); setGiven(false); setMessage(result ? "" : t.notFound);
       } catch { setMessage(shopText.failed); }
     });
@@ -86,7 +88,7 @@ export function Scanner({ allergens }: { allergens: Allergen[] }) {
           <>
             <button className={styles.dark} disabled={pending} onClick={() => start(async () => {
               try {
-                const problem = await give(found.rightId);
+                const { refusal: problem } = await send("POST /shop/rights/:id/receive", { params: { id: found.rightId } });
                 setRefusal(problem); setGiven(problem === null); setMessage("");
               } catch { setMessage(shopText.failed); }
             })}>{t.give}</button>

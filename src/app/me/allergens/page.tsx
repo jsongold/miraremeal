@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
+import { getChoices, getMe } from "@/app/load";
 import { BackButton } from "@/components/back-button";
 import { getMessages } from "@/lib/i18n/server";
 import styles from "../me.module.css";
 import { AllergenPicker } from "./allergen-picker";
-import { loadAllergens } from "./load";
 import { readNext } from "./path";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -12,11 +12,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** The full page, when opened directly. From inside the app it slides up in a sheet instead */
 export default async function AllergensPage({ searchParams }: PageProps<"/me/allergens">) {
-  const [loaded, { next }] = await Promise.all([loadAllergens(), searchParams]);
+  const [{ prefs, allergensAnswered }, { allergens }, { next }] = await Promise.all([getMe(), getChoices(), searchParams]);
   return (
     <main className={styles.page}>
       <BackButton fallback="/me" />
-      <AllergenPicker {...loaded} next={readNext(next)} />
+      <AllergenPicker allergens={allergens} excluded={prefs.excludedAllergens} answered={allergensAnswered} next={readNext(next)} />
     </main>
   );
 }

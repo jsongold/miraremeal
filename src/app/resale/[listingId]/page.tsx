@@ -1,19 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
+import { read } from "@/api/page";
 import { allergensPath } from "@/app/me/allergens/path";
-import { payListing } from "@/app/checkout/pay-actions";
 import { PayButton } from "@/app/checkout/pay-button";
 import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
-import { getAddress } from "@/lib/addresses";
-import { getUser, isDevLogin } from "@/lib/auth";
 import { getLocale, getMessages } from "@/lib/i18n/server";
-import { isId } from "@/lib/ids";
-import { gateway } from "@/lib/payments/gateway";
-import { getPreferences, getTaps, listAllergens } from "@/lib/preferences";
-import { listListings } from "@/lib/resale";
-import { isResaleOn } from "@/lib/settings";
 import styles from "../../checkout/checkout.module.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -22,15 +15,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** Review of one dish from resale */
 export default async function ResaleItemPage({ params }: PageProps<"/resale/[listingId]">) {
-  const [{ listingId }, user, locale, m] = await Promise.all([params, getUser(), getLocale(), getMessages()]);
-  if (!user?.email) redirect("/login");
-  if (!isId(listingId) || !(await isResaleOn())) notFound();
-  const prefs = await getPreferences(user.id);
-  // The allergens are always answered before paying, as in the order review
-  if (!prefs || !(await getTaps(user.id)).allergensAnswered) redirect(allergensPath(`/resale/${listingId}`));
-  const [[listing], address, allergens] = await Promise.all([
-    listListings(user.id, prefs, locale, listingId), getAddress(user.id), listAllergens(locale),
-  ]);
+  const [{ listingId }, locale, m] = await Promise.all([params, getLocale(), getMessages()]);
+  const [item, allergens] = await Promise.all([read("GET /resale/:id", { params: { id: listingId }, query: { locale } }), read("GET /allergens", { query: { locale } })]);
+  if (!item.allergensAnswered) redirect(allergensPath(`/resale/${listingId}`));
+  const { listing, address, isMock, canChoose } = item;
   const names = new Map(allergens.map(({ id, name }) => [id, name]));
   const needsAddress = listing?.method === "delivery" && !address;
   return (
@@ -70,8 +58,8 @@ export default async function ResaleItemPage({ params }: PageProps<"/resale/[lis
       </main>
       {listing && !needsAddress && (
         <footer className={styles.footer}>
-          <PayButton action={payListing.bind(null, listing.id, listing.price)} label={m.checkout.pay(m.yen(listing.price))}
-            isMock={gateway().isMock} canChoose={gateway().isMock && isDevLogin()} />
+          <PayButton item={{ listingId: listing.id }} total={listing.price} label={m.checkout.pay(m.yen(listing.price))}
+            isMock={isMock} canChoose={canChoose} />
         </footer>
       )}
     </>

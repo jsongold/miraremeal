@@ -1,24 +1,24 @@
 import { create } from "qrcode";
+import type { Answer } from "@/api/call";
+import { read } from "@/api/page";
 import { MealImage } from "@/components/cards/meal-row";
 import { QrCode } from "@/components/qr-code";
-import { type Pickup, qrPath } from "@/lib/handover";
 import type { Messages } from "@/lib/i18n/messages";
 import { getOrigin } from "@/lib/origin";
-import { listAllergens } from "@/lib/preferences";
 import type { Locale } from "@/lib/i18n/locales";
 import styles from "./pickup-card.module.css";
 
 /** The code and what is needed to pick a dish up and eat it safely. Shown to the buyer, and to those with the link */
-export async function PickupCard({ pickup, m, locale }: { pickup: Pickup; m: Messages; locale: Locale }) {
+export async function PickupCard({ pickup, m, locale }: { pickup: Answer<"GET /pickups/:token">; m: Messages; locale: Locale }) {
   const t = m.orders.pickup;
-  const names = new Map((await listAllergens(locale)).map((a) => [a.id, a.name]));
+  const names = new Map((await read("GET /allergens", { query: { locale } })).map((a) => [a.id, a.name]));
   const usable = pickup.status === "valid";
   return (
     <section className={styles.card}>
       {usable ? (
         <>
           <p>{t.show}</p>
-          <QrCode qr={create(`${await getOrigin()}${qrPath(pickup.token)}`, { errorCorrectionLevel: "M" })} label={t.title} size={240} />
+          <QrCode qr={create(`${await getOrigin()}${pickup.sharePath}`, { errorCorrectionLevel: "M" })} label={t.title} size={240} />
           <p className={styles.number}><span>{t.number}</span><b>{pickup.number}</b></p>
         </>
       ) : <p role="status"><b>{t.states[pickup.status]}</b></p>}

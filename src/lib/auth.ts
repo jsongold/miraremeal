@@ -24,6 +24,14 @@ export function isDevLogin(): boolean {
   return true;
 }
 
+/** Whether a program sent BATCH_SECRET. Local development needs no secret, and without one nobody gets in elsewhere */
+export function isProgram(authorization: string | null): boolean {
+  const secret = process.env.BATCH_SECRET;
+  if (!secret) return isDevLogin();
+  const [given, wanted] = [Buffer.from(authorization ?? ""), Buffer.from(`Bearer ${secret}`)];
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
+
 // Guests and members are signed differently, so a guest cookie cannot be used to log in as the member after signup
 // "shop" is for the cookie that says a member has also passed the second step
 type SessionKind = "guest" | "member" | "shop";
@@ -46,8 +54,8 @@ function verify(value: string, kinds: readonly SessionKind[] = ["member", "guest
   return null;
 }
 
-async function readUser(): Promise<User | null> {
-  const value = (await cookies()).get(SESSION_COOKIE)?.value;
+async function readUser(value?: string): Promise<User | null> {
+  value ??= (await cookies()).get(SESSION_COOKIE)?.value;
   const session = value ? verify(value) : null;
   if (!session) return null;
   const [user] = await db()<User[]>`select id, email from profiles where id = ${session.userId}`;
@@ -56,7 +64,14 @@ async function readUser(): Promise<User | null> {
 }
 
 /** The current user, including guests who have not signed up */
-export const getUser = cache(readUser);
+export const getUser = cache(() => readUser());
+
+/** Who sent a request, from its Cookie header. Used by the API */
+export async function readSession(header: string): Promise<{ user: User; passedSecondStep: boolean } | null> {
+  const jar = new Map(header.split(";").map((part) => part.trim().split("=", 2) as [string, string]));
+  const user = await readUser(jar.get(SESSION_COOKIE) ?? "");
+  return user && { user, passedSecondStep: verify(jar.get(SHOP_COOKIE) ?? "", ["shop"])?.userId === user.id };
+}
 
 function cookieOptions(maxAge: number) {
   // The link is opened from an email, so a strict cookie would not be sent
@@ -75,11 +90,6 @@ const SHOP_SECONDS = 60 * 60 * 12;
 export async function rememberSecondStep(userId: string): Promise<void> {
   const expires = String(Math.floor(Date.now() / 1000) + SHOP_SECONDS);
   (await cookies()).set(SHOP_COOKIE, `${userId}.${expires}.${sign(userId, expires, "shop")}`, cookieOptions(SHOP_SECONDS));
-}
-
-export async function passedSecondStep(userId: string): Promise<boolean> {
-  const value = (await cookies()).get(SHOP_COOKIE)?.value;
-  return value !== undefined && verify(value, ["shop"])?.userId === userId;
 }
 
 /** Creates a guest, so that preferences and the chat stay in this browser until signup */

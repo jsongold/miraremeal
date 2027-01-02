@@ -1,24 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { isId } from "@/app/chat/ids";
+import { redirect } from "next/navigation";
+import { read } from "@/api/page";
+import { getChoices } from "@/app/load";
 import { allergensPath } from "@/app/me/allergens/path";
 import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
-import { getAddress } from "@/lib/addresses";
-import { getUser, isDevLogin } from "@/lib/auth";
-import { type Review, reviewPlan } from "@/lib/checkout";
-import { jstDate } from "@/lib/dates";
+import type { Review } from "@/lib/checkout";
 import type { Messages } from "@/lib/i18n/messages";
 import { getLocale, getMessages } from "@/lib/i18n/server";
-import { findOutOfArea } from "@/lib/offers";
-import { getRights } from "@/lib/orders";
-import { gateway } from "@/lib/payments/gateway";
-import { getPreferences, getTaps, listAllergens } from "@/lib/preferences";
-import { isMeal } from "@/lib/planner";
-import { findReplacements, getCurrentPlan, getNewestId } from "@/lib/proposals";
-import { getCheckoutSettings, isResaleOn } from "@/lib/settings";
-import { pay } from "../pay-actions";
 import { PayButton } from "../pay-button";
 import { ReplaceButton } from "../replace-button";
 import { RepriceButton } from "../reprice-button";
@@ -67,45 +57,30 @@ function Groups({ review, names, m }: { review: Review; names: Map<string, strin
 /** Order review */
 export default async function CheckoutPage({ params }: PageProps<"/checkout/[proposalId]">) {
   const { proposalId: opened } = await params;
-  if (!isId(opened)) notFound();
-  const [user, locale, m] = await Promise.all([getUser(), getLocale(), getMessages()]);
+  const [locale, m, { allergens }] = await Promise.all([getLocale(), getMessages(), getChoices()]);
   // A replaced meal makes a new version. The address keeps the one that was opened, and shows the newest
-  const proposalId = (user && (await getNewestId(user.id, opened))) ?? opened;
-  // Ordering needs signup in every setting
-  if (!user?.email) redirect(`/login?plan=${proposalId}`);
-  const now = new Date();
-  const [plan, prefs] = await Promise.all([getCurrentPlan(user.id, proposalId, locale), getPreferences(user.id)]);
-  const back = (href: string) => (
+  const found = await read("GET /plans/:id/review", { params: { id: opened }, query: { locale } });
+  const { planId: proposalId, stop } = found;
+  if (stop === "login") redirect(`/login?plan=${proposalId}`);
+  if (stop === "allergens") redirect(allergensPath(`/checkout/${proposalId}`));
+  const back = (href: string, count?: number) => (
     <header className={styles.top}>
       <Link href={href} aria-label={m.checkout.back}><Icon name="back" /></Link><h1>{m.checkout.title}</h1>
-      {plan && <span>{m.checkout.count(plan.meals.flatMap((meal) => meal.dishes).length)}</span>}
+      {count !== undefined && <span>{m.checkout.count(count)}</span>}
     </header>
   );
-  // The allergens are always answered before the review, even when nothing is left out
-  if (plan && !(await getTaps(user.id)).allergensAnswered) redirect(allergensPath(`/checkout/${proposalId}`));
-  // Without preferences the allergens cannot be checked, so stop here
-  if (!plan || !prefs) {
+  if (stop) {
     return (
       <>
         {back("/orders")}
         <main className={styles.page}>
-          <p>{plan ? m.checkout.noPreferences : m.checkout.stale}</p>
+          <p>{m.checkout[stop]}</p>
           <Link className="button" href="/orders">{m.checkout.toOrders}</Link>
         </main>
       </>
     );
   }
-
-  const offerIds = plan.meals.flatMap((meal) => meal.dishes.map((d) => d.id));
-  const [outOfArea, rights, address, allergens, { creditDays }, resale] = await Promise.all([
-    findOutOfArea(offerIds, prefs.areaId), getRights(user.id, jstDate(now), null, locale), getAddress(user.id),
-    listAllergens(locale), getCheckoutSettings(), isResaleOn(),
-  ]);
-  const review = reviewPlan(plan, { ...prefs, outOfArea, rights, now });
-  // A day with more dishes than a meal is changed in Orders
-  const wrong = plan.meals.filter((meal) => isMeal(meal.dishes) &&
-    review.groups.some((g) => g.lines.some((l) => l.problem !== null && l.date === meal.date)));
-  const replacements = await findReplacements(prefs, plan, wrong.map((meal) => meal.date), locale, now);
+  const { plan, review, wrong, address, creditDays, resale, isMock, canChoose } = found;
   const names = new Map(allergens.map(({ id, name }) => [id, name]));
   const from = plan.conditions.draft ? "/orders" : `/chat#${plan.groupId}`;
   const status = review.blocked || plan.meals.length === 0 ? "blocked"
@@ -115,15 +90,14 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
 
   return (
     <>
-      {back(from)}
+      {back(from, plan.meals.flatMap((meal) => meal.dishes).length)}
       <main className={styles.page}>
         {status === "blocked" && <p className={styles.warning} role="status">{m.checkout.blocked}</p>}
         {wrong.length > 0 && (
           <section className="card">
             <h2 className={styles.head}>{m.checkout.replacements}</h2>
             <ul className={styles.rows}>
-              {wrong.map(({ date }) => {
-                const other = replacements.find((r) => r.date === date);
+              {wrong.map(({ date, other }) => {
                 const name = other ? m.list(other.dishes.map((d) => d.name)) : "";
                 return (
                   <li key={date} className={styles.replacement}>
@@ -175,8 +149,8 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
         {status === "changed" && <RepriceButton proposalId={proposalId} />}
         {status === "address" && <Link className="button" href={`/me/address?plan=${proposalId}`}>{m.address.enter}</Link>}
         {status === "ready" && (
-          <PayButton action={pay.bind(null, proposalId, review.total)} label={m.checkout.pay(m.yen(review.total))}
-            isMock={gateway().isMock} canChoose={gateway().isMock && isDevLogin()} />
+          <PayButton item={{ planId: proposalId }} total={review.total} label={m.checkout.pay(m.yen(review.total))}
+            isMock={isMock} canChoose={canChoose} />
         )}
       </footer>
     </>

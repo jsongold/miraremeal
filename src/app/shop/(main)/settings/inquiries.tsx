@@ -1,21 +1,21 @@
 "use client";
 
-import { useActionState } from "react";
+import { send } from "@/api/client";
 import { ja } from "@/lib/i18n/ja";
 import { shopText } from "@/lib/i18n/shop-ja";
 import type { Inquiry } from "@/lib/inquiries";
-import type { Result } from "../../actions";
-import { ask } from "../../order-actions";
 import styles from "../../shop.module.css";
+import { useAsk } from "../../use-ask";
 
 const t = shopText.inquiries;
 
 export function Inquiries({ inquiries }: { inquiries: Inquiry[] }) {
-  const [result, action, pending] = useActionState<Result | null, FormData>(ask, null);
+  const { ask, pending, result } = useAsk(t as never);
+  const post = (form: FormData) => ask(async () => { await send("POST /shop/inquiries", { body: Object.fromEntries(form) }); return t.sent; });
   return (
     <section className={styles.day}>
       <h2>{t.title}</h2>
-      <form action={action} className={styles.form}>
+      <form action={post} className={styles.form}>
         <div className={styles.grid}>
           <label className={styles.field}>{t.kind}
             <select name="kind">{Object.entries(t.kinds).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>

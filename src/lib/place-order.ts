@@ -71,11 +71,13 @@ export async function placeOrder(
   return { orderId: held.orderId };
 }
 
-/** Buys a dish that someone else offers. Its holder changes only when the payment succeeds */
+/** Buys a dish that someone else offers. Its holder changes only when the payment succeeds. Repeating it returns the same order */
 export async function buyListing(
   userId: string, listingId: string, total: number, outcome?: Outcome,
 ): Promise<{ orderId: string } | { error: PlaceFailure }> {
   await dropAbandoned(userId);
+  const [own] = await db()<{ id: string }[]>`select id from orders where listing_id = ${listingId} and user_id = ${userId} and status <> 'failed'`;
+  if (own) return { orderId: own.id };
   const [prefs, taps, address] = await Promise.all([getPreferences(userId), getTaps(userId), getAddress(userId)]);
   if (!prefs || !taps.allergensAnswered || !(await isResaleOn())) return { error: "changed" };
   const [listing] = await listListings(userId, prefs, DEFAULT_LOCALE, listingId);

@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { jstDate } from "@/lib/dates";
+import { read } from "@/api/page";
 import { ja } from "@/lib/i18n/ja";
 import { shopText } from "@/lib/i18n/shop-ja";
-import { addMonths, parseMonth } from "@/lib/order-views";
-import { gateway } from "@/lib/payments/gateway";
-import { getResaleTerms, listDue, listPayouts, listSales, listShopListings } from "@/lib/sales";
-import { requireShop } from "@/lib/shop";
+import { addMonths } from "@/lib/order-views";
 import styles from "../../shop.module.css";
 import { ResaleTermsForm } from "./resale-terms";
 
@@ -15,21 +12,18 @@ const yen = shopText.yen;
 export const metadata: Metadata = { title: t.title };
 
 export default async function SalesPage({ searchParams }: PageProps<"/shop/sales">) {
-  const [{ providerId }, params] = await Promise.all([requireShop(), searchParams]);
-  const month = parseMonth(params.month, jstDate(new Date()));
-  const [sales, payouts, due, terms, listings] = await Promise.all([
-    listSales(providerId, month), listPayouts(providerId), listDue(providerId), getResaleTerms(providerId), listShopListings(providerId),
-  ]);
+  const { month: asked } = await searchParams;
+  const { month, sales, payouts, due, terms, listings, isMock } = await read("GET /shop/sales", { query: typeof asked === "string" ? { month: asked } : {} });
   return (
     <main className={styles.page}>
       <header className={styles.head}><h1>{t.title}</h1></header>
-      {gateway().isMock && <p className={styles.notice}>{t.mock}</p>}
+      {isMock && <p className={styles.notice}>{t.mock}</p>}
       <nav className={styles.tools} aria-label={t.month(month)}>
         <div className={styles.tabs}><Link href={`/shop/sales?month=${addMonths(month, -1)}`}>{t.previous}</Link><Link href={`/shop/sales?month=${addMonths(month, 1)}`}>{t.next}</Link></div>
       </nav>
       <ul className={styles.counts}>
         <li><span>{t.month(month)} {t.total}</span><b>{yen(sales.reduce((sum, s) => sum + s.amount, 0))}</b></li>
-        <li><span>{t.due}<br /><small className="muted">{t.dueNote}</small></span><b>{yen(Math.max(0, due[0]?.amount ?? 0))}</b></li>
+        <li><span>{t.due}<br /><small className="muted">{t.dueNote}</small></span><b>{yen(due)}</b></li>
       </ul>
       <section className={styles.day}>
         <h2>{t.lines}</h2>
