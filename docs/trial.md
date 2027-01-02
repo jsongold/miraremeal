@@ -7,8 +7,22 @@ No money moves in the app. The buyer pays with cash at the shop or by bank trans
 ## Before the trial
 
 1. Choose the shop. Finish its review and contract outside the app.
-2. If the production database still has the first version, check that its shops and dishes are only samples, take a backup, and empty them with `truncate providers, proposals, chat_messages cascade;`. This deletes them for good. The next step stops on old dishes, because migrations do not fill in data.
-3. Apply the files in `supabase/migrations/` to the production database, in order, then `supabase/data.sql`. Do not load `scripts/seed.sql`. Resale stays off without it.
+2. Take a backup of the production database. Check that it still has the first version, and that nobody needs what is in it:
+
+   ```sh
+   psql "$DATABASE_URL" -c "select to_regclass('efforts') is null as first_version" -c "select name from providers" -c "select user_id, count(*) from chat_messages group by 1" -c "select user_id, count(*) from proposals group by 1"
+   ```
+
+   Go on only if `first_version` is `t`, every shop is a sample, and the chats and meal plans of these members may be lost.
+3. Update the tables and load the lists and settings. This deletes all shops, dishes, chats and meal plans for good, and keeps members and their preferences. It leaves out the first migration, which is already there. If anything fails, nothing changes:
+
+   ```sh
+   (echo 'truncate chat_messages, proposal_lines, proposals, offers, deadline_rules, menus, providers;'
+    ls supabase/migrations/*.sql | tail -n +2 | xargs cat
+    cat supabase/data.sql) | psql "$DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f -
+   ```
+
+   Do not load `scripts/seed.sql`. Resale stays off without it.
 4. Set `CRON_SECRET` in Vercel. Without it the daily job does not run: no new days go on sale, and dishes that nobody came for do not expire.
 5. Leave `AUTH_MODE` at its production value. The dev login shows second-step codes on the screen.
 6. Add the shop with `scripts/add-shop.sql` and two operators with `scripts/add-operator.sql`.

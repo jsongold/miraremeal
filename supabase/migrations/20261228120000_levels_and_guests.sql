@@ -114,8 +114,9 @@ where d.pickup_end <= d.consume_by;
 -- Preferences --------------------------------------------------------------
 
 alter table preferences
-  -- Upper limit for work at home
-  add column max_effort text not null default 'heat' references efforts (id),
+  -- Upper limit for work at home. Rows from before are not checked, because efforts is filled only after the migrations
+  add column max_effort text not null default 'heat',
+  add foreign key (max_effort) references efforts (id) not valid,
   -- What to prioritize. Anything not listed is normal
   add column priorities text[] not null default '{}'
     check (priorities <@ array['price', 'quality', 'ease']),
