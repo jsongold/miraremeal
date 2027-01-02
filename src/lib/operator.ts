@@ -1,7 +1,4 @@
 import "server-only";
-import { redirect } from "next/navigation";
-import { cache } from "react";
-import { getUser, passedSecondStep } from "./auth";
 import { db } from "./db";
 import type { RightStatus } from "./order-views";
 import { post } from "./payments/ledger";
@@ -13,15 +10,6 @@ export async function isOperator(userId: string): Promise<boolean> {
   const rows = await db()`select from profiles where id = ${userId} and role = 'operator'`;
   return rows.length > 0;
 }
-
-/** Every operator screen and action starts here. Sends everyone else away */
-export const requireOperator = cache(async (): Promise<string> => {
-  const user = await getUser();
-  if (!user?.email) redirect("/login");
-  if (!(await isOperator(user.id))) redirect("/me");
-  if (!(await passedSecondStep(user.id))) redirect("/shop/verify");
-  return user.id;
-});
 
 // Emergency stops ----------------------------------------------------------
 

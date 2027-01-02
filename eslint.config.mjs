@@ -11,7 +11,7 @@ const config = [
     ignores: ["src/app/api/**"],
     rules: {
       "@typescript-eslint/no-restricted-imports": ["error", {
-        paths: ["place-order", "handover", "shop-orders", "rights", "payments/ledger", "dishes", "plans", "photos", "refunds"].map((name) => ({
+        paths: ["place-order", "handover", "shop-orders", "rights", "payments/ledger", "dishes", "plans", "photos", "refunds", "inquiries", "sales", "second-factor"].map((name) => ({
           name: `@/lib/${name}`, message: "Ask the API instead: read() from @/api/page, or send() from @/api/client.", allowTypeImports: true,
         })),
       }],

@@ -8,7 +8,7 @@ import { shopText } from "@/lib/i18n/shop-ja";
 const t = shopText.form;
 const FIELDS: Record<string, string> = { ...t.nutrients, ...shopText.fields, homeMinutes: t.homeMinutes, consumeHours: t.consumeHours };
 /** Where to go when the login has run out */
-const GO: Record<string, string> = { login: "/login", notShop: "/me", secondStep: "/shop/verify" };
+const GO: Record<string, string> = { login: "/login", notShop: "/me", notOperator: "/me", secondStep: "/shop/verify" };
 
 /** The words for what the API said. labels are the names of the fields on the screen */
 function wordsFor(error: unknown, labels: Record<string, string>): string {
@@ -28,8 +28,11 @@ function wordsFor(error: unknown, labels: Record<string, string>): string {
 }
 
 export type Result = { ok: boolean; message: string };
-/** Runs a request and shows the screen again with what changed. work returns what to say when it went well */
-export function useAsk(labels = FIELDS) {
+/**
+ * Runs a request and shows the screen again with what changed. work returns what to say when it went well.
+ * words has what to say for a code, where it is not the same as for dishes
+ */
+export function useAsk(labels = FIELDS, words: Record<string, string> = {}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [result, setResult] = useState<Result | null>(null);
@@ -39,7 +42,7 @@ export function useAsk(labels = FIELDS) {
       router.refresh();
     } catch (error) {
       const go = error instanceof ApiError ? GO[error.code] : undefined;
-      if (go) router.push(go); else setResult({ ok: false, message: wordsFor(error, labels) });
+      if (go) router.push(go); else setResult({ ok: false, message: (error instanceof ApiError && words[error.code]) || wordsFor(error, labels) });
     }
   });
   return { ask, pending, result, setResult };
