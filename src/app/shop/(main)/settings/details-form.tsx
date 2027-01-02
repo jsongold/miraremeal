@@ -1,17 +1,17 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { send } from "@/api/client";
 import { shopText } from "@/lib/i18n/shop-ja";
 import type { ShopDetails } from "@/lib/shop";
-import { type Result, saveDetails } from "../../actions";
 import styles from "../../shop.module.css";
+import { useAsk } from "../../use-ask";
 
 const t = shopText.settings;
 
 export function DetailsForm({ details }: { details: ShopDetails }) {
   const [values, setValues] = useState(() => Object.fromEntries(Object.entries(details).map(([k, v]) => [k, String(v ?? "")])) as Record<keyof ShopDetails, string>);
-  const [result, setResult] = useState<Result | null>(null);
-  const [pending, start] = useTransition();
+  const { ask, pending, result, setResult } = useAsk(t as never);
   const input = (name: keyof ShopDetails) => (
     <label className={styles.field}>{t[name]}
       <input name={name} value={values[name]} maxLength={200} onChange={(event) => setValues({ ...values, [name]: event.target.value })} /></label>
@@ -22,8 +22,7 @@ export function DetailsForm({ details }: { details: ShopDetails }) {
   return (
     <form className={styles.form} onSubmit={(event) => {
       event.preventDefault();
-      const form = new FormData(event.currentTarget);
-      start(async () => setResult(await saveDetails({ ok: true }, form).catch(() => ({ ok: false, message: shopText.failed }))));
+      ask(async () => { await send("POST /shop/details", { body: values }); return shopText.saved; });
     }}>
       <fieldset>{(["name", "address", "contact", "invoiceNumber"] as const).map((name) => <div key={name}>{input(name)}</div>)}</fieldset>
       <fieldset>

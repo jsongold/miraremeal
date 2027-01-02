@@ -92,11 +92,6 @@ export async function rememberSecondStep(userId: string): Promise<void> {
   (await cookies()).set(SHOP_COOKIE, `${userId}.${expires}.${sign(userId, expires, "shop")}`, cookieOptions(SHOP_SECONDS));
 }
 
-export async function passedSecondStep(userId: string): Promise<boolean> {
-  const value = (await cookies()).get(SHOP_COOKIE)?.value;
-  return value !== undefined && verify(value, ["shop"])?.userId === userId;
-}
-
 /** Creates a guest, so that preferences and the chat stay in this browser until signup */
 export async function startGuest(): Promise<User> {
   const [user] = await db()<User[]>`insert into profiles default values returning id, email`;

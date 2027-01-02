@@ -6,7 +6,7 @@ import { type Dish, type DishFields, type DishStatus, EMPTY_DISH, type Missing, 
 
 // The catalog of a shop. Every change is recorded, and dishes already ordered keep what they were (CG-04).
 
-/** Who is changing it, as checked by requireShop */
+/** Who is changing it, as checked by the API */
 export type Shop = { userId: string; providerId: string };
 export type Change = { id: string; set: Partial<DishFields> & { status?: DishStatus }; /** What the person saw. Stops if it changed since */ seen?: Partial<Dish> };
 export type Failure = { error: "gone" | "changed" } | { error: "incomplete"; missing: Missing[] }

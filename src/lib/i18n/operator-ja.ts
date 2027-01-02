@@ -1,6 +1,6 @@
 /** Text of the operator screen. It is only in Japanese */
 export const operatorText = {
-  title: "運営の管理", logOut: "ログアウト", reason: "理由（記録に残ります）", done: "記録しました。", wrong: "入力を確かめてください。", gone: "状態が変わっています。読み直してください。",
+  title: "運営の管理", reason: "理由（記録に残ります）", done: "記録しました。", wrong: "入力を確かめてください。", gone: "状態が変わっています。読み直してください。",
   inquiries: { title: "問い合わせ", none: "問い合わせはありません。", reply: "返事", send: "返事を送る", replied: (text: string) => `返事：${text}` },
   stops: {
     title: "緊急停止", note: "新しい注文がすぐに止まります。注文済みの分は残ります。", target: "止めるもの", add: "止める", lift: "再開する", active: "停止中", none: "止めているものはありません。",

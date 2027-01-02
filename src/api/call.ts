@@ -8,7 +8,7 @@ export type Options = { params?: Record<string, string>; query?: Record<string, 
 
 /** The API said no. 0 is for when it could not be reached */
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string) { super(`${status} ${code}`); }
+  constructor(readonly status: number, readonly code: string, readonly details: { fields?: string[]; names?: string[]; count?: number } = {}) { super(`${status} ${code}`); }
 }
 
 export function toRequest(key: Key, { params = {}, query, body }: Options = {}) {
@@ -24,6 +24,6 @@ const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 export async function readAnswer<K extends Key>(response: Response): Promise<Answer<K>> {
   // ponytail: any text that is exactly a time becomes a Date. Name the fields if a text of a person can ever look like that
   const body = JSON.parse(await response.text(), (_, value) => (typeof value === "string" && TIME.test(value) ? new Date(value) : value));
-  if (!response.ok) throw new ApiError(response.status, body?.error?.code ?? "failed");
+  if (!response.ok) throw new ApiError(response.status, body?.error?.code ?? "failed", body?.error);
   return body;
 }
