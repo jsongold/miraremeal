@@ -1,16 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
-import { changePreferences } from "@/app/chat/actions";
+import type { Key } from "@/api/call";
+import { useAsk } from "@/api/use-ask";
 import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
 import { addDays, weekdayOf } from "@/lib/dates";
 import { useMessages } from "@/lib/i18n/client";
 import { METHODS } from "@/lib/options";
 import type { DateString, Method } from "@/lib/types";
-import { changeWeek, fillRest, moveTo, place, remove, takeBack } from "./actions";
 import styles from "./orders.module.css";
 
 /** Sides and staples are extra. They come after the mains */
@@ -44,6 +43,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
 }) {
   const messages = useMessages();
   const m = messages.orders;
+  const ask = useAsk();
   const main = useRef<HTMLElement>(null);
   const dayRow = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -96,18 +96,13 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
     dayRow.current?.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [current, moving, open]);
 
+  const edit = (key: Key & `POST /week/${string}`, body: Record<string, unknown> = {}) => () => ask(key, { body }, { ...m.failures, failed: m.changeFailed });
   function run(work: () => Promise<string | null>, change?: (days: Day[]) => Day[]) {
     setMessage(null);
     setMoving(false);
     startTransition(async () => {
       if (change) show(change);
-      let result: string | null;
-      try {
-        result = await work();
-      } catch (thrown) {
-        unstable_rethrow(thrown);
-        result = messages.chat.networkError;
-      }
+      const result = await work();
       startTransition(() => setMessage(result));
     });
   }
@@ -115,7 +110,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
   function put(dish: Dish) {
     setChosen(current);
     setShut(true);
-    run(() => place(dish.menuId, current), (now) => withDay(now, current,
+    run(edit("POST /week/place", { menuId: dish.menuId, date: current }), (now) => withDay(now, current,
       [...dishesOn(now, current), dish].sort((a, b) => Number(a.extra) - Number(b.extra))));
   }
 
@@ -125,7 +120,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
     if (!moving) return;
     setMoving(false);
     if (date !== current) {
-      run(() => moveTo(current, date), (now) => withDay(withDay(now, date, dishesOn(now, current)), current, dishesOn(now, date)));
+      run(edit("POST /week/move", { from: current, to: date }), (now) => withDay(withDay(now, date, dishesOn(now, current)), current, dishesOn(now, date)));
     }
   }
 
@@ -143,7 +138,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
     setChosen(current);
     // The button that was pressed goes away with the last one
     if (!dish || dishes.filter((d) => d.menuId === dish.menuId).length === 1) focusDay();
-    run(() => remove(current, dish?.menuId ?? null), (now) => {
+    run(edit("POST /week/remove", { date: current, menuId: dish?.menuId ?? null }), (now) => {
       const there = dishesOn(now, current);
       const last = there.findLastIndex((d) => d.menuId === dish?.menuId);
       return withDay(now, current, dish ? there.filter((_, i) => i !== last) : []);
@@ -154,7 +149,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
   const turn = (by: number, icon: "back" | "next", label: string) => {
     const to = inWeek.length > 0 && weeks[week + by];
     return to
-      ? <button type="button" aria-label={label} disabled={pending} onClick={() => run(() => changeWeek(to))}><Icon name={icon} /></button>
+      ? <button type="button" aria-label={label} disabled={pending} onClick={() => run(edit("POST /week/start", { weekStart: to }))}><Icon name={icon} /></button>
       : <span />;
   };
   const title = m.dayWith(current, "");
@@ -187,7 +182,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
         <div className={styles.head}>
           <h2>{title}</h2>
           {open && canFill && (
-            <button type="button" className="chip" aria-label={m.placeAll} disabled={pending} onClick={() => { focusDay(); run(fillRest); }}>{m.auto}</button>
+            <button type="button" className="chip" aria-label={m.placeAll} disabled={pending} onClick={() => { focusDay(); run(edit("POST /week/fill")); }}>{m.auto}</button>
           )}
           {open && dishes.length > 0 && (
             <>
@@ -195,7 +190,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
               <button type="button" className="chip" aria-label={m.takeOut(names(dishes))} onClick={() => take()}><Icon name="remove" /></button>
             </>
           )}
-          {open && <button type="button" className="chip" aria-label={m.undo} disabled={!canUndo} onClick={() => run(takeBack)}><Icon name="undo" /></button>}
+          {open && <button type="button" className="chip" aria-label={m.undo} disabled={!canUndo} onClick={() => run(edit("POST /week/undo"))}><Icon name="undo" /></button>}
           <button type="button" className={styles.fold} aria-expanded={open} aria-label={open ? m.fold : m.unfold}
             onClick={() => { setOpen(!open); setMoving(false); }}><Icon name="down" /></button>
         </div>
@@ -215,7 +210,7 @@ export function WeekEditor({ days, all, liked, weekStart, weeks, canUndo, notice
                 {tiles.map((dish) => (
                   <Tile key={dish.menuId} dish={dish} times={dishes.filter((d) => d.menuId === dish.menuId).length}
                     onAdd={() => put(dish)} onTake={() => take(dish)}
-                    onInclude={() => run(() => changePreferences({ receive: [...METHODS] }))} />
+                    onInclude={() => run(() => ask("POST /preferences", { body: { change: { receive: [...METHODS] } } }, messages.preferences))} />
                 ))}
               </ul>
             ) : <p className={styles.none}>{m.noLikes}<Link className="chip" href="/search">{m.toSearch}</Link></p>}

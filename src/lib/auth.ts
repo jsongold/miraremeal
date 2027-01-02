@@ -24,6 +24,14 @@ export function isDevLogin(): boolean {
   return true;
 }
 
+/** Whether a program sent BATCH_SECRET. Local development needs no secret, and without one nobody gets in elsewhere */
+export function isProgram(authorization: string | null): boolean {
+  const secret = process.env.BATCH_SECRET;
+  if (!secret) return isDevLogin();
+  const [given, wanted] = [Buffer.from(authorization ?? ""), Buffer.from(`Bearer ${secret}`)];
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
+
 // Guests and members are signed differently, so a guest cookie cannot be used to log in as the member after signup
 // "shop" is for the cookie that says a member has also passed the second step
 type SessionKind = "guest" | "member" | "shop";
@@ -82,11 +90,6 @@ const SHOP_SECONDS = 60 * 60 * 12;
 export async function rememberSecondStep(userId: string): Promise<void> {
   const expires = String(Math.floor(Date.now() / 1000) + SHOP_SECONDS);
   (await cookies()).set(SHOP_COOKIE, `${userId}.${expires}.${sign(userId, expires, "shop")}`, cookieOptions(SHOP_SECONDS));
-}
-
-export async function passedSecondStep(userId: string): Promise<boolean> {
-  const value = (await cookies()).get(SHOP_COOKIE)?.value;
-  return value !== undefined && verify(value, ["shop"])?.userId === userId;
 }
 
 /** Creates a guest, so that preferences and the chat stay in this browser until signup */

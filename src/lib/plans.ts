@@ -1,4 +1,5 @@
 import "server-only";
+import type { TransactionSql } from "postgres";
 import { db } from "./db";
 import type { Shop } from "./dishes";
 import type { Plan, PlanFields } from "./plan-fields";
@@ -36,18 +37,28 @@ export async function makeOffers(providerId: string | null = null): Promise<void
       where offers.plan_id is distinct from excluded.plan_id`;
 }
 
+async function setDishes(tx: TransactionSql, planId: string, providerId: string, menuIds: string[]): Promise<void> {
+  await tx`delete from plan_menus where plan_id = ${planId}`;
+  await tx`insert into plan_menus (plan_id, menu_id)
+    select ${planId}, id from menus where id = any(${menuIds}::uuid[]) and provider_id = ${providerId}`;
+}
+
+/** Returns null if a plan with the ID is already there. Offers are made later, by makeOffers */
+export async function insertPlan(tx: TransactionSql, providerId: string, { menuIds, ...fields }: PlanFields, id: string = crypto.randomUUID()): Promise<string | null> {
+  const [added] = await tx<{ id: string }[]>`insert into plans ${tx({ ...fields, id, providerId })} on conflict (id) do nothing returning id`;
+  if (added) await setDishes(tx, id, providerId, menuIds);
+  return added?.id ?? null;
+}
+
 /** Adds a plan, or changes the one with the ID. Returns false if the shop has no such plan */
 export async function savePlan(shop: Shop, id: string | null, plan: PlanFields): Promise<boolean> {
   const { menuIds, ...fields } = plan;
   const saved = await db().begin(async (tx) => {
-    const [row] = id === null
-      ? await tx<{ id: string }[]>`insert into plans ${tx({ ...fields, providerId: shop.providerId })} returning id`
-      : await tx<{ id: string }[]>`update plans set ${tx(fields)}
+    if (id === null) return (await insertPlan(tx, shop.providerId, plan)) !== null;
+    const [row] = await tx<{ id: string }[]>`update plans set ${tx(fields)}
           where id = ${id} and provider_id = ${shop.providerId} and status <> 'deleted' returning id`;
     if (!row) return false;
-    await tx`delete from plan_menus where plan_id = ${row.id}`;
-    await tx`insert into plan_menus (plan_id, menu_id)
-      select ${row.id}, id from menus where id = any(${menuIds}::uuid[]) and provider_id = ${shop.providerId}`;
+    await setDishes(tx, id, shop.providerId, menuIds);
     return true;
   });
   if (saved) await makeOffers(shop.providerId);

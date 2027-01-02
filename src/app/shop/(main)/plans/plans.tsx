@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { send } from "@/api/client";
 import { Icon } from "@/components/icon";
 import { type Dish, STORAGES } from "@/lib/dish-fields";
 import { shopText } from "@/lib/i18n/shop-ja";
 import type { Plan, PlanFields } from "@/lib/plan-fields";
-import type { Result } from "../../actions";
-import { changePlan, savePlanAction } from "../../plan-actions";
 import styles from "../../shop.module.css";
+import { useAsk } from "../../use-ask";
 
 const t = shopText.plans;
 type Choice = Pick<Dish, "id" | "name" | "storageId">;
@@ -22,8 +22,7 @@ const endOf = ({ startTime, windowMinutes }: PlanFields) => {
 
 function PlanForm({ plan, dishes, onClose }: { plan: Plan | null; dishes: Choice[]; onClose: () => void }) {
   const [values, setValues] = useState<PlanFields>(plan ?? NEW);
-  const [error, setError] = useState("");
-  const [pending, start] = useTransition();
+  const { ask, pending, result } = useAsk(t as never);
   const set = (change: Partial<PlanFields>) => setValues((v) => ({ ...v, ...change }));
   const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
   const delivery = values.method === "delivery";
@@ -40,9 +39,10 @@ function PlanForm({ plan, dishes, onClose }: { plan: Plan | null; dishes: Choice
       event.preventDefault();
       // Dishes of another temperature are hidden, so they are not sent either
       const menuIds = dishes.filter((d) => fits(d) && values.menuIds.includes(d.id)).map((d) => d.id);
-      start(async () => {
-        const result = await savePlanAction(plan?.id ?? null, { ...values, menuIds }).catch(() => ({ ok: false as const, message: shopText.failed }));
-        if (result.ok) onClose(); else setError(result.message);
+      const body = { ...values, menuIds };
+      ask(async () => {
+        await (plan ? send("POST /shop/plans/:id", { params: { id: plan.id }, body }) : send("POST /shop/plans", { body }));
+        onClose();
       });
     }}>
       <fieldset>
@@ -78,7 +78,7 @@ function PlanForm({ plan, dishes, onClose }: { plan: Plan | null; dishes: Choice
             ))}
           </div>
         </div>
-        {error && <p className="error" role="alert">{error}</p>}
+        {result && !result.ok && <p className="error" role="alert">{result.message}</p>}
         <div className={styles.actions}>
           <button className={styles.dark} disabled={pending}>{shopText.save}</button>
           <button type="button" onClick={onClose}>{shopText.cancel}</button>
@@ -90,12 +90,9 @@ function PlanForm({ plan, dishes, onClose }: { plan: Plan | null; dishes: Choice
 
 export function Plans({ plans, dishes }: { plans: Plan[]; dishes: Choice[] }) {
   const [open, setOpen] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [pending, start] = useTransition();
-  const change = (id: string, status: "active" | "stopped" | "deleted") => start(async () => {
-    const result: Result = await changePlan(id, status).catch(() => ({ ok: false, message: shopText.failed }));
-    setError(result.ok ? "" : result.message);
-  });
+  const { ask, pending, result } = useAsk();
+  const change = (id: string, status: "active" | "stopped" | "deleted") =>
+    ask(async () => { await send("POST /shop/plans/:id/status", { params: { id }, body: { status } }); });
   return (
     <section>
       <ul className={styles.rows}>
@@ -119,7 +116,7 @@ export function Plans({ plans, dishes }: { plans: Plan[]; dishes: Choice[] }) {
           </li>
         ))}
       </ul>
-      {error && <p className="error" role="alert">{error}</p>}
+      {result && !result.ok && <p className="error" role="alert">{result.message}</p>}
       {plans.length === 0 && open === null && <p className={styles.notice}>{t.none}</p>}
       {open === "new" ? <PlanForm plan={null} dishes={dishes} onClose={() => setOpen(null)} />
         : <p className={styles.actions}><button className={styles.dark} onClick={() => setOpen("new")}><Icon name="add" />{t.add}</button></p>}

@@ -6,13 +6,17 @@ const config = [
   ...nextVitals,
   ...nextTs,
   {
-    // Screens ask the API. What has moved there is listed here, so that no screen goes around it again
+    // Screens ask the API. Types may still come from the library, because only types of answers reach a screen
     files: ["src/app/**", "src/components/**"],
-    ignores: ["src/app/api/**"],
+    ignores: ["src/app/api/**", "src/app/auth/**", "src/app/photos/**"],
     rules: {
-      "no-restricted-imports": ["error", {
-        paths: ["place-order", "handover", "shop-orders", "rights", "payments/ledger"].map((name) => ({
-          name: `@/lib/${name}`, message: "Ask the API instead: read() from @/api/page, or send() from @/api/client.",
+      "@typescript-eslint/no-restricted-imports": ["error", {
+        paths: [
+          "place-order", "handover", "shop-orders", "rights", "payments/ledger", "dishes", "plans", "photos", "refunds",
+          "chat", "checkout", "inbox", "offers", "order-draft", "orders", "proposals", "saved", "parse-preferences",
+          "db", "auth", "viewer", "operator", "second-factor", "shop", "settings", "preferences", "addresses", "inquiries", "sales", "resale", "payments/gateway",
+        ].map((name) => ({
+          name: `@/lib/${name}`, allowTypeImports: true, message: "Ask the API instead: read() from @/api/page, or send() from @/api/client.",
         })),
       }],
     },

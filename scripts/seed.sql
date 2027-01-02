@@ -94,3 +94,6 @@ update menus m set consume_hours = r.minutes / 60
 
 -- Resale is on for the sample data only
 insert into settings (key, value) values ('resale', '{"enabled": true}');
+
+-- So that they can be removed again with the batch API
+update providers set is_sample = true;
