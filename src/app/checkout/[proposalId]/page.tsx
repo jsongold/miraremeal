@@ -6,17 +6,20 @@ import { allergensPath } from "@/app/me/allergens/path";
 import { MealImage } from "@/components/cards/meal-row";
 import { Icon } from "@/components/icon";
 import { getAddress } from "@/lib/addresses";
-import { getUser } from "@/lib/auth";
+import { getUser, isDevLogin } from "@/lib/auth";
 import { type Review, reviewPlan } from "@/lib/checkout";
 import { jstDate } from "@/lib/dates";
 import type { Messages } from "@/lib/i18n/messages";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { findOutOfArea } from "@/lib/offers";
 import { getRights } from "@/lib/orders";
+import { gateway } from "@/lib/payments/gateway";
 import { getPreferences, getTaps, listAllergens } from "@/lib/preferences";
 import { isMeal } from "@/lib/planner";
 import { findReplacements, getCurrentPlan, getNewestId } from "@/lib/proposals";
-import { getCheckoutSettings } from "@/lib/settings";
+import { getCheckoutSettings, isResaleOn } from "@/lib/settings";
+import { pay } from "../pay-actions";
+import { PayButton } from "../pay-button";
 import { ReplaceButton } from "../replace-button";
 import { RepriceButton } from "../reprice-button";
 import styles from "../checkout.module.css";
@@ -61,7 +64,7 @@ function Groups({ review, names, m }: { review: Review; names: Map<string, strin
   ));
 }
 
-/** Order review. Orders cannot be placed until payments exist */
+/** Order review */
 export default async function CheckoutPage({ params }: PageProps<"/checkout/[proposalId]">) {
   const { proposalId: opened } = await params;
   if (!isId(opened)) notFound();
@@ -94,9 +97,9 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
   }
 
   const offerIds = plan.meals.flatMap((meal) => meal.dishes.map((d) => d.id));
-  const [outOfArea, rights, address, allergens, { creditDays }] = await Promise.all([
+  const [outOfArea, rights, address, allergens, { creditDays }, resale] = await Promise.all([
     findOutOfArea(offerIds, prefs.areaId), getRights(user.id, jstDate(now), null, locale), getAddress(user.id),
-    listAllergens(locale), getCheckoutSettings(),
+    listAllergens(locale), getCheckoutSettings(), isResaleOn(),
   ]);
   const review = reviewPlan(plan, { ...prefs, outOfArea, rights, now });
   // A day with more dishes than a meal is changed in Orders
@@ -165,17 +168,15 @@ export default async function CheckoutPage({ params }: PageProps<"/checkout/[pro
           {review.deadline && <p>{m.checkout.orderBy(m.dateTime(review.deadline))}</p>}
           <p>{m.checkout.payWhen}</p>
         </div>
-        <div className={styles.terms}><b>{m.checkout.noCancel}</b><p className="muted">{m.checkout.resale(creditDays)}</p></div>
+        <div className={styles.terms}><b>{m.checkout.noCancel}</b>{resale && <p className="muted">{m.checkout.resale(creditDays)}</p>}<p className="muted">{m.checkout.expires}</p></div>
       </main>
       <footer className={styles.footer}>
         {status === "blocked" && <Link className="button" href={from}>{m.checkout.fix}</Link>}
         {status === "changed" && <RepriceButton proposalId={proposalId} />}
         {status === "address" && <Link className="button" href={`/me/address?plan=${proposalId}`}>{m.address.enter}</Link>}
         {status === "ready" && (
-          <>
-            <button type="button" className="button" disabled>{m.checkout.pay(m.yen(review.total))}</button>
-            <p className="muted">{m.checkout.payLater}</p>
-          </>
+          <PayButton action={pay.bind(null, proposalId, review.total)} label={m.checkout.pay(m.yen(review.total))}
+            isMock={gateway().isMock} canChoose={gateway().isMock && isDevLogin()} />
         )}
       </footer>
     </>

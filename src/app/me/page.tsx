@@ -10,6 +10,10 @@ import { getInOrders, NOTHING_PICKED } from "@/lib/chat";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { countUnread } from "@/lib/inbox";
 import { getSupport } from "@/lib/settings";
+import { operatorText } from "@/lib/i18n/operator-ja";
+import { isOperator } from "@/lib/operator";
+import { shopText } from "@/lib/i18n/shop-ja";
+import { getShopOf } from "@/lib/shop";
 import { getViewer } from "@/lib/viewer";
 import { logOut } from "./actions";
 import { loadExcludedNames } from "./allergens/load";
@@ -28,6 +32,8 @@ export default async function MyPage() {
   const picked = userId ? await getInOrders(userId, prefs, locale) : NOTHING_PICKED;
   const unread = userId ? await countUnread(userId, prefs, picked) : 0;
   const address = user && (await getAddress(user.id));
+  const runsShop = user?.email ? (await getShopOf(user.id)) !== null : false;
+  const operates = user?.email ? await isOperator(user.id) : false;
   const m = messages.me;
   return (
     <>
@@ -44,6 +50,8 @@ export default async function MyPage() {
           {user?.email ? (
             <>
               <div className={styles.row}><span className={styles.email}>{user.email}</span></div>
+              {runsShop && <Link className={styles.row} href="/shop">{shopText.title}<Icon name="next" /></Link>}
+              {operates && <Link className={styles.row} href="/operator">{operatorText.title}<Icon name="next" /></Link>}
               <form action={logOut}><button className={styles.row}>{m.logOut}</button></form>
             </>
           ) : (

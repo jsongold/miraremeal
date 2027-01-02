@@ -16,7 +16,7 @@ export type RightItem = Pick<
 >;
 
 /** The right to receive a dish. One per dish */
-export type Right = { date: DateString; id: string; offerId: string; status: RightStatus; item: RightItem };
+export type Right = { date: DateString; id: string; offerId: string; status: RightStatus; item: RightItem; /** The number of the order */ number?: string | null; /** Whether the shop and the time still allow a resale */ canResell?: boolean };
 
 export const isOpen = (right: Right) => OPEN.includes(right.status);
 

@@ -17,10 +17,13 @@ export async function getRights(
   userId: string, from: DateString, until: DateString | null, locale: Locale,
 ): Promise<Right[]> {
   const rows = await db()<Row[]>`
-    select id, offer_id, eat_date::text as date, status, item from rights
-    where user_id = ${userId} and eat_date >= ${from}::date
+    select r.id, r.offer_id, r.eat_date::text as date, r.status, r.item, o.number,
+      r.status = 'valid' and p.resale_allowed and f.pickup_start - make_interval(hours => p.resale_close_hours) > now() as can_resell
+    from rights r left join orders o on o.id = r.order_id
+      join offers f on f.id = r.offer_id join menus m on m.id = f.menu_id join providers p on p.id = m.provider_id
+    where r.user_id = ${userId} and r.status <> 'pending' and eat_date >= ${from}::date
       and (${until}::date is null or eat_date < ${until}::date)
-    order by eat_date, meal_time = 'dinner', created_at, id`;
+    order by eat_date, meal_time = 'dinner', r.created_at, r.id`;
   return rows.map(({ item: { nameTranslations, pickupStart, pickupEnd, consumeBy, ...item }, ...right }) => ({
     ...right,
     item: {

@@ -44,7 +44,7 @@ export async function ItemDetails({ offerId, inSheet = false, children }: {
   const span = [messages.dateTime(item.pickupStart), jstTime(item.pickupEnd)] as const;
   const daysLeft = Math.floor((item.consumeBy.getTime() - item.pickupEnd.getTime()) / DAY);
   const rows: [string, string][] = [
-    [m.names.allergens, messages.list(item.allergenNames) || m.noAllergens],
+    [m.names.allergens, messages.list(item.allergenNames) || (item.allergensKnown ? m.allergensNone : m.noAllergens)],
     [m.names.effort, m.effort(item)],
     [m.names.storage, m.storages[item.storageId]],
     // Orders is where the days are decided

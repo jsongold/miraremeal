@@ -11,6 +11,8 @@ import { getRights } from "@/lib/orders";
 import { getDraft } from "@/lib/order-draft";
 import { getTaps, listAllergens } from "@/lib/preferences";
 import { getCurrentPlan, getSavedPlans } from "@/lib/proposals";
+import { closeListings, getCredit } from "@/lib/resale";
+import { isResaleOn } from "@/lib/settings";
 import { getViewer } from "@/lib/viewer";
 import { CalendarView } from "./calendar-view";
 import { OrderedView } from "./ordered-view";
@@ -36,6 +38,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const view = VIEWS.find((id) => id === params.view) ?? "decide";
   const calendar = view === "calendar";
 
+  const ordered = view === "ordered" && userId !== null;
+  // Dishes that nobody bought in time go back to their holders before they are shown
+  if (ordered) await closeListings(now);
+  const [resale, credit] = ordered ? await Promise.all([isResaleOn(), getCredit(userId)]) : [false, 0];
   const [rights, plans, draft, taps, allergens] = userId === null ? [[], [], null, null, []] : await Promise.all([
     calendar ? getRights(userId, `${month}-01`, `${addMonths(month, 1)}-01`, locale)
       : view === "ordered" ? getRights(userId, today, null, locale) : [],
@@ -59,7 +65,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
       <TopBar>{views}</TopBar>
       {view === "decide" ? <DecideView draft={draft} plans={plans} prefs={prefs} allergens={allergens} m={messages} /> : (
       <main className={styles.page}>
-        {view === "ordered" && <OrderedView rights={rights.filter(isOpen)} receiving={params.by === "receive"} m={messages} />}
+        {view === "ordered" && <OrderedView rights={rights.filter(isOpen)} receiving={params.by === "receive"} resale={resale} credit={credit} m={messages} />}
         {view === "calendar" && (
           <CalendarView month={month} day={typeof params.day === "string" ? params.day : null} today={today} now={now}
             rights={rights} plans={order ? [order, ...plans] : plans} m={messages} />

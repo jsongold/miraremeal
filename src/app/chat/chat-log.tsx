@@ -42,6 +42,8 @@ type Props = {
   unread: number;
   /** When the dishes in Orders must be ordered. null if nothing there has a day */
   deadline: { key: string; at: string; reaction: Reaction | null } | null;
+  /** Reminders and what happened to orders, as text with a link */
+  notices: { key: string; text: string; href: string }[];
   mealBudget: number;
   /** What was chosen in Search, as in its address, and the names to show for it */
   conditions: string;
@@ -61,7 +63,7 @@ function Message({ children, reactions, ref }: { children: React.ReactNode; reac
 }
 
 /** An inbox in which only the app writes. The user reacts to a message with an emoji, and works on the set in it: takes it or asks for another one. What it follows is set in My page and Search */
-export function ChatLog({ set, reaction, past, unread, deadline, mealBudget, conditions, only, children }: Props) {
+export function ChatLog({ set, reaction, past, unread, deadline, notices, mealBudget, conditions, only, children }: Props) {
   const messages = useMessages();
   const m = messages.plan;
   const router = useRouter();
@@ -123,6 +125,11 @@ export function ChatLog({ set, reaction, past, unread, deadline, mealBudget, con
                 <span>{m.count(dishes.length)} {messages.yen(total)}</span>
                 <div>{dishes.map((dish) => dish.image && <Image key={dish.menuId} src={dish.image} alt={dish.name} width={40} height={30} />)}</div>
               </div>
+            </Message>
+          ))}
+          {notices.map(({ key, text, href }) => (
+            <Message key={key}>
+              <div className={styles.block}><Link className={styles.notice} href={href}><span>{text}</span><Icon name="next" /></Link></div>
             </Message>
           ))}
           {deadline && (

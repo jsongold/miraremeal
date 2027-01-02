@@ -7,7 +7,7 @@ import {
 } from "./planner";
 import { getDraft, type OrderDraft } from "./order-draft";
 import type { SearchQuery } from "./search";
-import { getPlanningRules } from "./settings";
+import { getPlanningRules, isAgentStopped } from "./settings";
 import type {
   DateString, Meal, Offer, PlanMeal, PlanningRules, Preferences,
   SearchConditions, Taps,
@@ -27,8 +27,10 @@ type Rest = { weekStart?: DateString; taken?: Meal[]; count?: number };
 export const firstWeek = (now: Date) => addDays(mondayOf(jstDate(now)), 7);
 
 /** Everything that can be ordered for the next 4 weeks, or for the given one */
-const loadOffers = (prefs: Preferences, conditions: SearchConditions, now: Date, locale: Locale, weekStart?: DateString) =>
-  weekStart ? findWeekOffers(prefs, conditions, weekStart, now, locale)
+const loadOffers = async (prefs: Preferences, conditions: SearchConditions, now: Date, locale: Locale, weekStart?: DateString) =>
+  // The operator can stop the picks. Search keeps working
+  (await isAgentStopped()) ? []
+    : weekStart ? findWeekOffers(prefs, conditions, weekStart, now, locale)
     : findOffers(prefs, conditions, addDays(firstWeek(now), -7), addDays(firstWeek(now), 7 * WEEKS_AHEAD), now, locale);
 
 /**

@@ -1,6 +1,6 @@
 # MiraReMeal
 
-Reserve a week of meals from nearby shops at once. So far there is Search (the top screen), an inbox (suggestions and deadlines from the app), Orders (choose the days, ordered, calendar), My page (preferences), signup and the order review. Payments and placing orders do not exist yet. People can start without signing up and are asked to sign up at their first order. Available in Japanese and English.
+Reserve a week of meals from nearby shops at once. So far there is Search (the top screen), an inbox (suggestions and deadlines from the app), Orders (choose the days, ordered, calendar), My page (preferences), signup, ordering, pickup codes and resale. Shops run their side at `/shop` and the operator at `/operator`. Payments are a mock: everything is recorded, but no money moves. People can start without signing up and are asked to sign up at their first order. Available in Japanese and English.
 
 ## Run
 
@@ -11,7 +11,7 @@ make setup   # install, create .env.local, start PostgreSQL, load sample data (s
 make dev     # http://localhost:3000
 ```
 
-Local development uses a temporary login that only asks for an email address. The sample meals cover 5 weeks from today, so run `pnpm db:reset` again after a while.
+Local development uses a temporary login that only asks for an email address. `shop@example.com` runs a sample shop, and `operator1@example.com` and `operator2@example.com` are operators. Their second login step shows its code on the screen. The sample meals cover 5 weeks from today, so run `pnpm db:reset` again after a while.
 
 `make setup` does not update a database that already has tables. After pulling new migrations, run `make db-reset` (this deletes your local data).
 
@@ -38,6 +38,13 @@ pnpm test                    # wipes and uses the database in TEST_DATABASE_URL
 - `src/lib/order-draft.ts` the week being put together in Orders
 - `src/lib/saved.ts` liked dishes. `src/lib/order-views.ts` is how Orders is shown, and `src/lib/orders.ts` reads the rights to receive dishes
 - `src/lib/checkout.ts` the order review. Checks stock, prices, deadlines and allergens again right before ordering
+- `src/lib/place-order.ts` placing orders and what happens when a payment succeeds or fails. `src/lib/payments/gateway.ts` is the interface that a real payment service has to fill, and `ledger.ts` records every movement of money
+- `src/lib/handover.ts` pickup codes, and the only place that decides if a dish can be handed over
+- `src/lib/refunds.ts`, `src/lib/resale.ts`, `src/lib/sales.ts` cancelling, reselling, and what a shop earns
+- `src/lib/dishes.ts`, `src/lib/dish-chat.ts`, `src/lib/plans.ts` what a shop sells, and when
+- `src/lib/operator.ts` emergency stops, and money moved by hand with a second person
+- `src/lib/daily.ts` the daily job, called at `/api/cron`
+- `docs/trial.md` how to run the first trial with a real shop
 - `src/lib/auth.ts` login. `supabase-login.ts` verifies the email address, and our own cookie keeps the session
 - `src/lib/i18n/` text for each language. `ja.ts` defines the shape. To add a language, write a file with the same shape and add it to `locales.ts` and `messages.ts`. Translated names of dishes, allergens and areas go in `name_translations` in the tables
 - `src/app/` screens

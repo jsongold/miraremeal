@@ -25,7 +25,8 @@ export function isDevLogin(): boolean {
 }
 
 // Guests and members are signed differently, so a guest cookie cannot be used to log in as the member after signup
-type SessionKind = "guest" | "member";
+// "shop" is for the cookie that says a member has also passed the second step
+type SessionKind = "guest" | "member" | "shop";
 
 /** expires is the last valid time in seconds since 1970. It is signed so that a copied cookie does not work forever */
 function sign(userId: string, expires: string, kind: SessionKind): string {
@@ -34,11 +35,11 @@ function sign(userId: string, expires: string, kind: SessionKind): string {
   return createHmac("sha256", secret).update(`${kind}:${userId}:${expires}`).digest("hex");
 }
 
-function verify(value: string): { userId: string; kind: SessionKind } | null {
+function verify(value: string, kinds: readonly SessionKind[] = ["member", "guest"]): { userId: string; kind: SessionKind } | null {
   const [userId, expires, signature] = value.split(".");
   if (!userId || !expires || !signature || !(Number(expires) * 1000 > Date.now())) return null;
   const actual = Buffer.from(signature);
-  for (const kind of ["member", "guest"] as const) {
+  for (const kind of kinds) {
     const expected = Buffer.from(sign(userId, expires, kind));
     if (expected.length === actual.length && timingSafeEqual(expected, actual)) return { userId, kind };
   }
@@ -65,6 +66,20 @@ function cookieOptions(maxAge: number) {
 async function setSession(userId: string, kind: SessionKind): Promise<void> {
   const expires = String(Math.floor(Date.now() / 1000) + SESSION_SECONDS);
   (await cookies()).set(SESSION_COOKIE, `${userId}.${expires}.${sign(userId, expires, kind)}`, cookieOptions(SESSION_SECONDS));
+}
+
+const SHOP_COOKIE = "shop";
+const SHOP_SECONDS = 60 * 60 * 12;
+
+/** Remembers in this browser that the member has passed the second step */
+export async function rememberSecondStep(userId: string): Promise<void> {
+  const expires = String(Math.floor(Date.now() / 1000) + SHOP_SECONDS);
+  (await cookies()).set(SHOP_COOKIE, `${userId}.${expires}.${sign(userId, expires, "shop")}`, cookieOptions(SHOP_SECONDS));
+}
+
+export async function passedSecondStep(userId: string): Promise<boolean> {
+  const value = (await cookies()).get(SHOP_COOKIE)?.value;
+  return value !== undefined && verify(value, ["shop"])?.userId === userId;
 }
 
 /** Creates a guest, so that preferences and the chat stay in this browser until signup */
@@ -141,5 +156,7 @@ export async function finishLogin(code: string): Promise<{ planId: string | null
 }
 
 export async function signOut(): Promise<void> {
-  (await cookies()).delete(SESSION_COOKIE);
+  const jar = await cookies();
+  jar.delete(SESSION_COOKIE);
+  jar.delete(SHOP_COOKIE);
 }

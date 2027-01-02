@@ -3,7 +3,7 @@ import { loadExcludedNames } from "@/app/me/allergens/load";
 import { PlanCard } from "@/components/cards/plan-card";
 import { getInOrders, type InOrders, NOTHING_PICKED, planWeek } from "@/lib/chat";
 import { getLocale, getMessages } from "@/lib/i18n/server";
-import { countUnread, deadlineKey, doneKey, firstDeadline, getInbox, setKey } from "@/lib/inbox";
+import { countUnread, deadlineKey, doneKey, firstDeadline, getInbox, listNotices, setKey } from "@/lib/inbox";
 import { getTaps, NO_TAPS } from "@/lib/preferences";
 import { listLevels } from "@/lib/offers";
 import { getPlans } from "@/lib/proposals";
@@ -54,6 +54,7 @@ export async function Chat({ params }: { params: Record<string, string | string[
 
   const deadline = firstDeadline(picked, now);
   const { reactions, past } = userId ? await getInbox(userId) : { reactions: new Map(), past: [] };
+  const notices = userId ? await listNotices(userId, now) : [];
   const set = await loadSet(prefs, taps, picked, excluded, only, now);
   return (
     <ChatLog
@@ -62,6 +63,10 @@ export async function Chat({ params }: { params: Record<string, string | string[
       past={past.filter(({ key }) => key !== set.key)}
       unread={userId ? await countUnread(userId, prefs, picked, now) : 0}
       deadline={deadline && { key: deadlineKey(deadline), at: m.dateTime(deadline), reaction: reactions.get(deadlineKey(deadline)) ?? null }}
+      notices={notices.map(({ key, kind, rightId, data }) => ({
+        key, href: kind === "pickup" ? `/orders/pickup/${rightId}` : "/orders?view=ordered",
+        text: kind === "pickup" ? m.inbox.notices.pickup(data, m.orders.window(new Date(data.start!), new Date(data.end!))) : m.inbox.notices[kind](data),
+      }))}
       mealBudget={only.price ?? prefs.mealBudget}
       conditions={queryString(only)}
       only={[...only.kind.map((kind) => m.kinds[kind]), ...levels.filter(({ id }) => only.level.includes(id)).map(({ name }) => name)]}

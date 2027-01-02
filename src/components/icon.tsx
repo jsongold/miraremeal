@@ -12,6 +12,7 @@ const PATHS = {
   filter: <path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5" />,
   truck: <><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z" /><circle cx="7.500" cy="17.500" r="2" /><circle cx="17.500" cy="17.500" r="2" /></>,
   shop: <path d="M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6" />,
+  sales: <path d="M4 20V4M4 20h16M9 16v-4M13 16V8M17 16v-6" />,
   next: <path d="m9 5 7 7-7 7" />,
   back: <path d="m15 5-7 7 7 7" />,
   down: <path d="m6 9 6 6 6-6" />,

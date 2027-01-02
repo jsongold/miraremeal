@@ -125,6 +125,13 @@ export const ja = {
 
   /** Messages from the app, and the answers to them */
   inbox: {
+    notices: {
+      pickup: (d: Record<string, string>, span: string) => `${d.name}の受け取りは${span}、${d.provider}です。`,
+      changed: (d: Record<string, string>) => `注文した${d.name}のアレルゲンが変わりました。${d.before || "なし"}から${d.after || "なし"}になりました。`,
+      refunded: (d: Record<string, string>) => `${d.name}は提供できなくなりました。${d.amount}円を返金しました。`,
+      sold: (d: Record<string, string>) => `${d.name}がリセールで売れました。${d.amount}円が残高に入りました。`,
+      unsold: (d: Record<string, string>) => `${d.name}はリセールで売れませんでした。`,
+    },
     react: "反応する",
     reactions: { good: "いいね", love: "大好き", yum: "おいしそう", hmm: "うーん", bad: "好みではない" } as Record<Reaction, string>,
     unread: (n: number) => `新着${n}件`,
@@ -305,6 +312,7 @@ export const ja = {
       receive: "受け取り", shipping: "送料", seller: "販売者", place: "お店の場所",
     },
     noAllergens: "情報未登録",
+    allergensNone: "なし",
     effort: ({ level, homeMinutes, needsCooking }: Pick<Offer, "level" | "homeMinutes" | "needsCooking">) =>
       level === 4 ? "なし。そのまま食べられます" : needsCooking ? `加熱が必要、${homeMinutes}分` : `温める、${homeMinutes}分`,
     storages,
@@ -325,6 +333,17 @@ export const ja = {
   },
 
   orders: {
+    number: (number: string) => `注文番号 ${number}`,
+    pickup: {
+      open: "受け取りのQRを出す", title: "受け取り", number: "受取番号", show: "お店でこの画面を見せてください。",
+      share: "代わりの人に送る", shared: "リンクをコピーしました", shareNote: "このリンクを持つ人は、代わりに受け取れます。",
+      place: (shop: string, address: string) => `${shop} ${address}`,
+      allergens: (names: string) => `アレルゲン ${names || "なし"}`, cook: "食べる前に、中心まで加熱してください。",
+      states: {
+        received: "受け取り済みです。", sold: "リセールで売れたため、このQRは使えません。", refunded: "返金されたため、このQRは使えません。",
+        expired: "期限が切れたため、受け取れません。", on_sale: "リセールに出している間は、受け取れません。",
+      } as Partial<Record<RightStatus, string>>,
+    },
     title: "Orders",
     views: { decide: "日を決める", ordered: "注文済み", calendar: "カレンダー" },
     view: "表示",
@@ -409,6 +428,15 @@ export const ja = {
     closed: "まだ注文していません。注文は締め切られました。",
   },
 
+  resale: {
+    open: "リセールの食事を見る", title: "リセール", intro: "ほかの人が食べられなくなった食事です。買った値段のまま受け取れます。", none: "今、リセールの食事はありません。",
+    credit: (amount: string) => `リセールの残高 ${amount}。残高は、まだ支払いに使えません。`,
+    offer: "リセールに出す", ask: (amount: string) => `売れると、手数料を引いた${amount}が残高に入ります。売れるまでは、あなたの食事のままです。出している間は受け取れません。`,
+    confirm: "出す", cancel: "やめる", withdraw: "リセールを取り下げる",
+    closes: (at: string) => `${at}まで買えます`, buy: "内容を見て買う",
+    failures: { off: "この食事はリセールに出せません。", closed: "リセールの締切を過ぎました。", gone: "この食事の状態が変わりました。読み直してください。", busy: "今、ほかの人が支払っています。少し待ってください。", failed: "できませんでした。もう一度試してください。" },
+  },
+
   checkout: {
     title: "購入の確認",
     back: "戻る",
@@ -444,12 +472,26 @@ export const ja = {
     subtotal: "商品の合計",
     total: "支払う額",
     orderBy: (at: string) => `${at}までに注文してください。価格と在庫は、まだ確保されていません。`,
-    payWhen: "代金は、「同意して支払う」を押したときにカードで支払います。",
+    payWhen: "代金は、「同意して支払う」を押したときに支払います。",
     noCancel: "支払ったあとのキャンセルと返金はできません。",
     resale: (days: number) =>
-      `店で受け取る前か、発送の準備が始まる前なら、リセールに出せます。売れると、手数料を引いた額が${days}日使える残高になります。お店で受け取らなかった食事は、自動でリセールに出し、売れなければ失効します。`,
+      `店で受け取る前か、発送の準備が始まる前なら、リセールに出せます。売れると、手数料を引いた額が${days}日有効な残高になります。残高は、まだ支払いに使えません。`,
+    expires: "お店で受け取らなかった食事は、期限が切れると失効します。",
+    outside: "代金は、店頭の現金か、運営が案内する銀行振込で払ってください。",
     pay: (total: string) => `同意して支払う ${total}`,
-    payLater: "支払いは、まだ使えません。注文は確定していません。",
+    mock: "実際の支払いは行われません。",
+    outcome: "支払いの結果（ローカル環境だけの表示）",
+    outcomes: { success: "成功", failure: "失敗", pending: "確認中" },
+    payFailures: {
+      changed: "内容が変わりました。もう一度確かめてください。", soldOut: "在庫が足りなくなりました。内容を確かめてください。",
+      failed: "支払いを始められませんでした。もう一度試してください。",
+    },
+    result: {
+      paid: "注文が確定しました", failed: "支払いができませんでした", pending: "支払いを確認しています",
+      paidNote: "受け取りの日時は、注文済みで確かめられます。", failedNote: "注文は確定していません。代金もかかりません。",
+      pendingNote: "確認が終わると、注文が確定します。それまで数は確保しています。",
+      toOrdered: "注文済みを見る", retry: "もう一度支払う", notice: { success: "成功の通知を受け取る", failure: "失敗の通知を受け取る" },
+    },
     stale: "この献立は、新しくなったか、見送り済みです。Orders で今の内容を確かめてください。",
     noPreferences: "除くアレルゲンを確かめるため、先に My page で好みを選んでください。",
     failed: "確認し直せませんでした。もう一度試してください。",
