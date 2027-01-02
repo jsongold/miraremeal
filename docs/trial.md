@@ -14,15 +14,7 @@ No money moves in the app. The buyer pays with cash at the shop or by bank trans
    ```
 
    Go on only if `first_version` is `t`, every shop is a sample, and the chats and meal plans of these members may be lost.
-3. Update the tables and load the lists and settings. This deletes all shops, dishes, chats and meal plans for good, and keeps members and their preferences. It leaves out the first migration, which is already there. If anything fails, nothing changes:
-
-   ```sh
-   (echo 'truncate chat_messages, proposal_lines, proposals, offers, deadline_rules, menus, providers;'
-    ls supabase/migrations/*.sql | tail -n +2 | xargs cat
-    cat supabase/data.sql) | psql "$DATABASE_URL" -1 -v ON_ERROR_STOP=1 -f -
-   ```
-
-   Do not load `scripts/seed.sql`. Resale stays off without it.
+3. Run `DATABASE_URL=... scripts/upgrade-first-version.sh`. It updates the tables, loads the lists and settings, and records the migrations in Supabase's list. It deletes all shops, dishes, chats and meal plans for good, and keeps members and their preferences. If anything fails, nothing changes. Do not load `scripts/seed.sql`. Resale stays off without it.
 4. Set `CRON_SECRET` in Vercel. Without it the daily job does not run: no new days go on sale, and dishes that nobody came for do not expire.
 5. Leave `AUTH_MODE` at its production value. The dev login shows second-step codes on the screen.
 6. Add the shop with `scripts/add-shop.sql` and two operators with `scripts/add-operator.sql`.
