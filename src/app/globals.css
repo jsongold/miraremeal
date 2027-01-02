@@ -1,4 +1,4 @@
-/* 全画面で共有する見た目。画面ごとの見た目は CSS Modules に書く。 */
+/* Styles shared by every screen. Styles for one screen go in CSS Modules. */
 
 :root {
   --ink: #161816;
@@ -6,9 +6,11 @@
   --line: rgb(22 24 22 / 0.1);
   --line-strong: rgb(22 24 22 / 0.18);
   --field-line: #8a908b;
-  --surface: #f2f4f2;
+  --surface: #f3f4f3;
   --plate: #dce5df;
   --yellow: #ffd84a;
+  --salmon: #e9785a;
+  --highlight: #fff6d1;
   --danger: #b3261e;
 }
 
@@ -30,13 +32,14 @@ h1 { font-size: 22px; line-height: 32px; }
 h2 { font-size: 16px; line-height: 24px; }
 img { display: block; }
 a { color: inherit; text-decoration: none; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink); }
 
-/* スマホの幅の1画面。PC では中央に置く */
+/* One phone-width screen, centered on a computer */
 .screen {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -57,7 +60,7 @@ button:disabled { cursor: default; }
   min-height: 56px;
   padding: 0 20px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 28px;
   background: var(--ink);
   color: #fff;
   font-size: 17px;
@@ -65,7 +68,7 @@ button:disabled { cursor: default; }
 }
 .button:disabled { background: var(--surface); color: var(--muted); }
 
-/* 押して選ぶボタン。選択中は aria-pressed="true" か、中の input が checked */
+/* Choice buttons. Selected when aria-pressed="true" or the input inside is checked */
 .chip {
   position: relative;
   display: inline-flex;
@@ -73,16 +76,17 @@ button:disabled { cursor: default; }
   justify-content: center;
   min-width: 44px;
   min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: #fff;
+  gap: 6px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--surface);
   font-size: 14px;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
 .chip[aria-pressed="true"], .chip:has(input:checked) {
-  border-color: var(--ink);
   background: var(--ink);
   color: #fff;
 }
@@ -97,39 +101,28 @@ button:disabled { cursor: default; }
   background: #fff;
 }
 
-.tape {
-  display: inline-block;
-  padding: 4px 16px;
-  background: var(--yellow);
-  font-family: var(--font-tape), var(--font-sans), sans-serif;
-  font-size: 16px;
-  line-height: 24px;
-  transform: rotate(-2deg);
-  clip-path: polygon(0 0, 100% 0, 98% 17%, 100% 34%, 98% 50%, 100% 67%, 98% 84%, 100% 100%, 0 100%, 2% 84%, 0 67%, 2% 50%, 0 34%, 2% 17%);
-}
+/* At the bottom of the main screens */
+.home-bar { display: grid; flex: none; grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 8px; padding: 6px 12px max(12px, env(safe-area-inset-bottom)); background: #fff; }
+.home-bar[data-floating] { position: absolute; right: 0; bottom: 0; left: 0; z-index: 2; background: none; pointer-events: none; }
+.home-bar > * { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; height: 52px; padding: 0; border: 0; border-radius: 26px; background: #fff; box-shadow: 0 2px 16px rgb(22 24 22 / 0.22); pointer-events: auto; }
+.home-bar > :nth-child(2) { justify-content: flex-start; padding: 0 18px; overflow: hidden; color: var(--muted); font-size: 17px; white-space: nowrap; }
+.home-bar > :nth-child(2) svg { flex: none; color: var(--ink); }
+.home-bar > div:nth-child(2) { gap: 0; padding: 0; color: var(--ink); }
+.home-bar > div a { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 48px; height: 100%; }
+.home-bar > div a:first-child { flex: 1; justify-content: flex-start; min-width: 0; padding-left: 18px; }
+.home-bar > div span { overflow: hidden; text-overflow: ellipsis; }
+.home-bar > [aria-current] { background: var(--ink); color: #fff; }
+.home-bar b { position: absolute; top: -4px; right: -2px; min-width: 24px; padding: 0 6px; border-radius: 12px; background: var(--ink); color: #fff; font-size: 13px; line-height: 24px; text-align: center; }
+.home-bar > :first-child b { background: var(--yellow); color: var(--ink); }
+.home-bar > [aria-current] b { background: var(--yellow); color: var(--ink); }
 
-.tab-bar {
-  flex: none;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 8px 8px max(16px, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
-  background: #fff;
-}
-.tab-bar > * {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 48px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 16px;
-}
-.tab-bar [aria-current="page"] { color: var(--ink); font-weight: 700; }
-.tab-bar [aria-disabled="true"] { opacity: 0.45; }
+/* On top of the other screens */
+.top-bar { display: flex; flex: none; align-items: center; gap: 4px; padding: 8px 16px 8px 4px; }
+.round { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface); }
+.top-bar .round { background: none; }
 
-.languages { display: flex; justify-content: flex-end; gap: 16px; }
-.languages button { min-height: 44px; padding: 0; border: 0; background: none; font-size: 13px; }
-.languages [aria-pressed="true"] { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.languages { display: flex; justify-content: flex-end; gap: 8px; }
+
+.back { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; min-height: 44px; font-size: 15px; }
+
+.notice { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 16px; padding: 24px 16px; }

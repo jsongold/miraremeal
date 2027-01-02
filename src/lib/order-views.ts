@@ -1,0 +1,110 @@
+import { addDays, mondayOf } from "./dates";
+import type { DateString, Offer, Plan } from "./types";
+
+// How Orders is shown: by day to eat, by day to receive, and as a calendar.
+
+export const RIGHT_STATUSES = ["valid", "shipped", "on_sale", "received", "sold", "expired", "refunded"] as const;
+export type RightStatus = (typeof RIGHT_STATUSES)[number];
+/** The state of a dish still to be eaten */
+const OPEN: readonly RightStatus[] = ["valid", "shipped", "on_sale"];
+
+/** The item as it was when ordered */
+export type RightItem = Pick<
+  Offer,
+  "name" | "price" | "image" | "level" | "method" | "homeMinutes" | "needsCooking" | "cookingSteps" | "storageId"
+  | "kcal" | "protein" | "salt" | "providerName" | "pickupStart" | "pickupEnd" | "consumeBy"
+>;
+
+/** The right to receive a dish. One per dish */
+export type Right = { date: DateString; id: string; offerId: string; status: RightStatus; item: RightItem; /** The number of the order */ number?: string | null; /** Whether the shop and the time still allow a resale */ canResell?: boolean };
+
+export const isOpen = (right: Right) => OPEN.includes(right.status);
+
+const groupsBy = (rights: Right[], key: (right: Right) => string) => [...Map.groupBy(rights, key).values()];
+const sum = (rights: Right[], key: "price" | "homeMinutes" | "kcal" | "protein" | "salt") =>
+  rights.reduce((total, { item }) => total + item[key], 0);
+
+export type OrderedWeek = {
+  weekStart: DateString;
+  days: { date: DateString; rights: Right[]; kcal: number; protein: number; salt: number }[];
+  count: number;
+  price: number;
+  minutes: number;
+};
+
+/** By day to eat, split into weeks and days */
+export function byEatingDay(rights: Right[]): OrderedWeek[] {
+  return groupsBy(rights, (r) => mondayOf(r.date)).map((week) => ({
+    weekStart: mondayOf(week[0]!.date),
+    days: groupsBy(week, (r) => r.date).map((day) => ({
+      date: day[0]!.date, rights: day,
+      kcal: sum(day, "kcal"), protein: sum(day, "protein"), salt: sum(day, "salt"),
+    })),
+    count: week.length,
+    price: sum(week, "price"),
+    minutes: sum(week, "homeMinutes"),
+  }));
+}
+
+/** By day to receive. Groups dishes received from one shop at the same time */
+export function byReceiving(rights: Right[]): Right[][] {
+  return groupsBy(rights, ({ item }) => `${item.pickupStart.toISOString()} ${item.method} ${item.providerName}`)
+    .sort((a, b) => a[0]!.item.pickupStart.getTime() - b[0]!.item.pickupStart.getTime());
+}
+
+// Calendar -----------------------------------------------------------------
+
+/** In the form "2027-01" */
+export type Month = string;
+export const monthOf = (date: DateString): Month => date.slice(0, 7);
+
+export function addMonths(month: Month, count: number): Month {
+  const [year, number] = month.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(year, number - 1 + count, 1)).toISOString().slice(0, 7);
+}
+
+/** A year before and after the current month can be shown */
+const MONTHS_SHOWN = 12;
+export function parseMonth(text: unknown, today: DateString): Month {
+  const now = monthOf(today);
+  if (typeof text !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(text)) return now;
+  return text < addMonths(now, -MONTHS_SHOWN) || text > addMonths(now, MONTHS_SHOWN) ? now : text;
+}
+
+/** The days of the month. Weeks start on Monday, and days outside the month are null */
+export function monthDays(month: Month): (DateString | null)[] {
+  const first = `${month}-01`;
+  const start = mondayOf(first);
+  const next = `${addMonths(month, 1)}-01`;
+  const days: (DateString | null)[] = [];
+  for (let date = start; date < next || days.length % 7 !== 0; date = addDays(date, 1)) {
+    days.push(date < first || date >= next ? null : date);
+  }
+  return days;
+}
+
+export type CalendarEntry = {
+  date: DateString;
+  key: string;
+  status: RightStatus | "saved";
+  name: string;
+  image: string | null;
+  /** The ordered dish for a right, or the proposal for a saved plan */
+  right: Right | null;
+  proposalId: string | null;
+  deadline: Date | null;
+};
+
+/** Groups ordered dishes and upcoming dishes of saved plans by day */
+export function calendarEntries(rights: Right[], saved: Plan[], today: DateString): Map<DateString, CalendarEntry[]> {
+  const ordered = rights.map((right): CalendarEntry => ({
+    key: right.id, date: right.date, status: right.status, name: right.item.name,
+    image: right.item.image, right, proposalId: null, deadline: null,
+  }));
+  const kept = saved.flatMap((plan) => plan.meals.filter((meal) => meal.date >= today).flatMap((meal) => meal.dishes.map((dish, i): CalendarEntry => ({
+    key: `${plan.proposalId} ${meal.date} ${i}`, date: meal.date, status: "saved",
+    name: dish.name, image: dish.image, right: null, proposalId: plan.proposalId,
+    deadline: dish.orderDeadline,
+  }))));
+  return Map.groupBy([...ordered, ...kept], (entry) => entry.date);
+}

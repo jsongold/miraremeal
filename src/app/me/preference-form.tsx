@@ -1,0 +1,221 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import type { Answer } from "@/api/call";
+import { useAsk } from "@/api/use-ask";
+import { allergensPath } from "@/app/me/allergens/path";
+import { Sheet, useCloseSheet } from "@/components/sheet";
+import { useMessages } from "@/lib/i18n/client";
+import { GOALS, PRIORITIES } from "@/lib/options";
+import type { Preferences, Weekday } from "@/lib/types";
+import styles from "./preference-form.module.css";
+
+/** The preferences, in the order shown. /me?change=<name> opens the picker of that one, except the allergens, see /me/allergens */
+export const PREFERENCE_NAMES = [
+  "allergens", "days", "budget", "effort", "priorities", "goal", "area",
+] as const;
+export type PreferenceName = (typeof PREFERENCE_NAMES)[number];
+type PreferenceChoices = Pick<Answer<"GET /choices">, "budgets" | "areas" | "efforts">;
+type Change = Partial<Preferences>;
+
+const DAYS: readonly Weekday[] = [0, 1, 2, 3, 4, 5, 6];
+/** Height of one amount in the budget picker, the same as in the styles */
+const AMOUNT_HEIGHT = 44;
+
+const toggle = <T,>(list: readonly T[], value: T): T[] =>
+  list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+
+/** The preferences as one list. A row opens a picker for its value, and closing the picker saves it */
+export function PreferenceForm({ prefs, excluded, choices }: {
+  prefs: Preferences;
+  /** Names of the allergens to leave out. null if never answered */
+  excluded: string[] | null;
+  choices: PreferenceChoices;
+}) {
+  const messages = useMessages();
+  const m = messages.preferences;
+  const ask = useAsk();
+  const router = useRouter();
+  // Goes back to the stored values by itself when saving fails
+  const [shown, show] = useOptimistic(prefs, (now, change: Change) => ({ ...now, ...change }));
+  const [error, setError] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
+  const rows = useRef(new Map<PreferenceName, HTMLButtonElement | null>());
+
+  // The address says which picker is open, so that the back button closes it
+  const change = useSearchParams().get("change");
+  const picking = PREFERENCE_NAMES.find((name) => name === change && name !== "allergens") ?? null;
+  // Before the picker opens, so that the focus comes back to the row
+  useLayoutEffect(() => {
+    if (picking) rows.current.get(picking)?.focus();
+  }, [picking]);
+
+  /** Goes back if this screen opened the picker, or else replaces the address, since the entry before is another screen */
+  function closePicker() {
+    if ((window.history.state as { opened?: boolean } | null)?.opened) window.history.back();
+    else window.history.replaceState(null, "", "/me");
+  }
+
+  function save(change: Change) {
+    startTransition(async () => {
+      show(change);
+      setError(null);
+      const message = await ask("POST /preferences", { body: { change } }, m);
+      startTransition(() => setError(message));
+    });
+  }
+
+  function valueOf(name: PreferenceName): string {
+    switch (name) {
+      case "allergens":
+        return excluded ? messages.list(excluded) || m.noAllergens : m.notAnswered;
+      case "days": return messages.days(shown.days);
+      case "budget": return m.upTo(shown.mealBudget);
+      case "effort": return choices.efforts.find(({ id }) => id === shown.maxEffort)?.name ?? "";
+      case "priorities": return messages.list(shown.priorities.map((p) => m.priorityNames[p])) || m.noPriorities;
+      case "goal": return messages.goals[shown.nutritionGoal];
+      case "area": return choices.areas.find(({ id }) => id === shown.areaId)?.name ?? "";
+    }
+  }
+
+  return (
+    <>
+      <div className={styles.list}>
+        {PREFERENCE_NAMES.filter((name) => name !== "area" || choices.areas.length > 1).map((name) => (
+          <button key={name} ref={(row) => { rows.current.set(name, row); }} type="button" aria-haspopup="dialog"
+            onClick={() => (name === "allergens" ? router.push(allergensPath(), { scroll: false })
+              : window.history.pushState({ opened: true }, "", `/me?change=${name}`))}>
+            <span>{m.names[name]}</span><b>{valueOf(name)}</b>
+          </button>
+        ))}
+      </div>
+      {error && <p className={`error ${styles.note}`} role="alert">{error}</p>}
+      <p className={`muted ${styles.note}`}>{m.followNote}</p>
+      {picking && (
+        <Sheet key={picking} compact label={m.pickerTitles[picking] ?? m.names[picking]} onClose={closePicker}>
+          <Picker name={picking} prefs={shown} choices={choices} onSave={save} />
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+/** The control for one preference. Saves once, however it closes */
+function Picker({ name, prefs, choices, onSave }: {
+  name: PreferenceName; prefs: Preferences; choices: PreferenceChoices; onSave: (change: Change) => void;
+}) {
+  const messages = useMessages();
+  const m = messages.preferences;
+  const close = useCloseSheet();
+  const [draft, setDraft] = useState(prefs);
+  const changed = useRef<Change>({});
+  const onUnmount = useRef(() => {});
+
+  function change(part: Change) {
+    setDraft((before) => ({ ...before, ...part }));
+    changed.current = { ...changed.current, ...part };
+    onUnmount.current = () => {
+      const keys = Object.keys(changed.current) as (keyof Preferences)[];
+      if (keys.some((key) => String(changed.current[key]) !== String(prefs[key]))) onSave(changed.current);
+    };
+  }
+  // The back button, Escape and a tap outside all end here
+  useEffect(() => () => onUnmount.current(), []);
+
+  const options = <T extends string>(list: readonly (readonly [T, string])[], chosen: T, toChange: (value: T) => Change) => (
+    <div className={styles.options}>
+      {list.map(([value, label]) => (
+        <button key={value} type="button" aria-pressed={value === chosen} onClick={() => { change(toChange(value)); close(); }}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  const chip = (key: string, label: string, pressed: boolean, part: Change) => (
+    <button key={key} type="button" className="chip" aria-pressed={pressed} onClick={() => change(part)}>{label}</button>
+  );
+
+  function control() {
+    switch (name) {
+      case "allergens": return null;
+      case "days": return <Week draft={draft} onChange={change} />;
+      case "budget":
+        return <Amounts amounts={choices.budgets} chosen={draft.mealBudget} meals={draft.days.length}
+          onChange={(mealBudget) => change({ mealBudget })} />;
+      case "priorities":
+        return (
+          <div className={styles.chips}>
+            {PRIORITIES.map((p) =>
+              chip(p, m.priorityNames[p], draft.priorities.includes(p), { priorities: toggle(draft.priorities, p) }))}
+          </div>
+        );
+      case "effort":
+        return options(choices.efforts.map((e) => [e.id, e.name]), draft.maxEffort, (maxEffort) => ({ maxEffort }));
+      case "goal": return options(GOALS.map((g) => [g, messages.goals[g]]), draft.nutritionGoal, (nutritionGoal) => ({ nutritionGoal }));
+      case "area": return options(choices.areas.map((a) => [a.id, a.name]), draft.areaId, (areaId) => ({ areaId }));
+    }
+  }
+
+  return (
+    <div className={styles.picker}>
+      <div className={styles.title}>
+        <h2>{m.pickerTitles[name] ?? m.names[name]}</h2>
+        <button type="button" className={styles.done} onClick={close}>{m.done}</button>
+      </div>
+      {control()}
+    </div>
+  );
+}
+
+/** The days of the week to eat. At least one stays chosen */
+function Week({ draft, onChange }: { draft: Preferences; onChange: (change: Change) => void }) {
+  const messages = useMessages();
+  return (
+    <div className={styles.week} role="group" aria-label={messages.preferences.names.days}>
+      {DAYS.map((day) => {
+        const pressed = draft.days.includes(day);
+        const locked = pressed && draft.days.length === 1;
+        return (
+          <button key={day} type="button" aria-pressed={pressed} aria-disabled={locked} aria-label={messages.weekdayNames[day]}
+            onClick={() => { if (!locked) onChange({ days: toggle(draft.days, day).sort((a, b) => a - b) }); }}>
+            {messages.weekdays[day]}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A wheel of amounts. The one in the middle is chosen, by scrolling, tapping or the arrow keys */
+function Amounts({ amounts, chosen, meals, onChange }: {
+  amounts: number[]; chosen: number; meals: number; onChange: (amount: number) => void;
+}) {
+  const messages = useMessages();
+  const m = messages.preferences;
+  const wheel = useRef<HTMLDivElement>(null);
+  const index = Math.max(0, amounts.findLastIndex((amount) => amount <= chosen));
+  useLayoutEffect(() => {
+    // Not while the user scrolls: then the wheel is already nearest to the chosen amount
+    const element = wheel.current!;
+    if (Math.round(element.scrollTop / AMOUNT_HEIGHT) !== index) element.scrollTop = index * AMOUNT_HEIGHT;
+  }, [index]);
+  return (
+    <>
+      <div className={styles.wheel}>
+        <div ref={wheel} role="radiogroup" aria-label={m.names.budget} onScroll={(e) => {
+          const next = Math.min(amounts.length - 1, Math.max(0, Math.round(e.currentTarget.scrollTop / AMOUNT_HEIGHT)));
+          if (next !== index) onChange(amounts[next]!);
+        }}>
+          {amounts.map((amount, i) => (
+            <label key={amount}>
+              <input type="radio" name="budget" checked={i === index} onChange={() => onChange(amount)} />
+              {messages.yen(amount)}
+            </label>
+          ))}
+        </div>
+      </div>
+      <p className={styles.each} role="status">{m.atMost(meals, amounts[index]! * meals)}</p>
+    </>
+  );
+}

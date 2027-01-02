@@ -1,14 +1,14 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 
-// Supabase のログイン（PKCE）。メールのリンクで本人のアドレスだと確かめるところまでを任せる。
-// ログインしたあとの状態は auth.ts が持つので、Supabase のトークンは保存しない。
+// Supabase login (PKCE). Only used to verify the address through the emailed link.
+// auth.ts keeps the session, so the Supabase tokens are not stored.
 
 export type SendError = "rateLimited" | "notAllowed" | "sendFailed";
 
 function setting(name: "SUPABASE_URL" | "SUPABASE_PUBLISHABLE_KEY"): string {
   const value = process.env[name];
-  if (!value) throw new Error(`${name} が設定されていません`);
+  if (!value) throw new Error(`${name} is not set`);
   return value;
 }
 
@@ -22,7 +22,7 @@ function post(path: string, body: object): Promise<Response> {
   });
 }
 
-/** ログイン用のリンクを送る。返した verifier は、リンクを開いたときに completeLink へ渡す */
+/** Sends a login link. Pass the returned verifier to completeLink when the link is opened */
 export async function sendLink(
   email: string,
   callbackUrl: string,
@@ -36,17 +36,17 @@ export async function sendLink(
   });
   if (response.ok) return { verifier };
   const { error_code: code } = (await response.json().catch(() => ({}))) as { error_code?: string };
-  console.error("ログインのメールを送れませんでした", response.status, code);
+  console.error("Could not send the login email", response.status, code);
   if (response.status === 429) return { error: "rateLimited" };
   if (code === "email_address_not_authorized") return { error: "notAllowed" };
   return { error: "sendFailed" };
 }
 
-/** リンクから戻ってきた code を確かめ、本人のメールアドレスを返す。使えない code なら null */
+/** Checks the code from the link and returns the verified email address, or null if the code is not valid */
 export async function completeLink(code: string, verifier: string): Promise<string | null> {
   const response = await post("token?grant_type=pkce", { auth_code: code, code_verifier: verifier });
   if (!response.ok) {
-    console.error("ログインのリンクを確かめられませんでした", response.status);
+    console.error("Could not verify the login link", response.status);
     return null;
   }
   const { user } = (await response.json()) as { user?: { email?: string } };

@@ -1,19 +1,15 @@
 import { jstDate, jstTime, monthAndDay, summarizeDays, weekdayOf } from "../dates";
-import type { DateString, MealTime, SearchConditions, Weekday } from "../types";
+import type { DateString, Weekday } from "../types";
 import type { Messages } from "./ja";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-const kinds = { any: "Any", meat: "Meat", fish: "Fish", vegetable: "Veggie" };
+const kinds = {
+  meat: "Meat", fish: "Fish", vegetable: "Veggie", japanese: "Japanese", western: "Western",
+};
+const storages = { ambient: "room temperature", chilled: "refrigerated", frozen: "frozen" };
 const goals = { balance: "Balanced", protein: "Protein", salt: "Low salt", kcal: "Low cal" };
-const goalPhrases = {
-  balance: "well balanced", protein: "high in protein", salt: "low in salt", kcal: "low in calories",
-};
-const nutritionReasons = {
-  balance: "Close to nutrition guide", protein: "Higher in protein", salt: "Lower in salt", kcal: "Lower in calories",
-};
-
 const yen = (amount: number) => `¥${amount.toLocaleString("en-US")}`;
 const monthDay = (day: DateString) => {
   const [month, date] = monthAndDay(day);
@@ -21,40 +17,51 @@ const monthDay = (day: DateString) => {
 };
 /** Mon, Jan 4 */
 const date = (day: DateString) => `${WEEKDAYS[weekdayOf(day)]}, ${monthDay(day)}`;
+const dateTime = (at: Date) => `${jstTime(at)} on ${date(jstDate(at))}`;
 const days = (list: Weekday[]) =>
   list.length === 7 ? "daily" : summarizeDays(list, WEEKDAYS, "–", ", ");
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-const conditionDays = ({ lunchDays, dinnerDays }: SearchConditions) =>
-  [
-    ...(lunchDays.length ? [`${days(lunchDays)} lunch`] : []),
-    ...(dinnerDays.length ? [`${days(dinnerDays)} dinner`] : []),
-  ].join(" and ");
+const difference = ({ priceDiff, minutesDiff }: { priceDiff: number; minutesDiff: number }) => {
+  const price = priceDiff === 0 ? "Same price" : `${yen(Math.abs(priceDiff))} ${priceDiff < 0 ? "less" : "more"}`;
+  const minutes =
+    minutesDiff === 0 ? "same effort" : `${Math.abs(minutesDiff)} min ${minutesDiff < 0 ? "less" : "more"} work`;
+  return `${price}, ${minutes}.`;
+};
 
 export const en: Messages = {
   sentenceGap: " ",
   list: (items) => items.join(", "),
   yen,
   date,
-  dateTime: (at) => `${jstTime(at)} on ${date(jstDate(at))}`,
-  // 幅の狭い列に出すので、2行に分ける
-  dayAndMeal: (day, meal) => `${monthDay(day)}\n${meal}`,
+  dateTime,
+  monthDay,
+  days,
   weekdays: WEEKDAYS,
   weekdayNames: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
   weekdayButtons: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
-  mealTimes: { lunch: "Lunch", dinner: "Dinner" },
   kinds,
   goals,
 
-  app: { description: "Reserve a week of meals from shops near you.", language: "Language" },
-  nav: { label: "Main", chat: "Chat", search: "Search", plan: "My meals", me: "Account" },
+  app: {
+    notFound: "Page not found",
+    notFoundLead: "The link is old, or the item is no longer offered.",
+    toHome: "Back to the top",
+    broken: "This page could not be shown",
+    brokenLead: "Please wait a moment and try again.",
+    retry: "Try again",
+    description: "Reserve a week of meals from shops near you.", language: "Language",
+  },
+  nav: { label: "Main", home: "Back to the top", chat: "Inbox", search: "Search", orders: "Orders", me: "My page" },
 
   login: {
     pageTitle: "Get started",
-    tape: "Reserve a week at once",
-    lead: "Tell us what you like once, and we build a weekly meal plan from shops near you.",
+    headline: "A week of meals\nfrom shops near you.",
     email: "Email address",
-    submit: "Continue with email",
+    submit: "Send login link",
+    orderTitle: "Sign up",
+    orderLead: "You need to sign up to order. The plan you chose stays as it is.",
+    submitOrder: "Sign up and review the order",
     returning: "Already registered? Use the same button to log in.",
     devNote: "This is a temporary login for development. No email is sent.",
     sent: (email) => `We sent an email to ${email}. Open its link in this browser to log in.`,
@@ -68,117 +75,412 @@ export const en: Messages = {
   },
 
   preferences: {
-    pageTitle: "Preferences",
-    title: "Tell us what you like",
-    lead: "You can change this at any time.",
-    lunchDays: "Lunch days",
-    dinnerDays: "Dinner days",
-    budget: "Weekly budget",
-    allergens: "Allergens to exclude",
+    names: {
+      allergens: "Excluded allergens", days: "Days", budget: "Budget per meal", effort: "Effort limit",
+      priorities: "Matters most", goal: "Nutrition goal", area: "Pickup area",
+    },
+    priorityNames: { price: "Price", quality: "Quality", ease: "Less effort" },
     moreAllergens: (n) => `${n} more allergens`,
-    goal: "Nutrition goal",
-    area: "Pickup area",
-    suggestions: "Show weekly suggestions in chat",
-    suggestionsNote:
-      "We suggest a week of meals that fit your preferences, and you can go on to buy them. You can turn this off at any time.",
-    submit: "Save and continue",
-    noDays: "Choose at least one lunch or dinner day.",
+    pickerTitles: { days: "Days you eat, every week" },
+    done: "Done",
+    noAllergens: "Nothing to exclude",
+    notAnswered: "Not chosen yet",
+    noPriorities: "Nothing in particular",
+    upTo: (amount) => `Up to ${yen(amount)}`,
+    atMost: (meals, total) => `At most ${yen(total)} for ${count(meals, "meal")}, plus delivery.`,
+    followNote: "Changing these also changes the set in your inbox. The dishes in Orders stay.",
+    noDays: "Choose at least one day.",
     invalid: "Some choices could not be saved. Reload the page and choose again.",
+    failed: "Could not save. Please try again.",
+  },
+
+  me: {
+    account: "Account",
+    guest: "Log in to use the same preferences and plans on other devices. You can also sign up with this button.",
+    login: "Log in or sign up",
+    logOut: "Log out",
+    preferences: "Meal preferences",
+    leaveOut: "Cannot eat",
+    none: "None",
+    done: "Done",
+    answerFirst: "Choose before the review. If there is nothing, press “None”.",
+    support: "Contact us",
+  },
+
+  /** Messages from the app, and the answers to them */
+  inbox: {
+    notices: {
+      pickup: (d, span) => `Pick up ${d.name} ${span} at ${d.provider}.`,
+      changed: (d) => `The allergens of ${d.name}, which you ordered, changed from ${d.before || "none"} to ${d.after || "none"}.`,
+      refunded: (d) => `${d.name} can no longer be provided. ${d.amount} yen was refunded.`,
+      sold: (d) => `${d.name} was resold. ${d.amount} yen was added to your credit.`,
+      unsold: (d) => `${d.name} was not resold.`,
+    },
+    react: "React",
+    reactions: { good: "Good", love: "Love it", yum: "Looks tasty", hmm: "Not sure", bad: "Not for me" },
+    unread: (n) => `${n} new`,
   },
 
   chat: {
-    title: "Chat",
-    log: "Conversation",
-    you: "You",
-    empty: "Open the search panel and choose days and a budget to find meals.",
-    openPanel: "Open search panel",
-    placeholder: "What would you like?",
-    send: "Send",
-    privacy: "Please do not write your name or address.",
-    searching: "Searching…",
-    sending: "Sending…",
+    title: "Inbox",
+    nothing: "No meals can be ordered with these conditions",
     networkError: "Could not connect. Please try again.",
-    invalidConditions: "We cannot search with these conditions. Choose again in the search panel.",
-    searchFailed: "The search failed. Please try again.",
-    textLength: (max) => `Write between 1 and ${max} characters.`,
-    sendFailed: "Your message was not sent. Please try again.",
-    cannotDismiss: "This suggestion cannot be skipped.",
-    dismissFailed: "Could not skip this week. Please try again.",
+    changeFailed: "Could not make the change. Please try again.",
   },
 
-  panel: {
-    title: "Search panel",
-    close: "Close search panel",
-    mode: "Find",
-    modes: { plan: "Week plan", items: "Single" },
-    daysFor: (meal) => (meal === "lunch" ? "Lunch days" : "Dinner days"),
-    budgets: { plan: "Per week", items: "Per meal" },
-    kind: "Food",
-    goal: "Nutrition",
-    excluded: (names) => `Excluded allergens: ${names.join(", ") || "none"} `,
-    changeExcluded: "(change in preferences)",
-    reset: "Reset",
-    submit: "Search",
+  plan: {
+    suggestion: "Picked for you",
+    another: "Another suggestion",
+    toSettings: "Change preferences in My page",
+    onlyWay: (way) => `${way} only. You can change this in Search.`,
+    count: (n) => count(n, "meal"),
+    rest: (n) => `${n} more`,
+    details: (name) => `Details: ${name}`,
+    noOther: "There is no other set within these conditions.",
+    order: (n) => `Put ${count(n, "meal")} in Orders`,
+    setChanged: "The dishes have changed. Please check them again.",
+    complete: "Orders has all the meals for the week.",
+    toOrders: "See Orders",
+    intro: (n, amount, only) => `I picked ${count(n, "meal")} for up to ${yen(amount)} each${only && ` from ${only}`}.`,
+    fromAll: "Pick without the filters",
+    shipping: (fee) => (fee === 0 ? "No delivery fee." : `Delivery is ${yen(fee)} extra.`),
+    deadline: (at) => `Order the dishes in Orders by ${at}.`,
+    leftOut: (names) =>
+      names === null ? "Allergens: not set" : names.length > 0 ? `Left out: ${names.join(", ")}` : "Allergens: nothing left out",
+    missing: (n) => `Nothing else fits for the other ${count(n, "meal")}.`,
+    toCurrent: "See the current suggestion",
   },
 
   cards: {
-    nextWeek: "Suggestions for next week",
-    suggestionFrom: (weekStart) => `Week of ${monthDay(weekStart)}`,
-    newPlan: "New meal plan",
-    items: "Meals found",
-    itemCount: (n) => count(n, "meal"),
+    suggested: "Suggested order",
+    withShipping: (fee) => (fee === 0 ? "No delivery fee." : `Includes ${yen(fee)} delivery.`),
+    editMeal: (name) => `Change ${name}`,
+    empty: "Nothing planned",
+    fresh: "Freshly made",
+    work: (minutes, cooking) => (cooking ? `Needs cooking, ${minutes} min` : `Reheat, ${minutes} min`),
+    noStaple: "No rice or bread included",
+    cookThrough: "Cook the main dish through to the center.",
+    shipping: "Delivery fee",
+    tune: "Adjust",
+    tunings: { price: "Cheaper", quality: "Better", ease: "Less work" },
+    save: "Save",
+    saved: "Saved. Press to remove",
+    notice: (notice, name) => {
+      if (!("found" in notice)) return notice.action === "save" ? "Saved. Prices and stock are not reserved." : "Removed from saved.";
+      if (!notice.found) return "Nothing further fits your budget and effort limit.";
+      return notice.action === "remove"
+        ? `Removed ${notice.dish ?? "one meal"}. ${difference(notice)}`
+        : `Changed to ${name}. ${difference(notice)}`;
+    },
+    failures: {
+      stale: "This plan was updated or skipped. Reload the page.",
+      unavailable: "A meal can no longer be ordered or does not match your preferences. Change or remove it.",
+      last: "The last meal cannot be removed.",
+      budget: "This goes over your budget per meal.",
+      providers: "This uses more shops than allowed in one week.",
+      repeat: "The same dish is already in this week.",
+      frozen: "This goes over the weekly limit for frozen meals.",
+      stock: "There is not enough stock.",
+    },
     planSummary: (n, total) => `${count(n, "meal")}, ${yen(total)}`,
-    startsOn: (day) => `From ${date(day)}`,
-    average: (kcal, protein, salt) => `Average per meal: ${kcal} kcal, ${protein} g protein, ${salt} g salt`,
     orderUntil: (at) => `Reserve by ${at} (Japan time).`,
     orderClosed: "Reservations are closed.",
     confirm: "Review order",
-    confirmLater: "The order review page comes next.",
-    reserve: (name, price) => `Reserve ${name} for ${price}`,
-    dismiss: "Skip this week",
-    dismissing: "Skipping…",
     dismissed: "Skipped",
     superseded: "Replaced by a newer suggestion",
-    reason: (reason, { kind, goal }) =>
-      reason === "kind" ? `Matches your choice: ${kinds[kind].toLowerCase()}` : nutritionReasons[goal],
-    conditions: (c) =>
-      [
-        conditionDays(c),
-        `up to ${yen(c.budget)} ${c.mode === "plan" ? "in total" : "per meal"}`,
-        `food: ${kinds[c.kind].toLowerCase()}`,
-        `nutrition: ${goals[c.goal].toLowerCase()}`,
-      ].join(", "),
   },
 
-  talk: {
-    request: (c) =>
-      `Find ${c.mode === "plan" ? "a meal plan" : "single meals"}: ` +
-      [
-        conditionDays(c),
-        `up to ${yen(c.budget)} ${c.mode === "plan" ? "a week" : "per meal"}`,
-        ...(c.kind === "any" ? [] : [kinds[c.kind].toLowerCase()]),
-        goalPhrases[c.goal],
-      ].join(", "),
-    plan: (weekStart, meals: MealTime[], n, budget) =>
-      `Here ${n === 1 ? "is" : "are"} ${count(n, "meal")} (${meals.join(" and ")}) for the week of ${monthDay(weekStart)}, within your ${yen(budget)} budget.`,
-    items: (weekStart, n) =>
-      `${count(n, "meal")} ${n === 1 ? "fits" : "fit"} your conditions in the week of ${monthDay(weekStart)}.`,
-    noResult: "No meals fit your conditions.",
-    excluded: (names) => `Excluded allergens: ${names.join(", ")}.`,
-    shortage: ({ missing, overBudget, extraBudget, budget, noOffer, noVariety }) => [
-      `${count(missing, "meal")} could not be filled.`,
-      ...(overBudget === 0 ? []
-        : extraBudget === null ? [`For ${overBudget}, nothing fits the budget.`]
-        : [`Raising the budget by ${yen(extraBudget)} to ${yen(budget + extraBudget)} adds ${count(overBudget, "meal")}.`]),
-      ...(noOffer > 0 ? [`For ${noOffer}, no meal is available to pick up.`] : []),
-      ...(noVariety > 0
-        ? [`For ${noVariety}, there are not enough different dishes (each dish once a week, each shop twice a week).`]
-        : []),
-    ],
-    itemsHint: (hint) =>
-      hint.type === "budget" ? `Meals are available from ${yen(hint.price)} each.`
-      : hint.type === "kind" ? `Setting food to “${kinds.any}” finds ${count(hint.count, "meal")}.`
-      : "No matching meal can be picked up on the days you chose.",
-    guide: "We cannot read written requests yet. Choose conditions in the search panel to find meals.",
+  meal: {
+    change: "Change the meal",
+    level: "Type of meal",
+    main: "Main dish",
+    complete: "Meal",
+    additions: "Side and staple",
+    optionWork: (minutes, cooking, storage) => `${cooking ? "Cook" : "Reheat"} ${minutes} min, ${storage}`,
+    storages,
+    limited: "Types you cannot choose are over your effort limit or not available.",
+    totals: { price: "Price", minutes: "Work", protein: "Protein", salt: "Salt" },
+    minutes: (n) => (n === 0 ? "None" : `${n} min`),
+    compare: (change) => `Compared with your current plan: ${difference(change)}`,
+    same: "This is the same as your current plan.",
+    noBetter: "Nothing further fits your budget and effort limit.",
+    submit: "Use this meal",
+    submitting: "Changing…",
+    remove: "Remove this meal",
+    failed: "Could not change the meal. Please try again.",
+  },
+
+  find: {
+    open: "Find a dish",
+    placeholder: "Dish or shop",
+    recent: "Recent searches",
+    forget: "Clear",
+    clearAll: "Clear all",
+    liked: "Dishes you like",
+    recommended: "Recommended",
+    more: "More conditions",
+    chosen: (names) => (names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(", ")),
+  },
+
+  search: {
+    title: "Search",
+    results: "Items",
+    foods: "Kind of food",
+    fields: { level: "How ready it is", price: "Limit per meal" },
+    any: "Any",
+    names: {
+      effort: "Effort", minutes: "Work time", storage: "Storage", kcal: "Energy",
+      protein: "Protein", salt: "Salt",
+    },
+    receive: "How to get it",
+    methods: { pickup: "Pickup", delivery: "Delivery" },
+    upTo: (value) => `Up to ${value}`,
+    atLeast: (value) => `${value} or more`,
+    minutes: (n) => `${n} min`,
+    count: (n) => count(n, "item"),
+    sort: "Sort by",
+    sorts: { ease: "Least effort", price: "Lowest price", protein: "Most protein", kcal: "Least energy", salt: "Least salt" },
+    excluded: (names) => names ? `Left out: ${names.join(", ") || "none"}` : "Allergens: not set",
+    empty: "There is nothing to order right now.",
+    noMatch: "No items match.",
+    clear: "Remove the filters",
+    like: (name) => `Like ${name}`,
+    toOrders: "See Orders",
+    start: "Plan your week\nof meals",
+    toChat: "See suggestions",
+    week: (done, days) => (done < days ? `${done} of ${days} days\ndecided` : "Your week\nis ready"),
+    both: "All",
+    nearby: {
+      title: "Near you",
+      use: "Use my location",
+      states: {
+        ask: "Nearest shops first. Your location stays on this device.",
+        locating: "Finding your location…",
+        denied: "Location is not allowed. Allow it in your browser settings, then tap again.",
+        failed: "Your location could not be found. Please try again.",
+      },
+      none: "There are no shops to pick up from near you.",
+      distance: (meters) => (meters < 995 ? `${Math.max(10, Math.round(meters / 10) * 10)} m` : `${(meters / 1000).toFixed(1)} km`),
+    },
+    seeAll: (name) => `See all: ${name}`,
+    showResults: (n) => `Show ${count(n, "item")}`,
+  },
+  item: {
+    back: "Back",
+    work: ({ level, homeMinutes, needsCooking, storageId }) =>
+      level === 4 ? "Freshly made" : `${needsCooking ? "Cook" : "Reheat"} ${homeMinutes} min, ${storages[storageId]}`,
+    summary: (level, provider) => `${level}, serves 1. ${provider}`,
+    steps: "How to finish",
+    needsCooking: "Needs cooking. ",
+    cookThrough: "Do not eat it as it is. Cook until the center is done.",
+    together: "Sides and staples to go with it",
+    nutrition: "Nutrition per serving",
+    nutrients: { kcal: "Energy", protein: "Protein", fat: "Fat", carbs: "Carbs", salt: "Salt" },
+    basis: { measured: "Measured values registered by the shop.", estimated: "Estimated values registered by the shop." },
+    names: {
+      allergens: "Allergens", ingredients: "Ingredients", effort: "Work at home", storage: "Storage",
+      deadline: "Order by", receive: "How to get it", shipping: "Delivery fee", seller: "Seller", place: "Shop address",
+    },
+    noAllergens: "No information",
+    allergensNone: "None",
+    effort: ({ level, homeMinutes, needsCooking }) =>
+      level === 4 ? "None. Ready to eat" : `${needsCooking ? "Needs cooking" : "Reheat"}, ${homeMinutes} min`,
+    storages: { ambient: "Room temperature", chilled: "Refrigerated", frozen: "Frozen" },
+    dateTypes: { use_by: "Use by", best_before: "Best before" },
+    lasts: (n, until) => (n > 0 ? `At least ${count(n, "day")} after arrival (${until})` : until),
+    until: (at) => at,
+    pickupWindow: (from, to) => `Pick up from ${from} to ${to}`,
+    deliveryWindow: (from, to) => `Delivered from ${from} to ${to}`,
+    fee: (yen) => `${yen} per delivery`,
+    cancelTitle: "Orders cannot be canceled or refunded",
+    cancelNote: "Please check the item, date and time before you order.",
+    excluded: "This contains an allergen you exclude, so it cannot go in your plan.",
+    unregistered: "The shop gave no allergen information, so it cannot go in your plan while you exclude allergens.",
+    closed: "Orders for this item have closed.",
+    soldOut: "This item is sold out.",
+    like: "Like",
+    close: "Close",
+  },
+
+  orders: {
+    number: (number) => `Order ${number}`,
+    pickup: {
+      open: "Show the pickup code", title: "Pick up", number: "Pickup number", show: "Show this screen at the shop.",
+      share: "Send to someone else", shared: "Link copied", shareNote: "Anyone with this link can pick it up for you.",
+      place: (shop, address) => `${shop}, ${address}`,
+      allergens: (names) => `Allergens: ${names || "none"}`, cook: "Cook it through before eating.",
+      states: {
+        received: "Already picked up.", sold: "It was resold, so this code no longer works.", refunded: "It was refunded, so this code no longer works.",
+        expired: "It has expired and can no longer be picked up.", on_sale: "It cannot be picked up while it is up for resale.",
+      },
+    },
+    title: "Orders",
+    views: { decide: "Choose days", ordered: "Ordered", calendar: "Calendar" },
+    view: "View",
+    byEating: "View by day to eat",
+    byReceiving: "View by delivery or pickup",
+    noOrders: "You have no orders.",
+    orderLater: "Ordering and payment are not available yet.",
+    span: (from, to) => `${monthDay(from)} – ${monthDay(to)}`,
+    window: (from, to) => `${jstTime(from)}–${jstTime(to)} on ${date(jstDate(from))}`,
+    from: (provider, method) => (method === "delivery" ? `Delivery from ${provider}` : `Pick up at ${provider}`),
+    eatAt: (day) => `For ${date(day)}`,
+    keep: { ambient: "Keep at room temperature", chilled: "Keep in the fridge", frozen: "Keep in the freezer" },
+    consumeBy: (at) => `Use by ${at}`,
+    cookingSteps: "Needs cooking. See how to finish",
+    dayTotal: (kcal, protein, salt) => `Day total: ${kcal}kcal, protein ${protein}g, salt ${salt}g`,
+    weekTotal: (n, price, work) => `${count(n, "item")}, ${price}. Work at home: ${work}`,
+    work: (minutes) => (minutes === 0 ? "none" : `${minutes} min`),
+    status: {
+      valid: "Ordered", shipped: "Shipped", on_sale: "On resale", received: "Received", sold: "Resold",
+      expired: "Expired", refunded: "Refunded", saved: "Not ordered yet",
+    },
+    shortStatus: {
+      valid: "Order", shipped: "Sent", on_sale: "Resale", received: "Done", sold: "Sold", expired: "Lost",
+      refunded: "Refund", saved: "Plan",
+    },
+    editor: "Edit the week",
+    dayToEdit: "Day to edit",
+    fold: "Close the editor",
+    unfold: "Open the editor",
+    move: "Move",
+    moveWhere: "Choose the day to move it to.",
+    tapToAdd: "Tap a dish to add it to this day.",
+    likes: "Liked dishes",
+    dish: (name, price, times) => `${name} ${yen(price)}${times > 0 ? `, ${times} on this day` : ""}`,
+    noLikes: "Dishes you like appear here.",
+    only: { pickup: "Pickup only", delivery: "Delivery only" },
+    onlyWhy: { pickup: "You pick this up at the shop, but you chose delivery only.", delivery: "This is delivered, but you chose pickup only." },
+    include: { pickup: "Include pickup", delivery: "Include delivery" },
+    excludedWhy: (names) => `It contains an allergen you leave out (${names}), so you cannot choose it.`,
+    unregistered: { short: "No allergen info", why: "The shop gave no allergen information, so you cannot choose it while you exclude allergens." },
+    misfits: (n) => `Change or remove ${count(n, "item")} that ${n === 1 ? "does" : "do"} not fit.`,
+    undo: "Undo",
+    auto: "Auto",
+    placeAll: "Auto-place liked dishes",
+    andMore: (count) => `+${count} more`,
+    dayWith: (day, names) => `${date(day)}${names ? `, now ${names}` : ""}`,
+    takeOut: (name) => `Remove ${name} from the order`,
+    takeOne: (name) => `Take off one ${name}`,
+    cannotOrder: "Unavailable",
+    previousWeek: "Move to the week before",
+    nextWeek: "Move to the week after",
+    placed: (n) => count(n, "item"),
+    total: (total) => `Total ${yen(total)}`,
+    shipping: (fee) => (fee === 0 ? "No delivery fee" : `Delivery ${yen(fee)}`),
+    allergens: (names) =>
+      names === null ? "Allergens: not set" : names.length === 0 ? "Allergens left out: none" : `Left out: ${names.join(", ")}`,
+    failures: {
+      stale: "Something had changed. Please try again.",
+      unavailable: "Some dishes cannot be ordered now.",
+      noDay: "No liked dish fits the empty days.",
+    },
+    changeFailed: "Could not change it. Please try again.",
+    toSearch: "Go to Search",
+    toPlan: "See suggestions",
+    plans: "Saved meal plans",
+    usePlan: "Use this plan",
+    planTitle: (from, to, n) => `${from === to ? date(from) : `${date(from)} – ${date(to)}`}, ${count(n, "item")}`,
+    remove: "Remove",
+    removeNamed: (name) => `Remove ${name} from saved`,
+    saveFailed: "Could not change what is saved. Please try again.",
+    month: (year, month) => `${MONTHS[month - 1]} ${year}`,
+    previous: "Previous month",
+    next: "Next month",
+    nothing: "Nothing on this day.",
+    none: "nothing",
+    until: (at) => `Not ordered yet. Order by ${at}.`,
+    closed: "Not ordered yet. Orders have closed.",
+  },
+
+  resale: {
+    open: "See meals on resale", title: "Resale", intro: "Meals that other people can no longer eat, for the price they paid.", none: "There are no meals on resale now.",
+    credit: (amount) => `Resale credit: ${amount}. It cannot be used to pay yet.`,
+    offer: "Put up for resale", ask: (amount) => `If it sells, ${amount} is added to your credit after the fee. It stays yours until then, but you cannot pick it up meanwhile.`,
+    confirm: "Put up", cancel: "Cancel", withdraw: "Take back from resale",
+    closes: (at) => `Available until ${at}`, buy: "Review and buy",
+    failures: { off: "This meal cannot be resold.", closed: "It is too late to resell this meal.", gone: "This meal has changed. Please reload.", busy: "Someone is paying for it now. Please wait a moment.", failed: "That did not work. Please try again." },
+  },
+
+  checkout: {
+    title: "Review your order",
+    back: "Back",
+    toOrders: "Open Orders",
+    count: (n) => count(n, "item"),
+    seller: (name) => `Seller: ${name}`,
+    receive: (method, span) => (method === "delivery" ? `Delivery ${span}` : `Pick up ${span}`),
+    allergens: (names) => (names ? `Allergens: ${names}` : "Allergens: no information"),
+    problems: {
+      excluded: "Cannot be ordered. It contains an allergen you exclude.",
+      unregistered: "Cannot be ordered. The shop gave no allergen information.",
+      receive: "Cannot be ordered. You cannot get it the way you chose.",
+      day: "Cannot be ordered. It cannot be eaten on this day.",
+      closed: "Cannot be ordered. The deadline has passed.",
+      soldOut: "Cannot be ordered. There is not enough stock.",
+      area: "Cannot be ordered. It is not available in your area.",
+    },
+    blocked: "Some items cannot be ordered. Please change or remove those meals.",
+    wrongDay: (day, dish) =>
+      dish.level === 4
+        ? `Cannot be ordered. It is not available for ${date(day)}. This one is for ${date(dish.pickupDate)}.`
+        : `Cannot be ordered. For ${date(day)}, it arrives too late.`,
+    replacements: "Meals you can have instead",
+    noReplacement: "There is no other meal to choose.",
+    replace: "Take this",
+    replaceWith: (name) => `Take ${name} instead`,
+    fix: "Go back and change it",
+    gone: (n) => `${count(n, "item")} will be left out because the shop stopped offering ${n === 1 ? "it" : "them"}.`,
+    changed: (before, after) => `Something changed after this plan was made. The total goes from ${before} to ${after}.`,
+    reprice: "Review with the current details",
+    duplicate: (day) => `You already ordered a meal for ${date(day)}.`,
+    subtotal: "Items",
+    total: "Amount to pay",
+    orderBy: (at) => `Order by ${at}. Prices and stock are not reserved yet.`,
+    payWhen: "You pay when you press the button below.",
+    noCancel: "Orders cannot be canceled or refunded after payment.",
+    resale: (days) =>
+      `You can put a meal up for resale before you pick it up, or before the shop starts preparing the delivery. If it sells, you get the amount minus a fee as credit, valid for ${days} days. Credit cannot be used to pay yet.`,
+    expires: "Meals not picked up at the shop expire after their use-by time.",
+    outside: "Please pay with cash at the shop, or by the bank transfer the operator tells you about.",
+    pay: (total) => `Agree and pay ${total}`,
+    mock: "No real payment is made.",
+    outcome: "Result of the payment (only shown locally)",
+    outcomes: { success: "Success", failure: "Failure", pending: "Pending" },
+    payFailures: {
+      changed: "Something changed. Please check your order again.", soldOut: "There is not enough stock left. Please check your order.",
+      failed: "The payment could not be started. Please try again.",
+    },
+    result: {
+      paid: "Your order is confirmed", failed: "The payment did not go through", pending: "Checking your payment",
+      paidNote: "See when to receive it under Ordered.", failedNote: "Nothing was ordered and you were not charged.",
+      pendingNote: "Your order is confirmed once the check is done. We keep the items for you until then.",
+      toOrdered: "See what you ordered", retry: "Pay again", notice: { success: "Receive a success notice", failure: "Receive a failure notice" },
+    },
+    stale: "This plan was updated or skipped. Please check the current one in Orders.",
+    noPreferences: "Please choose your preferences in My page first, so we can check the allergens you exclude.",
+    failed: "Could not review again. Please try again.",
+  },
+  address: {
+    title: "Delivery address",
+    enter: "Add delivery address",
+    change: "Change",
+    missing: "Some items are delivered. Please add an address.",
+    fields: {
+      name: "Name", postalCode: "Postal code", address: "Prefecture, city and street address",
+      building: "Building and room (if any)", phone: "Phone number",
+    },
+    errors: {
+      name: "Enter a name of up to 50 characters.",
+      postalCode: "Enter the postal code as 7 digits.",
+      address: "Enter an address of up to 200 characters.",
+      building: "Enter up to 100 characters.",
+      phone: "Enter a phone number of 10 or 11 digits starting with 0.",
+    },
+    use: "Used only to deliver your meals.",
+    save: "Save",
+    saveAndReview: "Save and go back to the order",
+    failed: "Could not save. Please try again.",
+    lines: ({ name, postalCode, address, building, phone }) =>
+      [name, `〒${postalCode.slice(0, 3)}-${postalCode.slice(3)} ${address}`, building, phone].filter(Boolean),
   },
 };

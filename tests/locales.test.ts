@@ -8,6 +8,6 @@ it.each([
   ["en;q=0, ja;q=0.1", "ja"],
   ["fr-FR,fr;q=0.9", "ja"],
   [null, "ja"],
-])("ブラウザの設定 %s なら %s にする", (header, locale) => {
+])("turns the browser setting %s into %s", (header, locale) => {
   expect(preferredLocale(header)).toBe(locale);
 });

@@ -7,7 +7,7 @@ export async function LanguageSwitcher() {
   return (
     <form className="languages" action={chooseLocale} role="group" aria-label={m.app.language}>
       {LOCALES.map((locale) => (
-        <button key={locale} name="locale" value={locale} lang={locale} aria-pressed={locale === current}>
+        <button key={locale} className="chip" name="locale" value={locale} lang={locale} aria-pressed={locale === current}>
           {LOCALE_NAMES[locale]}
         </button>
       ))}

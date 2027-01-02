@@ -1,37 +1,54 @@
 # MiraReMeal
 
-近くのお店の食事を、1週間分まとめて予約できるサービスです。今あるのは、会員登録、好みの登録、チャット（おすすめと検索）です。日本語と英語で使えます。
+Reserve a week of meals from nearby shops at once. So far there is Search (the top screen), an inbox (suggestions and deadlines from the app), Orders (choose the days, ordered, calendar), My page (preferences), signup, ordering, pickup codes and resale. Shops run their side at `/shop` and the operator at `/operator`. Payments are a mock: everything is recorded, but no money moves. People can start without signing up and are asked to sign up at their first order. Available in Japanese and English.
 
-## 動かす
+## Run
 
-Node.js 22以上、pnpm、PostgreSQL 16以上を使います。
+Requires Node.js 22+, pnpm, and Docker.
 
 ```sh
-createdb miraremeal
-createdb miraremeal_test
-cp .env.example .env.local   # 接続先と AUTH_SECRET を書き換える
-pnpm install
-pnpm db:reset                # 表を作り、見本のデータを入れる（中身は消える）
-pnpm dev                     # http://localhost:3000
+make setup   # install, create .env.local, start PostgreSQL, load sample data (safe to re-run)
+make dev     # http://localhost:3000
 ```
 
-手元では仮のログインになり、メールアドレスを入れるだけで入れます。見本の食事は今日から5週間分なので、日がたったら `pnpm db:reset` をやり直してください。
+Local development uses a temporary login that only asks for an email address. `shop@example.com` runs a sample shop, and `operator1@example.com` and `operator2@example.com` are operators. Their second login step shows its code on the screen. The sample meals cover 5 weeks from today, so run `pnpm db:reset` again after a while.
 
-## 確認する
+`make setup` does not update a database that already has tables. After pulling new migrations, run `make db-reset` (this deletes your local data).
+
+With the app running, `pnpm samples load` adds the full set of sample dishes and plans, and `pnpm samples remove` takes the sample shops away again, with the orders made there. Both send small batches to the API and leave real shops alone. For another server, add its address and set `BATCH_SECRET` to the same value on both sides.
+
+## Check
 
 ```sh
 pnpm lint
 pnpm typecheck
-pnpm test                    # TEST_DATABASE_URL のデータベースを初期化して使う
+pnpm test                    # wipes and uses the database in TEST_DATABASE_URL
 ```
 
-## 中身
+## Contents
 
-- `supabase/migrations/` 表の定義。標準の PostgreSQL の機能だけを使う
-- `src/lib/planner.ts` 献立を組むルール。データベースにも画面にも依存しない
-- `src/lib/chat.ts` チャットの読み書きと、おすすめ、検索
-- `src/lib/auth.ts` ログイン。`supabase-login.ts` がメールアドレスを確かめ、ログインの状態は自前の Cookie で持つ
-- `src/lib/i18n/` 言語ごとの文。`ja.ts` が元の形で、言語を足すときは同じ形のファイルを作り、`locales.ts` と `messages.ts` に加える。料理、アレルゲン、エリアの名前の訳は、表の `name_translations` に入れる
-- `src/app/` 画面
+- `supabase/migrations/` table definitions, using only standard PostgreSQL features
+- `src/lib/planner.ts` rules for building a meal plan. Depends on neither the database nor the UI
+- `src/lib/offers.ts` finds what can be ordered. Allergens, effort limit, deadlines, stock and delivery areas are always enforced here
+- `src/lib/proposals.ts` reads and writes meal plan proposals. Every change makes a new version and is recorded
+- `src/lib/chat.ts` picks the set of dishes shown in the inbox, from the preferences and what Orders already has
+- `src/lib/inbox.ts` which messages are new, the reactions to them and the earlier sets
+- `src/lib/settings.ts` which rules to use (Mode) and the available choices. Stored in the `settings` table, where changes add a row
+- `src/lib/registration.ts` when to ask for signup
+- `src/lib/order-draft.ts` the week being put together in Orders
+- `src/lib/saved.ts` liked dishes. `src/lib/order-views.ts` is how Orders is shown, and `src/lib/orders.ts` reads the rights to receive dishes
+- `src/lib/checkout.ts` the order review. Checks stock, prices, deadlines and allergens again right before ordering
+- `src/api` the backend API at `/api/v1`. `routes` lists everything it answers. Pages use `read()`, and buttons use `useAsk()` or `send()`, and screens do not reach past it
+- `src/api/routes/batch.ts` adds shops, dishes and plans in batches of up to 50, for programs that make catalog data. Dishes of a real shop arrive as drafts
+- `src/lib/place-order.ts` placing orders and what happens when a payment succeeds or fails. `src/lib/payments/gateway.ts` is the interface that a real payment service has to fill, and `ledger.ts` records every movement of money
+- `src/lib/handover.ts` pickup codes, and the only place that decides if a dish can be handed over
+- `src/lib/refunds.ts`, `src/lib/resale.ts`, `src/lib/sales.ts` cancelling, reselling, and what a shop earns
+- `src/lib/dishes.ts`, `src/lib/dish-chat.ts`, `src/lib/plans.ts` what a shop sells, and when
+- `src/lib/operator.ts` emergency stops, and money moved by hand with a second person
+- `src/lib/daily.ts` the daily job, called at `/api/cron`
+- `docs/trial.md` how to run the first trial with a real shop
+- `src/lib/auth.ts` login. `supabase-login.ts` verifies the email address, and our own cookie keeps the session
+- `src/lib/i18n/` text for each language. `ja.ts` defines the shape. To add a language, write a file with the same shape and add it to `locales.ts` and `messages.ts`. Translated names of dishes, allergens and areas go in `name_translations` in the tables
+- `src/app/` screens
 
-お店、料理、価格、栄養値、料理の絵はすべて見本です。
+All shops, dishes, prices, nutrition values and dish pictures are samples.

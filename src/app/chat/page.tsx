@@ -1,45 +1,20 @@
-import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getUser } from "@/lib/auth";
-import { ensureWeeklySuggestion, getChat } from "@/lib/chat";
-import { getLocale, getMessages } from "@/lib/i18n/server";
-import { getPreferences, listAllergens } from "@/lib/preferences";
-import styles from "./chat.module.css";
-import { ChatScreen, OpenPanelButton } from "./chat-screen";
-import { lastSearchedDraft, registeredDraft } from "./conditions";
-import { Entry } from "./entry";
+import { allergensPath } from "@/app/me/allergens/path";
+import { getChoices } from "@/app/load";
+import { isId } from "@/lib/ids";
+import { chatConditions, parseQuery, queryString } from "@/lib/search";
 
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getMessages()).chat.title };
-}
+/** The chat only opens over another screen (see @sheet). Its address opens it over Search, also after a reload */
+export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
+  // Older addresses of the allergen picker and the preferences
+  const params = await searchParams;
+  const { ask, change, plan } = params;
+  if (ask !== undefined) redirect(allergensPath(isId(ask) ? `/checkout/${ask}` : undefined));
+  if (change === "allergens") redirect(allergensPath());
+  if (change !== undefined) redirect(change ? `/me?${new URLSearchParams({ change: String(change) })}` : "/me#preferences");
 
-export default async function ChatPage() {
-  const user = await getUser();
-  if (!user) redirect("/login");
-  const prefs = await getPreferences(user.id);
-  if (!prefs) redirect("/preferences");
-
-  const locale = await getLocale();
-  const m = (await getMessages()).chat;
-  const now = new Date();
-  await ensureWeeklySuggestion(user.id, prefs, now);
-  const [entries, allergens] = await Promise.all([getChat(user.id, locale), listAllergens(locale)]);
-  const registered = registeredDraft(prefs);
-
-  return (
-    <ChatScreen
-      newestId={entries.at(-1)?.id ?? null}
-      registered={registered}
-      searched={lastSearchedDraft(entries, registered)}
-      excluded={allergens.filter(({ id }) => prefs.excludedAllergens.includes(id)).map(({ name }) => name)}
-    >
-      {entries.map((entry) => <Entry key={entry.id} entry={entry} now={now} />)}
-      {entries.length === 0 && (
-        <div className={styles.entry}>
-          <p>{m.empty}</p>
-          <OpenPanelButton />
-        </div>
-      )}
-    </ChatScreen>
-  );
+  const { search, budgets } = await getChoices();
+  const to = new URLSearchParams(queryString(chatConditions(parseQuery(params, search, budgets))));
+  to.set("chat", isId(plan) ? plan : "");
+  redirect(`/search?${to}`);
 }

@@ -1,82 +1,77 @@
-import { Tape } from "@/components/tape";
-import { addDays, jstDate, mondayOf, weekdayOf } from "@/lib/dates";
+import Link from "next/link";
+import { Icon } from "@/components/icon";
 import type { Messages } from "@/lib/i18n/messages";
 import { getMessages } from "@/lib/i18n/server";
-import type { Offer, Plan } from "@/lib/types";
+import { lacksStaple, mealMinutes } from "@/lib/planner";
+import type { Meal, Plan, PlanMeal } from "@/lib/types";
+import { SaveButton } from "./action-button";
 import styles from "./cards.module.css";
-import { DismissButton, type DismissAction } from "./dismiss-button";
-import { MealImage, MealName } from "./meal-row";
+import { MealImage } from "./meal-row";
 
-function planTitle(plan: Plan, now: Date, m: Messages): string {
-  if (plan.source === "panel") return m.cards.newPlan;
-  const nextWeek = addDays(mondayOf(jstDate(now)), 7);
-  return plan.weekStart === nextWeek ? m.cards.nextWeek : m.cards.suggestionFrom(plan.weekStart);
-}
-
-function averageText(offers: Offer[], m: Messages): string {
-  const average = (key: "kcal" | "protein" | "salt") =>
-    offers.reduce((sum, offer) => sum + offer[key], 0) / offers.length;
-  return m.cards.average(
-    Math.round(average("kcal")), Math.round(average("protein")), average("salt").toFixed(1),
-  );
-}
-
-function deadlineText(offers: Offer[], now: Date, m: Messages): string {
-  const first = new Date(Math.min(...offers.map((offer) => offer.orderDeadline.getTime())));
+export function deadlineText(meals: Meal[], now: Date, m: Messages): string {
+  const first = new Date(Math.min(...meals.flatMap((meal) => meal.dishes).map((d) => d.orderDeadline.getTime())));
   return first > now ? m.cards.orderUntil(m.dateTime(first)) : m.cards.orderClosed;
 }
 
-/** 1週間の献立の提案。dismiss を渡すと、おすすめに「今週は見送る」を出す */
-export async function PlanCard({ plan, now, dismiss }: { plan: Plan; now: Date; dismiss?: DismissAction }) {
+function MealRow({ meal, changed, edit, m }: { meal: PlanMeal; changed: boolean; edit: string | null; m: Messages }) {
+  const [main, ...rest] = meal.dishes;
+  const minutes = mealMinutes(meal);
+  return (
+    <li className={styles.planRow} data-changed={changed || undefined}>
+      <MealImage src={main!.image} width={72} />
+      <span className={styles.name}>
+        <Link className={styles.nameLink} href={`/items/${main!.id}`} scroll={false}>{main!.name}</Link>
+        <span className={styles.price}>
+          <b>{m.yen(meal.price)}</b>
+          {minutes > 0 && <span>{m.cards.work(minutes, meal.dishes.some((d) => d.needsCooking))}</span>}
+        </span>
+        {lacksStaple(meal) && <span className={styles.line}>{m.cards.noStaple}</span>}
+      </span>
+      {edit && <Link className={styles.icon} href={edit} aria-label={m.cards.editMeal(main!.name)}><Icon name="change" /></Link>}
+      {rest.length > 0 && (
+        <span className={styles.extras}>
+          {rest.map((dish) => (
+            <Link key={dish.id} className={styles.extra} href={`/items/${dish.id}`} scroll={false}>＋{dish.name}</Link>
+          ))}
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** The items of a plan that is not the current suggestion. The days are left to the order review */
+export async function PlanCard({ plan, now }: { plan: Plan; now: Date }) {
   const m = await getMessages();
-  const title = planTitle(plan, now, m);
-  const offers = plan.lines.map((line) => line.offer);
-  const summary = m.cards.planSummary(plan.lines.length, plan.total);
-  const suggestion = plan.source === "suggestion";
-  const first = offers[0];
+  const { meals, proposalId } = plan;
+  const open = plan.status === "proposed";
+  // Moves are made and reported in the order review
+  const notice = plan.notice?.action === "edit" && plan.notice.movedFrom ? null : plan.notice;
+  const change = notice && "found" in notice && notice.found ? notice : null;
+  const changed = change && meals.find((meal) => meal.date === change.date);
 
   return (
-    <section className="card" aria-label={title}>
+    <section className="card" id={plan.groupId} aria-label={m.cards.suggested}>
       <div className={styles.title}>
-        <h2>{title}</h2>
-        <span className="muted">{summary}</span>
+        <h2>{m.cards.suggested}</h2>
+        <b>{m.cards.planSummary(meals.length, plan.total)}</b>
       </div>
-      {!suggestion && <p className={`muted ${styles.conditions}`}>{m.cards.conditions(plan.conditions)}</p>}
-      {suggestion && first && (
-        <div className={styles.hero}>
-          <MealImage src={first.image} width={224} />
-          <div className={styles.tape}><Tape>{m.cards.startsOn(first.pickupDate)}</Tape></div>
-        </div>
-      )}
       <ul className={styles.rows}>
-        {plan.lines.map(({ offer, price, reason }) => (
-          <li key={offer.id} className={styles.planRow}>
-            <div className={styles.day}>
-              <b>{m.weekdays[weekdayOf(offer.pickupDate)]}</b>
-              <span>{m.dayAndMeal(offer.pickupDate, offer.mealTime)}</span>
-            </div>
-            <MealImage src={offer.image} width={72} />
-            <div>
-              <MealName offer={offer} />
-              {reason && <div className={styles.details}>{m.cards.reason(reason, plan.conditions)}</div>}
-            </div>
-            <b>{m.yen(price)}</b>
-          </li>
+        {meals.map((meal) => (
+          <MealRow key={meal.date} meal={meal} changed={open && meal === changed} m={m}
+            edit={open ? `/chat/${proposalId}/${meal.date}` : null} />
         ))}
       </ul>
-      {first && (
+      {meals.length > 0 && (
         <div className={styles.footer}>
-          <p className="muted">{averageText(offers, m)}</p>
-          {plan.status === "proposed" && (
-            <>
-              <p className="muted">{deadlineText(offers, now, m)}</p>
-              <button type="button" className={`button ${styles.confirm}`} disabled>
-                <span>{m.cards.confirm}</span>
-                <span>{summary}</span>
-              </button>
-              <p className="muted">{m.cards.confirmLater}</p>
-              {suggestion && dismiss && <DismissButton proposalId={plan.proposalId} action={dismiss} />}
-            </>
+          <div role="status">
+            {notice && <p className={styles.notice}>{m.cards.notice(notice, changed?.dishes[0]?.name ?? "")}</p>}
+          </div>
+          <p className="muted">{[m.cards.withShipping(plan.shipping), ...(open ? [deadlineText(meals, now, m)] : [])].join(m.sentenceGap)}</p>
+          {open && (
+            <div className={styles.buttons}>
+              <SaveButton id={proposalId} saved={plan.saved} />
+              <Link className="button" href={`/checkout/${proposalId}`}>{m.cards.confirm}</Link>
+            </div>
           )}
           {plan.status === "dismissed" && <p>{m.cards.dismissed}</p>}
           {plan.status === "superseded" && <p>{m.cards.superseded}</p>}

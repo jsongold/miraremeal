@@ -14,9 +14,11 @@
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "db:reset": "tsx scripts/db-reset.ts"
+    "db:reset": "tsx scripts/db-reset.ts",
+    "samples": "tsx scripts/samples.ts"
   },
   "dependencies": {
+    "jsqr": "^1.4.0",
     "next": "16.5.3",
     "postgres": "4.4.0",
     "qrcode": "1.5.4",

@@ -1,44 +1,88 @@
-import { weekdayOf } from "./dates";
-import type { MealTime, NutritionGoal, Offer, PlanLine, ReasonCode, SearchConditions, Weekday } from "./types";
+import { addDays } from "./dates";
+import type {
+  DateString, Meal, NutritionGoal, Offer, PlanningRules, Preferences, Priority, ReasonCode,
+  SearchConditions, Taste,
+} from "./types";
 
-// 献立を組むルール。同じ入力なら、必ず同じ結果になる。
-
-const KIND_POINTS = 40;
-const NUTRITION_POINTS = 20;
-// 「過去の注文」20点と「最近食べていないこと」20点。注文の記録がまだないので、全商品に中間の点を付ける
-const HISTORY_AND_NOVELTY_SCORE = 20;
-
-const MAX_PER_PROVIDER = 2;
-const MAX_PRICE_RATIO = 1.5;
-/** 候補の平均をこの点数以上うわまわる項目だけを、選んだ理由として見せる */
-const MIN_REASON_POINTS = 3;
-
-export type Slot = { day: Weekday; mealTime: MealTime };
-type Days = Pick<SearchConditions, "lunchDays" | "dinnerDays">;
-
-/** 食べたい日と昼夜の組み合わせを、早い順に並べる */
-export function wantedSlots({ lunchDays, dinnerDays }: Days): Slot[] {
-  return ([0, 1, 2, 3, 4, 5, 6] as const).flatMap((day) => [
-    ...(lunchDays.includes(day) ? [{ day, mealTime: "lunch" as const }] : []),
-    ...(dinnerDays.includes(day) ? [{ day, mealTime: "dinner" as const }] : []),
-  ]);
-}
-
-export function inSlot(offer: Offer, slot: Slot): boolean {
-  return offer.mealTime === slot.mealTime && weekdayOf(offer.pickupDate) === slot.day;
-}
+// The rules for building a meal plan. The same input always gives the same result. Uses no database and no UI.
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const average = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
+const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
+const average = (values: number[]) => sum(values) / values.length;
 
-/** 栄養の目標からの遠さ。小さいほど目標に近い */
-function distanceFromGoal(offer: Offer, goal: NutritionGoal): number {
-  if (goal === "protein") return -offer.protein;
-  if (goal === "salt") return offer.salt;
-  if (goal === "kcal") return offer.kcal;
-  // 日本人の食事摂取基準のエネルギー比率（%）から外れた幅の合計
-  const energy = [offer.protein * 4, offer.fat * 9, offer.carbs * 4] as const;
-  const total = energy[0] + energy[1] + energy[2];
+// Days to eat --------------------------------------------------------------
+
+/** The wanted days of the week, earliest first */
+export const wantedDates = ({ days }: Pick<SearchConditions, "days">, weekStart: DateString): DateString[] =>
+  [...days].sort((a, b) => a - b).map((day) => addDays(weekStart, day));
+
+/** Puts the chosen dish into the meal. A full meal replaces everything, a main or side replaces the dish with the same role */
+export function withDish(dishes: Offer[], offer: Offer, candidates: Meal[]): Offer[] {
+  if (offer.role === "set") return [offer];
+  if (offer.role !== "main") {
+    return dishes[0]?.role === "main" ? [...dishes.filter((d) => d.role !== offer.role), offer] : dishes;
+  }
+  if (dishes[0]?.role === "main") return [offer, ...dishes.slice(1)];
+  return candidates.find((c) => c.dishes[0]!.id === offer.id)?.dishes ?? [offer];
+}
+
+/** Whether a person can put it on the day. Fresh meals on the day itself, others received by the day before. How long it keeps does not matter */
+export const canPlace = (offer: Offer, date: DateString): boolean =>
+  offer.level === 4 ? offer.pickupDate === date : offer.pickupDate < date;
+
+/** Whether the app may choose it for the day by itself. It must also still be good at noon */
+export const canSuggest = (offer: Offer, date: DateString): boolean =>
+  canPlace(offer, date) && (offer.level === 4 || new Date(`${date}T12:00:00+09:00`) <= offer.consumeBy);
+
+/** What can be used in the week. Except for fresh meals, each shop delivers the whole week once, before it starts */
+export function weekStock(offers: Offer[], weekStart: string): Offer[] {
+  const stocked = offers.filter(
+    (o) => o.level < 4 && o.pickupDate < weekStart && o.pickupDate >= addDays(weekStart, -7),
+  );
+  const lastDelivery = new Map<string, string>();
+  for (const { providerId, pickupDate } of stocked) {
+    if (pickupDate > (lastDelivery.get(providerId) ?? "")) lastDelivery.set(providerId, pickupDate);
+  }
+  return [
+    ...stocked.filter((o) => o.pickupDate === lastDelivery.get(o.providerId)),
+    ...offers.filter((o) => o.level === 4 && o.pickupDate >= weekStart && o.pickupDate < addDays(weekStart, 7)),
+  ];
+}
+
+/**
+ * Why a dish does not match what the person set: it has an excluded allergen, the shop registered no allergens so nobody can
+ * tell, or it cannot be received that way
+ */
+export type Misfit = "excluded" | "unregistered" | "receive";
+export const misfitOf = (
+  { allergens, allergensKnown, method }: Pick<Offer, "allergens" | "allergensKnown" | "method">, { excludedAllergens, receive }: Pick<Preferences, "excludedAllergens" | "receive">,
+): Misfit | null =>
+  allergens.some((id) => excludedAllergens.includes(id)) ? "excluded"
+  : excludedAllergens.length > 0 && allergens.length === 0 && !allergensKnown ? "unregistered"
+  : receive.length > 0 && !receive.includes(method) ? "receive" : null;
+
+// Properties of a meal -----------------------------------------------------
+
+export const mealPrice = ({ dishes }: Pick<Meal, "dishes">) => sum(dishes.map((d) => d.price));
+/** Total work at home in minutes */
+export const mealMinutes = ({ dishes }: Pick<Meal, "dishes">) => sum(dishes.map((d) => d.homeMinutes));
+
+export function mealNutrition({ dishes }: Pick<Meal, "dishes">) {
+  const total = (key: "kcal" | "protein" | "fat" | "carbs" | "salt") => sum(dishes.map((d) => d[key]));
+  return {
+    kcal: total("kcal"), protein: total("protein"), fat: total("fat"), carbs: total("carbs"), salt: total("salt"),
+  };
+}
+
+/** Distance from the nutrition goal. Smaller is closer */
+function distanceFromGoal(meal: Pick<Meal, "dishes">, goal: NutritionGoal): number {
+  const { kcal, protein, fat, carbs, salt } = mealNutrition(meal);
+  if (goal === "protein") return -protein;
+  if (goal === "salt") return salt;
+  if (goal === "kcal") return kcal;
+  // How far the energy shares (%) fall outside the Dietary Reference Intakes for Japanese
+  const energy = [protein * 4, fat * 9, carbs * 4] as const;
+  const total = sum([...energy]);
   if (total === 0) return Infinity;
   const outside = (value: number, min: number, max: number) => {
     const percent = (value / total) * 100;
@@ -47,151 +91,345 @@ function distanceFromGoal(offer: Offer, goal: NutritionGoal): number {
   return outside(energy[0], 13, 20) + outside(energy[1], 20, 30) + outside(energy[2], 50, 65);
 }
 
-type Scored = { offer: Offer; score: number; reason: ReasonCode | null };
+const DAY = 24 * 60 * 60 * 1000;
 
-function scoreAll(offers: Offer[], { kind, goal }: SearchConditions): Scored[] {
-  const distances = offers.map((offer) => distanceFromGoal(offer, goal));
-  const finite = distances.filter(Number.isFinite);
+/** 1 right after receiving, 0 on the last day */
+function freshness(offer: Offer, date: DateString): number {
+  const at = (day: string) => new Date(`${day}T00:00:00Z`).getTime();
+  const held = (at(date) - at(offer.pickupDate)) / DAY;
+  const life = (offer.consumeBy.getTime() - offer.pickupStart.getTime()) / DAY;
+  // A moved meal may be before the day it is received
+  return held <= 0 ? 1 : Math.max(0, 1 - held / life);
+}
+
+/** Quality. There are no taste ratings yet, so it is freshness on the day */
+export const mealQuality = (meal: Meal) => Math.min(...meal.dishes.map((d) => freshness(d, meal.date)));
+
+/** Has a main dish but no staple */
+export const lacksStaple = ({ dishes }: Pick<Meal, "dishes">) =>
+  dishes[0]?.role === "main" && !dishes.some((d) => d.role === "staple");
+
+/** Whether the dishes make a meal: one full meal alone, or a main with at most one side and one staple */
+export function isMeal(dishes: Offer[]): boolean {
+  const count = (role: Offer["role"]) => dishes.filter((d) => d.role === role).length;
+  if (dishes[0]?.role === "set") return dishes.length === 1;
+  return dishes[0]?.role === "main" && count("main") === 1 && count("set") === 0 && count("side") <= 1 && count("staple") <= 1;
+}
+
+// Scoring ------------------------------------------------------------------
+
+export type RatedMeal = Meal & { price: number; score: number; reason: ReasonCode | null };
+
+/** Maps a value to its position among the candidates, from 0 to 1. 1 is the best */
+function closenessIn(values: number[]): (value: number) => number {
+  const finite = values.filter(Number.isFinite);
   const min = Math.min(...finite);
   const range = Math.max(...finite) - min;
-  const parts = offers.map((offer, i) => {
-    const distance = distances[i]!;
-    const closeness = !Number.isFinite(distance) ? 0 : range === 0 ? 1 : 1 - (distance - min) / range;
-    return {
-      kind: kind === "any" || offer.kind === kind ? KIND_POINTS : 0,
-      nutrition: closeness * NUTRITION_POINTS,
-    };
-  });
-  const kindAverage = average(parts.map((p) => p.kind));
-  const nutritionAverage = average(parts.map((p) => p.nutrition));
-
-  return offers.map((offer, i) => {
-    const part = parts[i]!;
-    const reasons = [
-      { points: part.nutrition - nutritionAverage, reason: "nutrition" as const },
-      ...(kind === "any" ? [] : [{ points: part.kind - kindAverage, reason: "kind" as const }]),
-    ]
-      .filter((r) => r.points >= MIN_REASON_POINTS)
-      .sort((a, b) => b.points - a.points);
-    const score = part.kind + part.nutrition + HISTORY_AND_NOVELTY_SCORE;
-    return { offer, score: Math.round(score * 10) / 10, reason: reasons[0]?.reason ?? null };
-  });
+  return (value) =>
+    !Number.isFinite(value) || finite.length === 0 ? 0 : range === 0 ? 1 : Math.min(1, Math.max(0, 1 - (value - min) / range));
 }
 
-type Edge = { to: string; back: Edge; free: number; cost: number };
+/** Makes a function that scores a meal out of 100, relative to the candidates of the same week (pool). The kinds of liked dishes add to that */
+function createRater(pool: Meal[], conditions: SearchConditions, rules: PlanningRules, likedKinds: Offer["kind"][]) {
+  const { goal, priorities } = conditions;
+  const { weights } = rules;
+  // Smaller is better
+  const measures = {
+    nutrition: (meal: Meal) => distanceFromGoal(meal, goal),
+    price: mealPrice,
+    quality: (meal: Meal) => -mealQuality(meal),
+    ease: mealMinutes,
+  };
+  const closeness = {
+    nutrition: closenessIn(pool.map(measures.nutrition)),
+    price: closenessIn(pool.map(measures.price)),
+    quality: closenessIn(pool.map(measures.quality)),
+    ease: closenessIn(pool.map(measures.ease)),
+  };
+  const share = (priority: Priority) => (priorities.includes(priority) ? rules.priorityWeight : rules.normalWeight);
+  const shares = share("price") + share("quality") + share("ease");
+  const pointsOf = (meal: Meal): Record<"nutrition" | Priority, number> => {
+    const tradeoff = (p: Priority) => (weights.tradeoff * share(p) / shares) * closeness[p](measures[p](meal));
+    return {
+      nutrition: weights.nutrition * closeness.nutrition(measures.nutrition(meal)),
+      price: tradeoff("price"), quality: tradeoff("quality"), ease: tradeoff("ease"),
+    };
+  };
+  const all = pool.map(pointsOf);
+  const usual = (code: "nutrition" | Priority) => average(all.map((points) => points[code]));
+  // Only what the user chose can be a reason
+  const reasons = (["nutrition", ...priorities] as const)
+    .map((code) => ({ code, usual: usual(code) }));
+  // There is no order history yet, so every item gets the middle score for past orders and novelty
+  const unknown = (weights.history + weights.novelty) / 2;
+
+  const tastePoints = (meal: Meal) => (likedKinds.includes(meal.dishes[0]!.kind) ? weights.kind / 3 : 0);
+
+  return (meal: Meal): RatedMeal => {
+    const points = pointsOf(meal);
+    const best = reasons
+      .map((r) => ({ code: r.code, above: points[r.code] - r.usual }))
+      .filter((r) => r.above >= rules.minReasonPoints)
+      .sort((a, b) => b.above - a.above)[0];
+    const score = Math.round((sum(Object.values(points)) + unknown + tastePoints(meal)) * 10) / 10;
+    return { ...meal, price: mealPrice(meal), score, reason: best?.code ?? null };
+  };
+}
+
+const mealKey = (meal: Meal) => meal.dishes.map((d) => `${d.menuId}:${d.id}`).join(" ");
+
+/** Highest score first. Ties go to the cheaper, then the quicker, then the lower item ID */
+const byScore = (a: RatedMeal, b: RatedMeal) =>
+  b.score - a.score || a.price - b.price || mealMinutes(a) - mealMinutes(b) || byText(mealKey(a), mealKey(b));
+
+/** The possible meals within the budget for each day, highest score first. Slightly favours the kinds of the liked dishes */
+export function findCandidates(
+  conditions: SearchConditions, stock: Offer[], dates: DateString[], rules: PlanningRules, likes: Offer[] = [],
+): { byDate: RatedMeal[][]; rate: (meal: Meal) => RatedMeal } {
+  const likedKinds = likes.map((offer) => offer.kind);
+  const shortlist = (date: DateString, dishes: Offer[]) => {
+    const alone = dishes.map((dish) => ({ date, dishes: [dish] }));
+    if (alone.length === 0) return [];
+    return alone.map(createRater(alone, conditions, rules, likedKinds)).sort(byScore)
+      .slice(0, rules.shortlist).map((meal) => meal.dishes[0]!);
+  };
+  const meals = dates.map((date): Meal[] => {
+    const edible = stock.filter((offer) => offer.price <= conditions.budget && canSuggest(offer, date));
+    const pick = (test: (offer: Offer) => boolean) => shortlist(date, edible.filter(test));
+    const complete = [
+      ...pick((o) => o.role === "set" && o.level === 4), ...pick((o) => o.role === "set" && o.level < 4),
+    ].map((dish) => [dish]);
+    const sides = pick((o) => o.role === "side");
+    const staples = pick((o) => o.role === "staple");
+    // Add a staple on days when one is available
+    const combined = pick((o) => o.role === "main").flatMap((main) =>
+      sides.flatMap((side) =>
+        staples.length > 0 ? staples.map((staple) => [main, side, staple]) : [[main, side]],
+      ),
+    );
+    return [...complete, ...combined].map((dishes) => ({ date, dishes }))
+      .filter((meal) => mealPrice(meal) <= conditions.budget);
+  });
+  const rate = createRater(meals.flat(), conditions, rules, likedKinds);
+  return { byDate: meals.map((list) => list.map(rate).sort(byScore)), rate };
+}
+
+// Rules for a week ---------------------------------------------------------
+
+/** Why a meal does not fit in the week */
+export type Violation = "budget" | "providers" | "repeat" | "frozen" | "stock";
+
+type Week<M extends Meal> = {
+  meals: M[]; price: number; shipping: number; frozen: number;
+  mains: string[]; providers: string[]; deliveries: string[]; used: string[];
+};
+const emptyWeek = <M extends Meal>(): Week<M> => ({
+  meals: [], price: 0, shipping: 0, frozen: 0, mains: [], providers: [], deliveries: [], used: [],
+});
+export const weekTotal = (week: Pick<Week<Meal>, "price" | "shipping">) => week.price + week.shipping;
+
+type Limits = Pick<PlanningRules, "maxProviders" | "maxFrozen"> & { budget: number; repeats?: boolean };
+
+/** Adds a meal. Returns the reason if it breaks a limit: one of each main a week, shops, frozen meals, stock, or the price of one meal */
+function addMeal<M extends Meal>(week: Week<M>, meal: M, limits: Limits): Week<M> | Violation {
+  const main = meal.dishes[0]!.menuId;
+  if (!limits.repeats && week.mains.includes(main)) return "repeat";
+  if (mealPrice(meal) > limits.budget) return "budget";
+  let { price, shipping, providers, deliveries, used } = week;
+  for (const dish of meal.dishes) {
+    price += dish.price;
+    if (!providers.includes(dish.providerId)) providers = [...providers, dish.providerId];
+    // Dishes from one shop on the same day share one delivery fee
+    const delivery = `${dish.providerId} ${dish.pickupDate}`;
+    if (dish.method === "delivery" && !deliveries.includes(delivery)) {
+      deliveries = [...deliveries, delivery];
+      shipping += dish.shippingFee;
+    }
+    used = [...used, dish.id];
+    if (used.filter((id) => id === dish.id).length > dish.remaining) return "stock";
+  }
+  if (providers.length > limits.maxProviders) return "providers";
+  const frozen = week.frozen + Number(meal.dishes.some((d) => d.storageId === "frozen"));
+  if (frozen > limits.maxFrozen) return "frozen";
+  return { meals: [...week.meals, meal], price, shipping, frozen, mains: [...week.mains, main], providers, deliveries, used };
+}
+
+/** Checks a whole week */
+export function checkWeek<M extends Meal>(meals: M[], limits: Limits): Week<M> | Violation {
+  let week = emptyWeek<M>();
+  for (const meal of meals) {
+    const next = addMeal(week, meal, limits);
+    if (typeof next === "string") return next;
+    week = next;
+  }
+  return week;
+}
 
 /**
- * 残りの日を、同じ料理は1回、同じお店は2回、予算以内という決まりの中で、最大何食まで埋められるか。
- * 日 → 料理 → お店 の順に流す最小費用流で、1食ずつ安く増やしながら数える。
+ * Checks the week with one meal replaced. Only the new meal counts against the budget,
+ * because a meal moved to another day may cost more there.
  */
-function maxFillable(slots: Offer[][], picked: Offer[], budget: number): number {
-  const graph = new Map<string, Edge[]>();
-  const edgesOf = (node: string) => {
-    const edges = graph.get(node) ?? [];
-    graph.set(node, edges);
-    return edges;
-  };
-  const connect = (from: string, to: string, free: number, cost: number) => {
-    const edge = { to, free, cost } as Edge;
-    edge.back = { to: from, free: 0, cost: -cost, back: edge };
-    edgesOf(from).push(edge);
-    edgesOf(to).push(edge.back);
-  };
-
-  const pickedMenus = new Set(picked.map((o) => o.menuId));
-  const connected = new Set<string>();
-  slots.forEach((offers, i) => {
-    connect("start", `slot:${i}`, 1, 0);
-    for (const { menuId, providerId, price } of offers) {
-      if (pickedMenus.has(menuId)) continue;
-      connect(`slot:${i}`, `menu:${menuId}`, 1, price);
-      if (!connected.has(menuId)) connect(`menu:${menuId}`, `provider:${providerId}`, 1, 0);
-      if (!connected.has(providerId)) {
-        const used = picked.filter((o) => o.providerId === providerId).length;
-        connect(`provider:${providerId}`, "end", MAX_PER_PROVIDER - used, 0);
-      }
-      connected.add(menuId).add(providerId);
-    }
-  });
-
-  let left = budget;
-  for (let count = 0; ; count++) {
-    const cost = new Map([["start", 0]]);
-    const via = new Map<string, Edge>();
-    const queue = ["start"];
-    for (let node = queue.shift(); node !== undefined; node = queue.shift()) {
-      for (const edge of edgesOf(node)) {
-        const next = cost.get(node)! + edge.cost;
-        if (edge.free <= 0 || next >= (cost.get(edge.to) ?? Infinity)) continue;
-        cost.set(edge.to, next);
-        via.set(edge.to, edge);
-        if (!queue.includes(edge.to)) queue.push(edge.to);
-      }
-    }
-    const added = cost.get("end");
-    if (added === undefined || added > left) return count;
-    left -= added;
-    for (let edge = via.get("end"); edge; edge = via.get(edge.back.to)) {
-      edge.free -= 1;
-      edge.back.free += 1;
-    }
-  }
+export function checkChange(meals: Meal[], index: number, meal: Meal, limits: Limits): Week<Meal> | Violation {
+  const week = checkWeek<Meal>(meals.with(index, meal), { ...limits, budget: Infinity });
+  return typeof week !== "string" && mealPrice(meal) > limits.budget ? "budget" : week;
 }
 
-/** 1週間分の候補から献立を組む。早い日から順に、残りの日も埋められる範囲で点の高い食事を選ぶ */
-export function buildPlan(
-  conditions: SearchConditions,
-  offers: Offer[],
-): { lines: PlanLine[]; missing: number } {
-  const slots = wantedSlots(conditions);
-  const maxPrice = (conditions.budget / slots.length) * MAX_PRICE_RATIO;
-  const candidates = scoreAll(
-    offers.filter((o) => o.price <= maxPrice && slots.some((slot) => inSlot(o, slot))),
-    conditions,
-  ).sort(
-    (a, b) =>
-      b.score - a.score ||
-      a.offer.price - b.offer.price ||
-      byText(a.offer.menuId, b.offer.menuId) ||
-      byText(a.offer.id, b.offer.id),
+/** Total delivery fees, counted even for a week that breaks the rules */
+export function shippingOf(meals: Meal[]): number {
+  const fees = new Map(
+    meals.flatMap((m) => m.dishes).filter((d) => d.method === "delivery")
+      .map((d) => [`${d.providerId} ${d.pickupDate}`, d.shippingFee]),
   );
-  const bySlot = slots.map((slot) => candidates.filter((c) => inSlot(c.offer, slot)));
-  const offersBySlot = bySlot.map((slot) => slot.map((c) => c.offer));
-
-  const lines: PlanLine[] = [];
-  let left = conditions.budget;
-  let fillable = maxFillable(offersBySlot, [], left);
-  bySlot.forEach((slotCandidates, i) => {
-    const picked = lines.map((line) => line.offer);
-    const choice = slotCandidates.find(
-      ({ offer }) =>
-        offer.price <= left &&
-        picked.every((o) => o.menuId !== offer.menuId) &&
-        picked.filter((o) => o.providerId === offer.providerId).length < MAX_PER_PROVIDER &&
-        1 + maxFillable(offersBySlot.slice(i + 1), [...picked, offer], left - offer.price) === fillable,
-    );
-    if (!choice) return;
-    lines.push({ ...choice, price: choice.offer.price });
-    left -= choice.offer.price;
-    fillable -= 1;
-  });
-  return { lines, missing: slots.length - lines.length };
+  return sum([...fees.values()]);
 }
 
-/** 条件に合う商品を、料理ごとに1件（いちばん早い受取）にして、栄養の目標に近い順に並べる */
-export function findItems(conditions: SearchConditions, offers: Offer[]): Offer[] {
-  const slots = wantedSlots(conditions);
-  const earliest = new Map<string, Offer>();
-  for (const offer of offers) {
-    if (offer.price > conditions.budget) continue;
-    if (conditions.kind !== "any" && offer.kind !== conditions.kind) continue;
-    if (!slots.some((slot) => inSlot(offer, slot))) continue;
-    const found = earliest.get(offer.menuId);
-    if (!found || offer.pickupStart < found.pickupStart) earliest.set(offer.menuId, offer);
+// Build a week -------------------------------------------------------------
+
+/** How many partial weeks to keep. More finds better plans but takes longer */
+const KEEP_BEST = 24;
+/** Try every combination of shops only up to this many shops */
+const MAX_PROVIDERS_TRIED = 8;
+
+function combinations<T>(items: T[], size: number): T[][] {
+  if (size === 0) return [[]];
+  return items.flatMap((item, i) => combinations(items.slice(i + 1), size - 1).map((rest) => [item, ...rest]));
+}
+
+type Draft = Week<RatedMeal> & { score: number };
+
+const minutesOf = (week: Week<RatedMeal>) => sum(week.meals.map(mealMinutes));
+/** Compares by number of meals, total score, price, work, then fewer shops */
+const byWeek = (a: Draft, b: Draft) =>
+  b.meals.length - a.meals.length ||
+  b.score - a.score ||
+  weekTotal(a) - weekTotal(b) ||
+  minutesOf(a) - minutesOf(b) ||
+  a.providers.length - b.providers.length ||
+  byText(a.meals.map(mealKey).join("/"), b.meals.map(mealKey).join("/"));
+
+/** Adds one meal at a time from the earliest day, keeping only the best partial weeks */
+function searchWeek(byDate: RatedMeal[][], limits: Limits): Draft {
+  let drafts: Draft[] = [{ ...emptyWeek<RatedMeal>(), score: 0 }];
+  for (const meals of byDate) {
+    const next = drafts.flatMap((draft) => {
+      const grown = meals.flatMap((meal): Draft[] => {
+        const week = addMeal(draft, meal, limits);
+        if (typeof week === "string") return [];
+        const score = Math.round((draft.score + meal.score) * 10) / 10;
+        return [{ ...week, score }];
+      });
+      return [...grown, draft];
+    });
+    drafts = next.sort(byWeek).slice(0, KEEP_BEST);
   }
-  const distance = (offer: Offer) => distanceFromGoal(offer, conditions.goal);
-  return [...earliest.values()].sort((a, b) => {
-    const [x, y] = [distance(a), distance(b)];
-    return (x === y ? 0 : x - y) || a.price - b.price || byText(a.menuId, b.menuId);
+  return drafts.sort(byWeek)[0]!;
+}
+
+/** Keeps only the best-scoring and the cheapest combination for each main */
+function perMain(meals: RatedMeal[]): RatedMeal[] {
+  return [...Map.groupBy(meals, (m) => m.dishes[0]!.menuId).values()].flatMap((same) => {
+    const cheapest = same.reduce((a, b) => (b.price < a.price ? b : a));
+    return cheapest === same[0] ? [cheapest] : [same[0]!, cheapest];
   });
+}
+
+/**
+ * How the items of a week are picked. Gets only offers that may be used, and returns the meals with the reason for each.
+ * likes only tell what the person likes. They may be among the offers.
+ * buildPlan checks the result again, so a strategy cannot break the rules, only pick worse or fewer meals.
+ */
+export type PickItems = (input: {
+  conditions: SearchConditions; likes: Offer[]; offers: Offer[]; dates: DateString[]; rules: PlanningRules;
+}) => RatedMeal[];
+
+/** Fills as many days as possible, then picks the highest total score */
+const pickByScore: PickItems = ({ conditions, likes, offers, dates, rules }) => {
+  const { byDate } = findCandidates(conditions, offers, dates, rules, likes);
+
+  // The number of shops is limited, so fix the shops first, build a week for each set, and pick the best
+  const offered = Map.groupBy(
+    byDate.flat().flatMap((meal) => meal.dishes.map((d) => ({ id: d.providerId, score: meal.score }))),
+    (d) => d.id,
+  );
+  const providers = [...offered]
+    .map(([id, dishes]) => ({ id, best: Math.max(...dishes.map((d) => d.score)) }))
+    .sort((a, b) => b.best - a.best || byText(a.id, b.id))
+    .slice(0, MAX_PROVIDERS_TRIED).map((p) => p.id);
+  const limits = { ...rules, budget: conditions.budget };
+  return combinations(providers, Math.min(rules.maxProviders, providers.length))
+    .map((group) => searchWeek(
+      byDate.map((meals) => perMain(meals.filter((m) => m.dishes.every((d) => group.includes(d.providerId))))),
+      limits,
+    ))
+    .sort(byWeek)[0]!.meals;
+};
+
+/** The strategy in use. Change it here */
+const PICK_ITEMS: PickItems = pickByScore;
+
+export const NO_TASTE: Taste = { likes: [], swapped: [], levels: [] };
+
+/** The offers a plan may use: within the price of a meal, not passed over, and of a chosen type. Sides and staples may be of any type */
+export function usableOffers({ budget, kinds, taste }: SearchConditions, offers: Offer[]): Offer[] {
+  const { swapped, levels } = { ...NO_TASTE, ...taste };
+  const chosen = (offer: Offer) => (levels.length === 0 || levels.includes(offer.level))
+    && (kinds.length === 0 || kinds.some((kind) => offer.kind === kind || offer.cuisine === kind));
+  return offers.filter((offer) => offer.price <= budget && !swapped.includes(offer.menuId)
+    && (offer.role === "side" || offer.role === "staple" || chosen(offer)));
+}
+
+export type BuiltPlan = { meals: RatedMeal[]; shipping: number; missing: number };
+
+/**
+ * Builds a week from offers that already match the area and the allergens.
+ * The rules are applied here, before and after the strategy picks, so they hold for every strategy.
+ */
+export function buildPlan(
+  conditions: SearchConditions, offers: Offer[], weekStart: string, rules: PlanningRules,
+  { dates = wantedDates(conditions, weekStart), pick = PICK_ITEMS }: { dates?: DateString[]; pick?: PickItems } = {},
+): BuiltPlan {
+  const stock = weekStock(offers, weekStart);
+  const { likes } = conditions.taste ?? NO_TASTE;
+  const usable = usableOffers(conditions, stock);
+  const picked = pick({ conditions, likes: stock.filter((offer) => likes.includes(offer.menuId)), offers: usable, dates, rules });
+  const allowed = new Set(usable);
+  let week = emptyWeek<RatedMeal>();
+  for (const date of dates) {
+    const meal = picked.find((m) => m.date === date);
+    if (!meal || !isMeal(meal.dishes) || !meal.dishes.every((d) => allowed.has(d) && canSuggest(d, date))) continue;
+    const next = addMeal(week, { ...meal, price: mealPrice(meal) }, { ...rules, budget: conditions.budget });
+    if (typeof next !== "string") week = next;
+  }
+  return { meals: week.meals, shipping: week.shipping, missing: dates.length - week.meals.length };
+}
+
+// Adjust -------------------------------------------------------------------
+
+/**
+ * Cheaper, better or less work. Replaces the one meal that improves the chosen factor the most.
+ * candidates is in the same order as meals. Pass an empty list for meals that must stay.
+ * Returns null if no meal can be replaced within the other conditions.
+ */
+export function tuneWeek<M extends Meal>(
+  meals: Meal[], candidates: M[][], by: Priority, conditions: Pick<SearchConditions, "budget">,
+  rules: Pick<PlanningRules, "maxProviders" | "maxFrozen">,
+): { index: number; meal: M } | null {
+  const before = sum(meals.map(mealPrice)) + shippingOf(meals);
+  const limits = { ...rules, budget: conditions.budget };
+  let best: { index: number; meal: M; gain: number } | null = null;
+  meals.forEach((current, index) => {
+    for (const meal of candidates[index] ?? []) {
+      const quickGain =
+        by === "ease" ? mealMinutes(current) - mealMinutes(meal)
+        : by === "quality" ? mealQuality(meal) - mealQuality(current)
+        : null;
+      if (quickGain !== null && quickGain <= (best?.gain ?? 1e-9)) continue;
+      const week = checkChange(meals, index, meal, limits);
+      if (typeof week === "string") continue;
+      const gain = quickGain ?? before - weekTotal(week);
+      // On a tie, keep the earlier day and the higher-scoring candidate
+      if (gain > (best?.gain ?? 0) + 1e-9) best = { index, meal, gain };
+    }
+  });
+  return best;
 }

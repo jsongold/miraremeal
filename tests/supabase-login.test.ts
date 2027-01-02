@@ -18,10 +18,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("戻り先と、verifier から作った確認用の値を送る", async () => {
+it("sends the return address and a challenge made from the verifier", async () => {
   request.mockResolvedValue(Response.json({}));
   const result = await sendLink("a@example.com", "https://app.example.com/auth/callback");
-  if (!("verifier" in result)) throw new Error("送れていません");
+  if (!("verifier" in result)) throw new Error("It was not sent");
   expect(request.mock.calls[0]![0]).toBe(
     "https://project.example.com/auth/v1/otp?redirect_to=https%3A%2F%2Fapp.example.com%2Fauth%2Fcallback",
   );
@@ -36,12 +36,12 @@ it.each([
   [429, "over_email_send_rate_limit", "rateLimited"],
   [400, "email_address_not_authorized", "notAllowed"],
   [500, "unexpected_failure", "sendFailed"],
-])("送れなかった理由を分ける（%i %s）", async (status, code, error) => {
+])("tells why sending failed (%i %s)", async (status, code, error) => {
   request.mockResolvedValue(Response.json({ error_code: code }, { status }));
   expect(await sendLink("a@example.com", "https://app.example.com")).toEqual({ error });
 });
 
-it("確かめたメールアドレスだけを返す", async () => {
+it("returns only a verified email address", async () => {
   request.mockResolvedValueOnce(Response.json({ user: { email: "a@example.com" } }));
   expect(await completeLink("code", "verifier")).toBe("a@example.com");
   expect(sentBody()).toEqual({ auth_code: "code", code_verifier: "verifier" });

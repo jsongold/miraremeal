@@ -1,0 +1,20 @@
+# Fixed name so that every git worktree shares one database
+name: miraremeal
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: miraremeal
+      POSTGRES_HOST_AUTH_METHOD: trust # local only: the port is bound to 127.0.0.1
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U postgres
+      interval: 1s
+      retries: 30
+
+volumes:
+  db:

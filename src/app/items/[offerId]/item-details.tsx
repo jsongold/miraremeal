@@ -1,0 +1,90 @@
+import Link from "next/link";
+import { MealImage } from "@/components/cards/meal-row";
+import { LikeButton } from "@/components/like-button";
+import { jstTime } from "@/lib/dates";
+import { getMessages } from "@/lib/i18n/server";
+import styles from "../items.module.css";
+import { loadItem } from "./load-item";
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Item details, for the full page and for the sheet over another screen */
+export async function ItemDetails({ offerId, inSheet = false, children }: {
+  offerId: string;
+  inSheet?: boolean;
+  /** The way back, shown first */
+  children: React.ReactNode;
+}) {
+  const [{ item, extras, liked, problem }, messages] = await Promise.all([loadItem(offerId), getMessages()]);
+  const m = messages.item;
+  const span = [messages.dateTime(item.pickupStart), jstTime(item.pickupEnd)] as const;
+  const daysLeft = Math.floor((item.consumeBy.getTime() - item.pickupEnd.getTime()) / DAY);
+  const rows: [string, string][] = [
+    [m.names.allergens, messages.list(item.allergenNames) || (item.allergensKnown ? m.allergensNone : m.noAllergens)],
+    [m.names.effort, m.effort(item)],
+    [m.names.storage, m.storages[item.storageId]],
+    // Orders is where the days are decided
+    ...(inSheet ? [[m.names.receive, messages.search.methods[item.method]] as [string, string]] : [
+      [m.dateTypes[item.dateType], m.lasts(item.level === 4 ? 0 : daysLeft, messages.dateTime(item.consumeBy))],
+      [m.names.receive, item.method === "pickup" ? m.pickupWindow(...span) : m.deliveryWindow(...span)],
+    ] as [string, string][]),
+    ...(item.method === "delivery" ? [[m.names.shipping, m.fee(messages.yen(item.shippingFee))] as [string, string]] : []),
+    [m.names.deadline, m.until(messages.dateTime(item.orderDeadline))],
+    [m.names.ingredients, item.ingredients],
+    [m.names.seller, item.providerName],
+    [m.names.place, item.providerAddress],
+  ];
+  const nutrients = [
+    ["kcal", Math.round(item.kcal), "kcal"], ["protein", item.protein, "g"], ["fat", item.fat, "g"],
+    ["carbs", item.carbs, "g"], ["salt", item.salt.toFixed(1), "g"],
+  ] as const;
+
+  return (
+    <>
+      <main className={styles.page}>
+        {children}
+        <div className={styles.hero}><MealImage src={item.image} width={220} /></div>
+        <div>
+          <div className={styles.title}><h1>{item.name}</h1><b>{messages.yen(item.price)}</b></div>
+          <p className={styles.lead}>{m.summary(item.levelName, item.providerName)}</p>
+        </div>
+        {(item.cookingSteps.length > 0 || item.needsCooking) && (
+          <section className={styles.section}>
+            <h2>{m.steps}</h2>
+            <ol className={styles.steps}>{item.cookingSteps.map((step) => <li key={step}>{step}</li>)}</ol>
+            {item.needsCooking && <p className={styles.warning}><b>{m.needsCooking}</b>{m.cookThrough}</p>}
+          </section>
+        )}
+        <section className={styles.section}>
+          <h2>{m.nutrition}</h2>
+          <dl className={styles.nutrition}>
+            {nutrients.map(([key, value, unit]) => (
+              <div key={key}><dt>{m.nutrients[key]}</dt><dd>{value}<small>{unit}</small></dd></div>
+            ))}
+          </dl>
+          <p className="muted">{m.basis[item.nutritionBasis]}</p>
+        </section>
+        <dl className={styles.rows}>
+          {rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+        </dl>
+        {extras.length > 0 && (
+          <section className={styles.section}>
+            <h2>{m.together}</h2>
+            <div className={styles.extras}>
+              {extras.map((extra) => (
+                <Link key={extra.id} href={`/items/${extra.id}`} replace={inSheet} scroll={!inSheet}>
+                  <MealImage src={extra.image} width={80} />{extra.name}<b>{messages.yen(extra.price)}</b>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+        <div className={styles.note}><b>{m.cancelTitle}</b><p className="muted">{m.cancelNote}</p></div>
+      </main>
+      <footer className={styles.footer}>
+        {problem && <p role="status">{m[problem]}</p>}
+        <LikeButton menuId={item.menuId} name={item.name} liked={liked} className={`button ${styles.like}`} text={m.like} />
+      </footer>
+    </>
+  );
+}

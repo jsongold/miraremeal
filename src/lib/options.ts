@@ -1,5 +1,10 @@
-import type { NutritionGoal, SearchConditions } from "./types";
+import type { Effort, FoodType, Method, NutritionGoal, Priority } from "./types";
 
-/** 選べる値の一覧。呼び名は、言語ごとに i18n の辞書が持つ */
+/** The values to choose from. The i18n dictionaries hold their names */
 export const GOALS: readonly NutritionGoal[] = ["balance", "protein", "salt", "kcal"];
-export const KINDS: readonly SearchConditions["kind"][] = ["any", "meat", "fish", "vegetable"];
+export const PRIORITIES: readonly Priority[] = ["price", "quality", "ease"];
+export const METHODS: readonly Method[] = ["pickup", "delivery"];
+/** From the least effort */
+export const EFFORTS: readonly Effort[] = ["none", "heat", "cook"];
+/** Types of food to choose from */
+export const FOOD_TYPES: readonly FoodType[] = ["meat", "fish", "vegetable", "japanese", "western"];

@@ -7,21 +7,9 @@
 }
 .title > span { flex: none; }
 
-.conditions { padding: 0 16px 12px; }
-
-.hero {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 176px;
-  background: var(--plate);
-}
-.tape { position: absolute; bottom: 12px; left: 12px; }
-
 .rows { margin: 0; padding: 0; list-style: none; }
 
-.planRow, .itemRow {
+.planRow {
   display: grid;
   align-items: center;
   gap: 12px;
@@ -29,26 +17,26 @@
   padding: 4px 16px;
   border-top: 1px solid var(--line);
 }
-.planRow { grid-template-columns: 44px 72px minmax(0, 1fr) auto; column-gap: 8px; }
-.itemRow { grid-template-columns: 72px minmax(0, 1fr) auto; padding-block: 8px; }
+.planRow { grid-template-columns: 72px minmax(0, 1fr) 44px; }
 
-.day { line-height: 20px; white-space: pre; }
-.day b { display: block; font-size: 16px; }
-.day span { color: var(--muted); font-size: 12px; }
+
+.rows > li[data-changed] { background: var(--highlight); }
+.planRow { min-height: 64px; font-size: 14px; }
+
 
 .name { font-weight: 700; line-height: 20px; overflow-wrap: anywhere; text-wrap: balance; }
-.details { color: var(--muted); font-size: 13px; font-weight: 400; line-height: 20px; text-wrap: balance; }
-.details span { display: inline-block; margin-right: 4px; }
+/* Make the left side of the row pressable, including the image */
+.planRow { position: relative; }
+/* Over the link that covers the row. The padding makes it tall enough to tap */
+.extras { grid-column: 2 / -1; display: flex; flex-wrap: wrap; column-gap: 12px; margin-top: -12px; }
+.extra { position: relative; z-index: 1; padding: 12px 0; color: var(--muted); font-size: 13px; line-height: 20px; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.icon { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 10px; }
+.price { display: flex; flex-wrap: wrap; column-gap: 8px; }
+.price span { color: var(--muted); font-size: 13px; font-weight: 400; }
+.nameLink { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.nameLink::after { content: ""; position: absolute; inset: 0; }
 
-.price {
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: #fff;
-  font-weight: 700;
-}
-.price:disabled { color: var(--muted); }
+.line { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
 
 .footer {
   display: flex;
@@ -57,19 +45,24 @@
   padding: 16px;
   border-top: 1px solid var(--line);
 }
-.confirm { justify-content: space-between; }
+.notice { padding: 8px 12px; border-radius: 8px; background: var(--highlight); font-size: 13px; line-height: 20px; }
 
-.dismiss {
-  display: block;
-  min-height: 44px;
-  margin: 0 auto;
-  padding: 0 16px;
-  border: 0;
-  background: none;
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.buttons { display: flex; gap: 8px; }
+.buttons > a { flex: 1; min-width: 0; }
+.save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
 }
+.save[aria-pressed="true"] svg { fill: currentColor; }
+.save[aria-pressed="true"] { background: var(--yellow); }
 
 @media (max-width: 359px) {
-  .planRow, .itemRow { column-gap: 8px; padding-inline: 12px; }
+  .planRow { column-gap: 8px; padding-inline: 12px; }
 }

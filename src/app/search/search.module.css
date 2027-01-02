@@ -1,0 +1,58 @@
+/* Room at the end for the floating bar */
+.page { flex: 1; min-height: 0; padding-bottom: calc(96px + env(safe-area-inset-bottom)); overflow: hidden auto; }
+
+.hero { position: relative; display: flex; align-items: center; height: 208px; margin-bottom: -24px; padding: 0 16px 24px; overflow: hidden; background: var(--yellow); }
+.hero > div { position: relative; z-index: 1; display: grid; justify-items: start; gap: 12px; max-width: 58%; }
+.hero h2 { font-size: 22px; line-height: 30px; white-space: pre-line; }
+.hero a { display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 22px; background: var(--ink); color: #fff; font-weight: 700; }
+.hero img { position: absolute; top: 20px; right: -44px; border-radius: 20px; rotate: -12deg; }
+.hero img:last-child { top: 116px; right: 48px; rotate: 10deg; }
+
+.sheet { position: relative; padding-top: 4px; border-radius: 24px 24px 0 0; background: #fff; }
+.problem { padding: 8px 16px 0; }
+.ways { display: flex; gap: 20px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.ways button { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 0 4px; border: 0; border-bottom: 4px solid transparent; background: none; color: var(--muted); font-size: 16px; font-weight: 500; }
+.ways button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); font-weight: 700; }
+
+.ways a { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 3px -4px 0 auto; border-radius: 50%; background: var(--surface); }
+
+.foods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 14px 12px 6px; }
+.foods button { display: grid; justify-items: center; gap: 4px; min-width: 0; padding: 0; border: 0; background: none; font-size: 13px; font-weight: 500; }
+.foods span { display: flex; align-items: center; justify-content: center; overflow: hidden; width: 100%; max-width: 68px; aspect-ratio: 1; border-radius: 16px; background: var(--surface); }
+.foods button[aria-pressed="true"] { font-weight: 700; }
+.foods button[aria-pressed="true"] span { background: var(--yellow); box-shadow: inset 0 0 0 2px var(--ink); }
+
+
+.empty { display: grid; justify-items: start; gap: 12px; padding: 24px 16px; }
+.group { padding-top: 16px; }
+.group h2 { font-size: 20px; line-height: 28px; }
+.group > h2 { padding: 0 16px; }
+.title { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+.row, .grid { display: grid; gap: 20px 12px; margin: 0; padding: 10px 16px 4px; list-style: none; }
+.row { grid-auto-columns: min(216px, 62%); grid-auto-flow: column; overflow-x: auto; scroll-padding: 16px; scroll-snap-type: x proximity; scrollbar-width: none; }
+.row > li { scroll-snap-align: start; }
+.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.card { position: relative; display: flex; flex-direction: column; min-width: 0; font-size: 13px; line-height: 20px; }
+.picture { position: relative; margin-bottom: 8px; border-radius: 16px; background: var(--surface); }
+.picture img { width: 100%; height: auto; border-radius: 16px; }
+.name { font-size: 15px; font-weight: 700; line-height: 20px; overflow-wrap: anywhere; }
+.name::after { content: ""; position: absolute; inset: 0; }
+.like { position: absolute; z-index: 1; top: 6px; right: 6px; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(22 24 22 / 0.2); }
+.like[aria-pressed="true"] svg { fill: var(--salmon); stroke: var(--salmon); }
+.picture > :global(.error) { padding: 4px 8px 0; }
+
+.distance { position: absolute; top: 10px; left: 10px; padding: 0 10px; border-radius: 12px; background: #fff; box-shadow: 0 1px 4px rgb(22 24 22 / 0.2); line-height: 24px; pointer-events: none; }
+.locate { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; padding: 8px 8px 8px 16px; border-radius: 16px; background: var(--surface); }
+.group > .locate { margin-inline: 16px; }
+.locate p { flex: 1; font-size: 13px; line-height: 18px; }
+.locate button { flex: none; background: var(--ink); color: #fff; }
+
+@media (max-width: 359px) {
+  .ways { gap: 8px; }
+  .ways button { font-size: 14px; }
+  .hero h2 { font-size: 19px; line-height: 27px; }
+}
+
+/* Text for screen readers only */
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

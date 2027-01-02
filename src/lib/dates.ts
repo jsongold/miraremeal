@@ -21,7 +21,7 @@ export function weekdayOf(date: DateString): Weekday {
   return ((new Date(utc(date)).getUTCDay() + 6) % 7) as Weekday;
 }
 
-/** その日を含む週の月曜 */
+/** The Monday of the week that contains the date */
 export function mondayOf(date: DateString): DateString {
   return addDays(date, -weekdayOf(date));
 }
@@ -30,7 +30,7 @@ export function monthAndDay(date: DateString): [month: number, day: number] {
   return [Number(date.slice(5, 7)), Number(date.slice(8, 10))];
 }
 
-/** 3日以上続く曜日は「月〜金」、そうでなければ「月・水」のようにまとめる */
+/** Joins 3 or more days in a row as a range (Mon-Fri), and lists the others (Mon, Wed) */
 export function summarizeDays(
   days: readonly Weekday[],
   names: readonly string[],

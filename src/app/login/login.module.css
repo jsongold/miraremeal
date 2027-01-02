@@ -1,32 +1,49 @@
-.page { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.page { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; background: var(--salmon); }
 
-.plate {
+.table { position: relative; flex: 1 0 180px; overflow: hidden; }
+.trays {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  grid-template-columns: repeat(3, 250px);
+  gap: 20px;
+  transform: translate(-50%, -50%) rotate(-16deg);
+}
+
+/* Overlaps the table so the trays show behind the rounded corners */
+.sheet {
   position: relative;
   flex: none;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  height: min(336px, 40dvh);
-  background: var(--plate);
+  flex-direction: column;
+  gap: 14px;
+  margin-top: -28px;
+  padding: 20px 22px max(24px, env(safe-area-inset-bottom));
+  border-radius: 28px 28px 0 0;
+  background: #fff;
 }
-.meal { width: 80%; max-width: 308px; height: 85%; object-fit: contain; }
-.languages { position: absolute; top: 0; right: 16px; }
-.tape { position: absolute; left: 16px; bottom: -16px; }
+.header { display: flex; align-items: center; justify-content: space-between; }
+.brand { font-size: 18px; font-weight: 700; }
+.title { font-size: 27px; line-height: 1.35; font-weight: 700; white-space: pre-line; }
 
-.body { flex: 1 0 auto; display: flex; flex-direction: column; gap: 16px; padding: 48px 16px 24px; }
-.title { font-size: 26px; line-height: 40px; }
-.lead { font-size: 15px; line-height: 24px; }
-
-.form { display: flex; flex-direction: column; gap: 16px; padding-top: 8px; }
+.form { display: flex; flex-direction: column; gap: 14px; }
 .field { display: flex; flex-direction: column; gap: 8px; }
 .input {
   width: 100%;
-  height: 52px;
+  height: 54px;
   padding: 0 16px;
   border: 1px solid var(--field-line);
-  border-radius: 10px;
+  border-radius: 12px;
   background: #fff;
   font-size: 16px;
 }
 .input[aria-invalid="true"] { border-color: var(--danger); }
 .devNote { margin-top: auto; }
+
+/* The usual grey and red are too weak on salmon */
+.order { --muted: var(--ink); --danger: var(--ink); flex: 1 0 auto; display: flex; flex-direction: column; gap: 16px; padding: 8px 16px 24px; }
+.plan { display: grid; gap: 12px; padding: 16px; }
+.pictures { display: flex; flex-wrap: wrap; gap: 4px; }
+.summary { display: flex; justify-content: space-between; gap: 16px; }
+.summary b { flex: none; }
