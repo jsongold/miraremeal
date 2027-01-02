@@ -51,9 +51,6 @@ create index if not exists rights_offer on rights (offer_id);
 
 -- How long a dish can be eaten, from when it can first be received
 alter table menus add column consume_hours integer check (consume_hours > 0);
-update menus m set consume_hours = r.minutes / 60
-  from menus n cross join lateral current_deadline_rule(n.provider_id, n.id, 'consume_by') r
-  where n.id = m.id and r.minutes >= 60;
 
 drop view offer_details;
 create view offer_details with (security_invoker = true) as

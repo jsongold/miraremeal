@@ -23,9 +23,6 @@ alter table listings enable row level security;
 -- The listing that an order buys. null for an order from shops
 alter table orders add column listing_id uuid references listings (id);
 
--- Off until real payments exist (M7). The sample data turns it on
-insert into settings (key, value) values ('resale', '{"enabled": false}');
-
 -- A dish being resold is taken only once, also while the next person is paying
 create or replace view taken_rights with (security_invoker = true) as
   select id, offer_id from rights

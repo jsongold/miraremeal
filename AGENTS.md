@@ -2,6 +2,10 @@
 
 Never write Japanese in this repository. Use English for code, comments, docs, scripts, tests, error messages, commit messages, branch names, and pull requests. The only exception is user-facing Japanese product text, such as `src/lib/i18n/ja.ts` and Japanese sample data.
 
+## Database
+
+Migrations only create or change tables, views and functions. Never insert, update or delete data in them. Data that every database needs goes in `supabase/data.sql`, which must be safe to run again. Sample data goes in `scripts/`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

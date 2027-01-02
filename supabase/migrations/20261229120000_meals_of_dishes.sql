@@ -15,13 +15,6 @@ alter table proposal_lines
   -- Order within the meal. 0 is the main or the full meal
   add column position smallint not null default 0 check (position >= 0);
 
--- Every meal so far is one bento eaten on the day it is received
-update proposal_lines l set
-  eat_date = (o.pickup_start at time zone 'Asia/Tokyo')::date,
-  meal_time = case when extract(hour from o.pickup_start at time zone 'Asia/Tokyo') < 15
-    then 'lunch' else 'dinner' end
-from offers o where o.id = l.offer_id;
-
 alter table proposal_lines
   alter column eat_date set not null,
   alter column meal_time set not null,
@@ -30,10 +23,6 @@ alter table proposal_lines
   drop constraint proposal_lines_reason_check,
   add constraint proposal_lines_reason_check
     check (reason in ('kind', 'nutrition', 'price', 'quality', 'ease'));
-
--- Add the effort limit, priorities and receiving method to existing conditions
-update proposals set conditions =
-  '{"maxEffort": "none", "priorities": [], "freshMethod": "pickup"}' || conditions;
 
 -- What users did to proposals and the result. Append-only
 create table proposal_events (
@@ -50,14 +39,3 @@ alter table proposal_events enable row level security;
 
 create trigger proposal_events_append_only before update on proposal_events
   for each row execute function reject_change();
-
--- Settings -----------------------------------------------------------------
-
--- How plans are built. weights add up to 100. tradeoff is split into price, quality and ease
-insert into settings (key, value) values
-  ('mode:standard', '{"registration": "first-order", "planning": "standard"}'),
-  ('planning:standard', '{
-    "weights": {"kind": 30, "nutrition": 20, "history": 10, "novelty": 10, "tradeoff": 30},
-    "normalWeight": 2, "priorityWeight": 3,
-    "shortlist": 10, "maxPriceRatio": 1.5, "maxProviders": 3, "maxFrozen": 5, "minReasonPoints": 3
-  }');

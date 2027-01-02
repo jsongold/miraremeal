@@ -7,8 +7,8 @@ No money moves in the app. The buyer pays with cash at the shop or by bank trans
 ## Before the trial
 
 1. Choose the shop. Finish its review and contract outside the app.
-2. Apply the files in `supabase/migrations/` to the production database, in order. Do not load `scripts/seed.sql`. Resale stays off without it.
-3. Remove the sample shops, if they are in that database. This deletes data, so take a backup first.
+2. If the production database still has the first version, check that its shops and dishes are only samples, take a backup, and empty them with `truncate providers, proposals, chat_messages cascade;`. This deletes them for good. The next step stops on old dishes, because migrations do not fill in data.
+3. Apply the files in `supabase/migrations/` to the production database, in order, then `supabase/data.sql`. Do not load `scripts/seed.sql`. Resale stays off without it.
 4. Set `CRON_SECRET` in Vercel. Without it the daily job does not run: no new days go on sale, and dishes that nobody came for do not expire.
 5. Leave `AUTH_MODE` at its production value. The dev login shows second-step codes on the screen.
 6. Add the shop with `scripts/add-shop.sql` and two operators with `scripts/add-operator.sql`.

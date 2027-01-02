@@ -9,6 +9,3 @@ create table delivery_addresses (
   updated_at timestamptz not null default now()
 );
 alter table delivery_addresses enable row level security;
-
--- Terms shown in the order review. creditDays is how long credit from a resale can be used
-insert into settings (key, value) values ('checkout', '{"creditDays": 90}');

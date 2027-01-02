@@ -14,10 +14,6 @@ create table efforts (
   name text not null,
   name_translations jsonb not null default '{}'
 );
-insert into efforts (id, rank, name, name_translations) values
-  ('none', 0, 'そのまま食べる', '{"en": "Ready to eat"}'),
-  ('heat', 1, '温めるだけ', '{"en": "Just reheat"}'),
-  ('cook', 2, '加熱もする', '{"en": "Cook at home"}');
 
 -- Processing level, not a ranking of quality. The UI shows the name, never the number
 create table levels (
@@ -28,15 +24,6 @@ create table levels (
   description text not null,
   description_translations jsonb not null default '{}'
 );
-insert into levels (id, effort, name, name_translations, description, description_translations) values
-  (1, 'cook', '下ごしらえ', '{"en": "Prepped"}',
-    '味付けまで済んだ食材です。家で焼いて仕上げます。', '{"en": "Seasoned ingredients. Cook them at home to finish."}'),
-  (2, 'heat', '単品', '{"en": "Single dish"}',
-    '調理済みの料理です。温めて組み合わせます。', '{"en": "Cooked dishes. Reheat and combine them."}'),
-  (3, 'heat', 'セット', '{"en": "Set"}',
-    '主菜と副菜が入っています。温めるだけです。', '{"en": "A main and sides together. Just reheat."}'),
-  (4, 'none', 'できたて', '{"en": "Freshly made"}',
-    'お店が当日に作ります。そのまま食べられます。', '{"en": "Made by the shop on the day. Ready to eat."}');
 
 -- Role within a meal. A set is a full meal by itself
 create table dish_roles (
@@ -44,21 +31,12 @@ create table dish_roles (
   name text not null,
   name_translations jsonb not null default '{}'
 );
-insert into dish_roles (id, name, name_translations) values
-  ('main', '主菜', '{"en": "Main"}'),
-  ('side', '副菜', '{"en": "Side"}'),
-  ('staple', '主食', '{"en": "Staple"}'),
-  ('set', '1食分', '{"en": "Full meal"}');
 
 create table storages (
   id text primary key,
   name text not null,
   name_translations jsonb not null default '{}'
 );
-insert into storages (id, name, name_translations) values
-  ('ambient', '常温', '{"en": "Room temperature"}'),
-  ('chilled', '冷蔵', '{"en": "Refrigerated"}'),
-  ('frozen', '冷凍', '{"en": "Frozen"}');
 
 -- Items --------------------------------------------------------------------
 
@@ -78,9 +56,6 @@ alter table menus
   add constraint menus_cooking_steps
     check (status <> 'published' or not needs_cooking or cardinality(cooking_steps) > 0);
 
--- Every item so far is a bento made on the day. This stops here if an item has an unknown storage method
-update menus m set level = 4, role = 'set',
-  storage_id = (select s.id from storages s where s.name = m.storage);
 alter table menus
   alter column level set not null,
   alter column role set not null,
@@ -162,18 +137,6 @@ create table settings (
 create index settings_lookup on settings (key, effective_from desc, id desc);
 create trigger settings_append_only before update or delete on settings
   for each row execute function reject_change();
-
-insert into settings (key, value) values
-  ('mode', '"standard"'),
-  ('mode:standard', '{"registration": "first-order"}'),
-  ('preferences', '{
-    "budgets": [3500, 4500, 6000, 8000],
-    "initial": {
-      "lunchDays": [0, 1, 2, 3, 4], "dinnerDays": [], "weeklyBudget": 4500, "maxEffort": "heat",
-      "priorities": [], "excludedAllergens": [], "nutritionGoal": "balance", "freshMethod": "pickup",
-      "suggestionsEnabled": false
-    }
-  }');
 
 -- The public Supabase API cannot read or write any table
 do $$
