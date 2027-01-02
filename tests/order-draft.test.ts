@@ -472,7 +472,7 @@ describe("order draft", () => {
     try {
       const guest = await auth.startGuest();
       await Promise.all(fresh.slice(0, 3).map((id) => saved.setLike(guest.id, id, true)));
-      const { userId: id, prefs, answered } = await viewer.getViewer();
+      const { userId: id, prefs, answered } = (await viewer.loadViewer(guest))!;
       expect([id, answered]).toEqual([guest.id, false]);
       expect((await draft.getDraft(id!, prefs, "ja")).liked).toHaveLength(3);
       expect(await draft.fillWeek(id!, prefs)).toBeNull();

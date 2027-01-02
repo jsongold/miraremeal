@@ -1,6 +1,4 @@
 import "server-only";
-import { redirect } from "next/navigation";
-import { getUser } from "./auth";
 import { daysOf } from "./budget";
 import { DEFAULT_LOCALE } from "./i18n/locales";
 import { getPreferences, listAreas } from "./preferences";
@@ -18,6 +16,3 @@ export async function loadViewer(user: User | null): Promise<Viewer | null> {
   const [{ initial }, [area]] = await Promise.all([getPreferenceSettings(), listAreas(DEFAULT_LOCALE)]);
   return { userId: user?.id ?? null, prefs: { ...initial, days: daysOf(initial), receive: [], areaId: area?.id ?? "" }, answered: false };
 }
-
-/** The same for a page that does not ask the API yet */
-export const getViewer = async (): Promise<Viewer> => (await loadViewer(await getUser())) ?? redirect("/login");

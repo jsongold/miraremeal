@@ -2,12 +2,15 @@ import "server-only";
 import type { Shop } from "@/lib/dishes";
 import type { User } from "@/lib/types";
 
-/** batch is a program and not a person. user includes guests. member has signed up. shop and operator have also passed the second login step */
-export type Access = "anyone" | "batch" | "user" | "member" | "shop" | "operator";
+/**
+ * batch is a program and not a person. visitor is anyone, and user is null without a session.
+ * user includes guests. member has signed up. shop and operator have also passed the second login step
+ */
+export type Access = "anyone" | "batch" | "visitor" | "user" | "member" | "shop" | "operator";
 
 type Context<A extends Access> = {
   params: Record<string, string>; query: URLSearchParams; body: Record<string, unknown>;
-  user: A extends "anyone" | "batch" ? null : User; shop: A extends "shop" ? Shop : null; passedSecondStep: boolean;
+  user: A extends "anyone" | "batch" ? null : A extends "visitor" ? User | null : User; shop: A extends "shop" ? Shop : null; passedSecondStep: boolean;
 };
 export type Route<A extends Access = Access, T = unknown> = { access: A; run: (context: Context<A>) => Promise<T>; maxBody?: number };
 /** maxBody is in characters */

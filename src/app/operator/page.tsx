@@ -4,7 +4,7 @@ import { ja } from "@/lib/i18n/ja";
 import { operatorText as t } from "@/lib/i18n/operator-ja";
 import { shopText } from "@/lib/i18n/shop-ja";
 import type { Scope } from "@/lib/operator";
-import { logOut } from "../shop/actions";
+import { LogOut } from "../shop/log-out";
 import styles from "../shop/shop.module.css";
 import { OperateForm } from "./operate-form";
 
@@ -21,7 +21,7 @@ export default async function OperatorPage({ searchParams }: PageProps<"/operato
   return (
     <div className={styles.shop} data-shop style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
       <main className={`${styles.page} ${styles.operator}`}>
-        <header className={styles.head}><h1>{t.title}</h1><form action={logOut}><button>{t.logOut}</button></form></header>
+        <header className={styles.head}><h1>{t.title}</h1><LogOut /></header>
         <section className={styles.day}>
           <h2>{t.inquiries.title}</h2>
           {inquiries.length === 0 && <p className="muted">{t.inquiries.none}</p>}

@@ -55,6 +55,7 @@ async function authorize(request: Request, access: Access) {
     return nobody;
   }
   const session = await readSession(request.headers.get("cookie") ?? "");
+  if (access === "visitor") return { ...nobody, ...session };
   if (!session || (access !== "user" && !session.user.email)) throw new Refused(401, "login");
   if (access !== "shop" && access !== "operator") return { ...session, shop: null };
   const providerId = access === "shop" ? await getShopOf(session.user.id) : null;

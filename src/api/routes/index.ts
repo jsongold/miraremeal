@@ -2,8 +2,11 @@ import "server-only";
 import { listAllergens } from "@/lib/preferences";
 import { route } from "../route";
 import { localeOf } from "../values";
+import { accountRoutes } from "./account";
 import { batchRoutes } from "./batch";
 import { dishRoutes } from "./dishes";
+import { buyerRoutes } from "./buyer";
+import { inboxRoutes } from "./inbox";
 import { operatorRoutes } from "./operator";
 import { orderRoutes } from "./orders";
 import { resaleRoutes } from "./resale";
@@ -16,6 +19,9 @@ import { shopSettingRoutes } from "./shop-settings";
 
 export const routes = {
   "GET /allergens": route("anyone", ({ query }) => listAllergens(localeOf(query))),
+  ...accountRoutes,
+  ...buyerRoutes,
+  ...inboxRoutes,
   ...orderRoutes,
   ...shopRoutes,
   ...dishRoutes,

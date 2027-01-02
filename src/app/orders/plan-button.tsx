@@ -1,15 +1,19 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useActionState } from "react";
+import { useAsk } from "@/api/use-ask";
+import { useMessages } from "@/lib/i18n/client";
 
-/** Does something with a saved plan. The action returns a message to show only when it fails */
-export function PlanButton({ id, action, label, name }: {
-  id: string; action: (id: string) => Promise<string | null>; label: string; name?: string;
-}) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+/** Puts the dishes of a saved plan in the week, or only takes the plan off the list */
+export function PlanButton({ id, use = false, label, name }: { id: string; use?: boolean; label: string; name?: string }) {
+  const m = useMessages().orders;
+  const ask = useAsk();
+  const words = { ...m.failures, failed: m.changeFailed };
+  const [error, act, pending] = useActionState<string | null>(() => (use
+    ? ask("POST /week/plans/:id", { params: { id } }, words)
+    : ask("POST /plans/:id/saved", { params: { id }, body: { saved: false } }, words)), null);
   return (
-    <form action={() => start(async () => setError(await action(id)))}>
+    <form action={act}>
       <button className="chip" disabled={pending} aria-label={name}>{label}</button>
       {error && <p className="error" role="alert">{error}</p>}
     </form>
