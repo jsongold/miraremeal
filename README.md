@@ -27,7 +27,8 @@ pnpm test                    # wipes and uses the database in TEST_DATABASE_URL
 
 ## Contents
 
-- `supabase/migrations/` table definitions, using only standard PostgreSQL features
+- `supabase/migrations/` table definitions, using only standard PostgreSQL features. They never add or change data
+- `supabase/data.sql` the lists and settings every database needs, such as allergens. Load it after the migrations. It is safe to run again
 - `src/lib/planner.ts` rules for building a meal plan. Depends on neither the database nor the UI
 - `src/lib/offers.ts` finds what can be ordered. Allergens, effort limit, deadlines, stock and delivery areas are always enforced here
 - `src/lib/proposals.ts` reads and writes meal plan proposals. Every change makes a new version and is recorded

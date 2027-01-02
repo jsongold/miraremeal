@@ -223,37 +223,3 @@ begin
     execute format('alter table public.%I enable row level security', t);
   end loop;
 end $$;
-
--- Initial values -----------------------------------------------------------
-
--- The list after the April 2026 revision (9 required and 20 recommended items)
-insert into allergens (id, name, name_translations, required, sort) values
-  ('shrimp', 'えび', '{"en": "Shrimp"}', true, 1),
-  ('crab', 'かに', '{"en": "Crab"}', true, 2),
-  ('walnut', 'くるみ', '{"en": "Walnut"}', true, 3),
-  ('wheat', '小麦', '{"en": "Wheat"}', true, 4),
-  ('buckwheat', 'そば', '{"en": "Buckwheat"}', true, 5),
-  ('egg', '卵', '{"en": "Egg"}', true, 6),
-  ('milk', '乳', '{"en": "Milk"}', true, 7),
-  ('peanut', '落花生', '{"en": "Peanut"}', true, 8),
-  ('cashew', 'カシューナッツ', '{"en": "Cashew"}', true, 9),
-  ('almond', 'アーモンド', '{"en": "Almond"}', false, 10),
-  ('abalone', 'あわび', '{"en": "Abalone"}', false, 11),
-  ('squid', 'いか', '{"en": "Squid"}', false, 12),
-  ('salmon_roe', 'いくら', '{"en": "Salmon roe"}', false, 13),
-  ('orange', 'オレンジ', '{"en": "Orange"}', false, 14),
-  ('kiwi', 'キウイフルーツ', '{"en": "Kiwi"}', false, 15),
-  ('beef', '牛肉', '{"en": "Beef"}', false, 16),
-  ('sesame', 'ごま', '{"en": "Sesame"}', false, 17),
-  ('salmon', 'さけ', '{"en": "Salmon"}', false, 18),
-  ('mackerel', 'さば', '{"en": "Mackerel"}', false, 19),
-  ('soy', '大豆', '{"en": "Soy"}', false, 20),
-  ('chicken', '鶏肉', '{"en": "Chicken"}', false, 21),
-  ('banana', 'バナナ', '{"en": "Banana"}', false, 22),
-  ('pistachio', 'ピスタチオ', '{"en": "Pistachio"}', false, 23),
-  ('pork', '豚肉', '{"en": "Pork"}', false, 24),
-  ('macadamia', 'マカダミアナッツ', '{"en": "Macadamia"}', false, 25),
-  ('peach', 'もも', '{"en": "Peach"}', false, 26),
-  ('yam', 'やまいも', '{"en": "Yam"}', false, 27),
-  ('apple', 'りんご', '{"en": "Apple"}', false, 28),
-  ('gelatin', 'ゼラチン', '{"en": "Gelatin"}', false, 29);
