@@ -12,7 +12,7 @@ const t = shopText.dishes;
 export const metadata: Metadata = { title: t.title };
 const FILTERS = ["all", "published", "draft", "stopped"] as const;
 
-export default async function DishesPage({ searchParams }: PageProps<"/shop/dishes">) {
+export default async function DishesPage({ searchParams }: PageProps<"/admin/dishes">) {
   const [all, params] = await Promise.all([read("GET /shop/dishes"), searchParams]);
   const filter = FILTERS.find((f) => f === params.show) ?? "all";
   const word = typeof params.q === "string" ? params.q.trim() : "";
@@ -28,7 +28,7 @@ export default async function DishesPage({ searchParams }: PageProps<"/shop/dish
         <div className={styles.tools}>
           <nav className={styles.tabs} aria-label={t.title}>
             {FILTERS.map((f) => (
-              <Link key={f} href={`/shop/dishes?${new URLSearchParams({ show: f, ...(word && { q: word }) })}`} aria-current={f === filter ? "page" : undefined}>
+              <Link key={f} href={`/admin/dishes?${new URLSearchParams({ show: f, ...(word && { q: word }) })}`} aria-current={f === filter ? "page" : undefined}>
                 {t.filters[f]}<small>{f === "all" ? all.length : all.filter((d) => d.status === f).length}</small>
               </Link>
             ))}
@@ -43,7 +43,7 @@ export default async function DishesPage({ searchParams }: PageProps<"/shop/dish
             const missing = missingOf(dish);
             return (
               <li key={dish.id}>
-                <Link href={`/shop/dishes/${dish.id}`} aria-label={t.details(dish.name)}>
+                <Link href={`/admin/dishes/${dish.id}`} aria-label={t.details(dish.name)}>
                   <MealImage src={dish.image} width={64} />
                   <span>
                     <b>{dish.name}</b>

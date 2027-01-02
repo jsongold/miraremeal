@@ -4,8 +4,8 @@ import { ja } from "@/lib/i18n/ja";
 import { operatorText as t } from "@/lib/i18n/operator-ja";
 import { shopText } from "@/lib/i18n/shop-ja";
 import type { Scope } from "@/lib/operator";
-import { LogOut } from "../shop/log-out";
-import styles from "../shop/shop.module.css";
+import { LogOut } from "../admin/log-out";
+import styles from "../admin/shop.module.css";
 import { OperateForm } from "./operate-form";
 
 export const metadata: Metadata = { title: t.title };

@@ -14,7 +14,7 @@ export function AddDish() {
   const { ask, pending, result } = useAsk();
   const add = async () => {
     const { ids } = await send("POST /shop/dishes", { body: { dishes: [{ name: t.untitled }] } });
-    router.push(`/shop/dishes/${ids[0]}`);
+    router.push(`/admin/dishes/${ids[0]}`);
   };
   return (
     <div>

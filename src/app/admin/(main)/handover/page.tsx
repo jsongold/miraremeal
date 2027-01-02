@@ -14,7 +14,7 @@ export default async function HandoverPage() {
   return (
     <main className={styles.page}>
       <header className={styles.head}>
-        <Link href="/shop/orders" aria-label={shopText.back} className="round"><Icon name="back" /></Link><h1>{shopText.handover.title}</h1>
+        <Link href="/admin/orders" aria-label={shopText.back} className="round"><Icon name="back" /></Link><h1>{shopText.handover.title}</h1>
       </header>
       <Scanner allergens={allergens} />
     </main>

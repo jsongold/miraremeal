@@ -14,7 +14,7 @@ export function ShopNav({ name, newOrders }: { name: string; newOrders: number }
     <nav className={styles.nav} aria-label={shopText.nav.label}>
       <b>{name}</b>
       {ITEMS.map(([key, icon]) => (
-        <Link key={key} href={`/shop/${key}`} aria-current={path.startsWith(`/shop/${key}`) ? "page" : undefined}>
+        <Link key={key} href={`/admin/${key}`} aria-current={path.startsWith(`/admin/${key}`) ? "page" : undefined}>
           <Icon name={icon} />{shopText.nav[key]}
           {key === "orders" && newOrders > 0 && <span className={styles.badge} aria-label={shopText.orders.newCount(newOrders)}>{newOrders}</span>}
         </Link>

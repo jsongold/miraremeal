@@ -9,8 +9,8 @@ import { Refused, route } from "../route";
 import { text } from "../values";
 
 /** Where the second step leads. Only people who run a shop or are operators have one */
-async function homeOf(user: User): Promise<"/shop/dishes" | "/operator"> {
-  if ((await getShopOf(user.id)) !== null) return "/shop/dishes";
+async function homeOf(user: User): Promise<"/admin/dishes" | "/operator"> {
+  if ((await getShopOf(user.id)) !== null) return "/admin/dishes";
   if (await isOperator(user.id)) return "/operator";
   throw new Refused(403, "notShop");
 }
