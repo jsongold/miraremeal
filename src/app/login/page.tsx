@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
+import { read } from "@/api/page";
 import { BackButton } from "@/components/back-button";
 import { BackToMe } from "@/components/back-to-me";
 import { MealImage } from "@/components/cards/meal-row";
-import { getUser, isDevLogin } from "@/lib/auth";
 import { getLocale, getMessages } from "@/lib/i18n/server";
 import { isId } from "@/lib/ids";
-import { getCurrentPlan } from "@/lib/proposals";
 import { LoginForm } from "./login-form";
 import styles from "./login.module.css";
 
@@ -20,16 +19,16 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  const [user, messages, params] = await Promise.all([getUser(), getMessages(), searchParams]);
+  const [{ email, isDevLogin }, messages, params] = await Promise.all([read("GET /session"), getMessages(), searchParams]);
   const planId = isId(params.plan) ? params.plan : null;
-  if (user?.email) redirect(planId ? `/checkout/${planId}` : "/me");
+  if (email) redirect(planId ? `/checkout/${planId}` : "/me");
   const m = messages.login;
-  const plan = user && planId ? await getCurrentPlan(user.id, planId, await getLocale()) : null;
+  const plan = planId ? await read("GET /plans/:id", { params: { id: planId }, query: { locale: await getLocale() } }) : null;
   const form = <LoginForm linkFailed={params.error === "link"} plan={planId} />;
   const notes = (
     <>
       <p className="muted">{m.returning}</p>
-      {isDevLogin() && <p className={`muted ${styles.devNote}`}>{m.devNote}</p>}
+      {isDevLogin && <p className={`muted ${styles.devNote}`}>{m.devNote}</p>}
     </>
   );
   // While ordering, show the chosen plan and ask for signup

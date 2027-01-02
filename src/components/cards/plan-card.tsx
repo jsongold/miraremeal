@@ -4,7 +4,7 @@ import type { Messages } from "@/lib/i18n/messages";
 import { getMessages } from "@/lib/i18n/server";
 import { lacksStaple, mealMinutes } from "@/lib/planner";
 import type { Meal, Plan, PlanMeal } from "@/lib/types";
-import { type SaveAction, SaveButton } from "./action-button";
+import { SaveButton } from "./action-button";
 import styles from "./cards.module.css";
 import { MealImage } from "./meal-row";
 
@@ -40,7 +40,7 @@ function MealRow({ meal, changed, edit, m }: { meal: PlanMeal; changed: boolean;
 }
 
 /** The items of a plan that is not the current suggestion. The days are left to the order review */
-export async function PlanCard({ plan, now, save }: { plan: Plan; now: Date; save: SaveAction }) {
+export async function PlanCard({ plan, now }: { plan: Plan; now: Date }) {
   const m = await getMessages();
   const { meals, proposalId } = plan;
   const open = plan.status === "proposed";
@@ -69,7 +69,7 @@ export async function PlanCard({ plan, now, save }: { plan: Plan; now: Date; sav
           <p className="muted">{[m.cards.withShipping(plan.shipping), ...(open ? [deadlineText(meals, now, m)] : [])].join(m.sentenceGap)}</p>
           {open && (
             <div className={styles.buttons}>
-              <SaveButton id={proposalId} saved={plan.saved} action={save} />
+              <SaveButton id={proposalId} saved={plan.saved} />
               <Link className="button" href={`/checkout/${proposalId}`}>{m.cards.confirm}</Link>
             </div>
           )}

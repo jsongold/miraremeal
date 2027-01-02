@@ -2,12 +2,12 @@ import "server-only";
 import type { Shop } from "@/lib/dishes";
 import type { User } from "@/lib/types";
 
-/** user includes guests. member has signed up. shop has also passed the second login step */
-export type Access = "anyone" | "user" | "member" | "shop";
+/** visitor is anyone, and user is null without a session. user includes guests. member has signed up. shop has also passed the second login step */
+export type Access = "anyone" | "visitor" | "user" | "member" | "shop";
 
 type Context<A extends Access> = {
   params: Record<string, string>; query: URLSearchParams; body: Record<string, unknown>;
-  user: A extends "anyone" ? null : User; shop: A extends "shop" ? Shop : null;
+  user: A extends "anyone" ? null : A extends "visitor" ? User | null : User; shop: A extends "shop" ? Shop : null;
 };
 export type Route<A extends Access = Access, T = unknown> = { access: A; run: (context: Context<A>) => Promise<T> };
 export const route = <A extends Access, T>(access: A, run: (context: Context<A>) => Promise<T>): Route<A, T> => ({ access, run });
