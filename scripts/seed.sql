@@ -10,6 +10,15 @@ insert into providers (id, name, area_id, address, contact, status) values
   ('10000000-0000-4000-8000-000000000004', '菜園デリ', 'sample', '見本町4-4', 'saien@example.com', 'approved'),
   ('10000000-0000-4000-8000-000000000005', 'あおば食品', 'sample', '見本町5-5', 'aoba@example.com', 'approved');
 
+-- Runs the first shop. Log in with this address to open /shop
+insert into profiles (id, email, role) values ('40000000-0000-4000-8000-000000000001', 'shop@example.com', 'provider');
+-- Two operators, because money moved by hand needs a second person. They open /operator
+insert into profiles (id, email, role) values
+  ('50000000-0000-4000-8000-000000000001', 'operator1@example.com', 'operator'),
+  ('50000000-0000-4000-8000-000000000002', 'operator2@example.com', 'operator');
+insert into provider_members (user_id, provider_id) values
+  ('40000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001');
+
 insert into shipping_fees (provider_id, area_id, fee) values
   ('10000000-0000-4000-8000-000000000001', 'sample', 300),
   ('10000000-0000-4000-8000-000000000002', 'sample', 350),
@@ -78,3 +87,13 @@ where m.level < 4 and extract(isodow from d.day) = 7;
 update menus set cuisine = 'western' where name in ('白身魚のトマト煮', '豆腐ハンバーグ弁当');
 update menus set cuisine = 'japanese' where cuisine is null
   and name not in ('彩り野菜のビビンバ弁当', 'えびとブロッコリーの塩炒め弁当');
+
+-- The same as the deadline rules above, so that shops can edit it on the dish
+update menus m set consume_hours = r.minutes / 60
+  from menus n cross join lateral current_deadline_rule(n.provider_id, n.id, 'consume_by') r where n.id = m.id;
+
+-- Resale is on for the sample data only
+insert into settings (key, value) values ('resale', '{"enabled": true}');
+
+-- So that they can be removed again with the batch API
+update providers set is_sample = true;

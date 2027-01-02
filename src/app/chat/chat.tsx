@@ -1,28 +1,19 @@
 import Link from "next/link";
-import { loadExcludedNames } from "@/app/me/allergens/load";
+import type { Answer } from "@/api/call";
+import { read } from "@/api/page";
+import { getChoices, getExcludedNames, getMe } from "@/app/load";
 import { PlanCard } from "@/components/cards/plan-card";
-import { getInOrders, type InOrders, NOTHING_PICKED, planWeek } from "@/lib/chat";
+import type { Messages } from "@/lib/i18n/messages";
 import { getLocale, getMessages } from "@/lib/i18n/server";
-import { countUnread, deadlineKey, doneKey, firstDeadline, getInbox, setKey } from "@/lib/inbox";
-import { getTaps, NO_TAPS } from "@/lib/preferences";
-import { listLevels } from "@/lib/offers";
-import { getPlans } from "@/lib/proposals";
-import { queryString, type SearchQuery } from "@/lib/search";
-import type { Preferences, Taps } from "@/lib/types";
-import { getViewer } from "@/lib/viewer";
-import { save } from "./actions";
+import { isId } from "@/lib/ids";
+import { chatConditions, parseQuery, queryString } from "@/lib/search";
+import type { Preferences } from "@/lib/types";
 import styles from "./chat.module.css";
 import { ChatLog, type SetCard } from "./chat-log";
-import { isId } from "./ids";
-import { readConditions } from "./read-conditions";
 
-async function loadSet(
-  prefs: Preferences, taps: Taps, picked: InOrders, excluded: string[] | null, only: SearchQuery, now: Date,
-): Promise<SetCard> {
-  const [locale, m] = await Promise.all([getLocale(), getMessages()]);
-  const { meals, shipping, missing, wanted } = await planWeek(prefs, taps, picked, locale, now, only);
+function toCard({ key, meals, shipping, missing, wanted }: Answer<"GET /inbox">["set"], prefs: Preferences, excluded: string[] | null, m: Messages): SetCard {
   return {
-    key: wanted === 0 ? doneKey(picked) : meals.length > 0 ? setKey(meals) : null,
+    key,
     items: meals.map(({ price, dishes: [main, ...rest] }) => ({
       offerId: main!.id, menuId: main!.menuId, name: main!.name, image: main!.image, price,
       extras: rest.map(({ id, name }) => ({ id, name })),
@@ -42,33 +33,33 @@ async function loadSet(
 
 /** What the app has to say: the set it picks, and the deadline of the order */
 export async function Chat({ params }: { params: Record<string, string | string[] | undefined> }) {
-  const [{ userId, prefs, answered }, locale, m, only] = await Promise.all([getViewer(), getLocale(), getMessages(), readConditions(params)]);
-  const now = new Date();
-  const [taps, picked, excluded, levels, [asked]] = await Promise.all([
-    userId && answered ? getTaps(userId) : NO_TAPS,
-    userId ? getInOrders(userId, prefs, locale, now) : NOTHING_PICKED,
-    loadExcludedNames(), listLevels(locale),
-    // A plan from an older link
-    userId && isId(params.plan) ? getPlans(userId, [params.plan], locale) : [],
+  const [{ prefs }, { levels, budgets, search }, excluded, locale, m] = await Promise.all([
+    getMe(), getChoices(), getExcludedNames(), getLocale(), getMessages(),
   ]);
-
-  const deadline = firstDeadline(picked, now);
-  const { reactions, past } = userId ? await getInbox(userId) : { reactions: new Map(), past: [] };
-  const set = await loadSet(prefs, taps, picked, excluded, only, now);
+  const only = chatConditions(parseQuery(params, search, budgets));
+  const conditions = queryString(only);
+  // plan is in older links
+  const { set, past, deadline, notices, unread, plan } = await read("GET /inbox", {
+    query: { ...Object.fromEntries(new URLSearchParams(conditions)), ...(isId(params.plan) && { plan: params.plan }), locale },
+  });
   return (
     <ChatLog
-      set={set}
-      reaction={(set.key && reactions.get(set.key)) || null}
-      past={past.filter(({ key }) => key !== set.key)}
-      unread={userId ? await countUnread(userId, prefs, picked, now) : 0}
-      deadline={deadline && { key: deadlineKey(deadline), at: m.dateTime(deadline), reaction: reactions.get(deadlineKey(deadline)) ?? null }}
+      set={toCard(set, prefs, excluded, m)}
+      reaction={set.reaction}
+      past={past}
+      unread={unread}
+      deadline={deadline && { ...deadline, at: m.dateTime(deadline.at) }}
+      notices={notices.map(({ key, kind, rightId, data }) => ({
+        key, href: kind === "pickup" ? `/orders/pickup/${rightId}` : "/orders?view=ordered",
+        text: kind === "pickup" ? m.inbox.notices.pickup(data, m.orders.window(new Date(data.start!), new Date(data.end!))) : m.inbox.notices[kind](data),
+      }))}
       mealBudget={only.price ?? prefs.mealBudget}
-      conditions={queryString(only)}
+      conditions={conditions}
       only={[...only.kind.map((kind) => m.kinds[kind]), ...levels.filter(({ id }) => only.level.includes(id)).map(({ name }) => name)]}
     >
-      {asked && (
+      {plan && (
         <div className={styles.asked}>
-          <PlanCard plan={asked} now={now} save={save} />
+          <PlanCard plan={plan} now={new Date()} />
           <Link className="chip" href="/chat" replace>{m.plan.toCurrent}</Link>
         </div>
       )}

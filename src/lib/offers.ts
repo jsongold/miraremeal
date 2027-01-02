@@ -15,7 +15,7 @@ const offerColumns = (locale: Locale) => db()`
   end as shipping_fee,
   (select m.cuisine from menus m where m.id = menu_id) as cuisine,
   coalesce(name_translations ->> ${locale}::text, name) as name, kind, price, image, kcal, protein, fat, carbs, salt,
-  allergens, provider_id, provider_name, pickup_date::text as pickup_date,
+  allergens, allergens_known, provider_id, provider_name, pickup_date::text as pickup_date,
   pickup_start, pickup_end, consume_by, order_deadline`;
 
 type OfferRow = Offer & { translatedSteps: string[] };
@@ -71,7 +71,7 @@ export async function findOffers(
       and order_deadline > ${now}
       and remaining > 0
       and not allergens && ${prefs.excludedAllergens}::text[]
-      and (${prefs.excludedAllergens.length === 0} or cardinality(allergens) > 0)
+      and (${prefs.excludedAllergens.length === 0} or allergens_known)
     order by pickup_start, id`;
   const offers = rows.map(toOffer);
   // A fresh meal is needed once a day: for pickup if it can be, which has no fee, and then the earliest that can still be ordered

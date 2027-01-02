@@ -1,39 +1,24 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
 import { useActionState } from "react";
+import { useAsk } from "@/api/use-ask";
 import { useMessages } from "@/lib/i18n/client";
 import { Icon } from "../icon";
 import styles from "./cards.module.css";
 
-function useCardAction() {
-  const m = useMessages().chat;
-  return useActionState<string | null, () => Promise<string | null>>(async (_, work) => {
-    try {
-      return await work();
-    } catch (error) {
-      unstable_rethrow(error);
-      return m.networkError;
-    }
-  }, null);
-}
-
-const Failed = ({ message }: { message: string | null }) =>
-  message && <p className="error" role="alert">{message}</p>;
-
-/** Saves or unsaves a plan or item. Returns a message to show only when it fails */
-export type SaveAction = (id: string, saved: boolean) => Promise<string | null>;
-
-export function SaveButton({ id, saved, action }: { id: string; saved: boolean; action: SaveAction }) {
-  const m = useMessages().cards;
-  const [error, run, pending] = useCardAction();
+/** Saves or unsaves a plan */
+export function SaveButton({ id, saved }: { id: string; saved: boolean }) {
+  const { cards: m, chat } = useMessages();
+  const ask = useAsk();
+  const [error, save, pending] = useActionState<string | null>(
+    () => ask("POST /plans/:id/saved", { params: { id }, body: { saved: !saved } }, { ...m.failures, failed: chat.changeFailed }), null);
   return (
-    <form action={() => run(() => action(id, !saved))}>
+    <form action={save}>
       <button className={styles.save} aria-pressed={saved} disabled={pending}
         aria-label={saved ? m.saved : m.save}>
         <Icon name="heart" size={24} />
       </button>
-      <Failed message={error} />
+      {error && <p className="error" role="alert">{error}</p>}
     </form>
   );
 }

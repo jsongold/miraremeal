@@ -1,10 +1,14 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useActionState } from "react";
-import { ADDRESS_FIELDS, ADDRESS_MAX, type Address } from "@/lib/address-fields";
+import { ApiError } from "@/api/call";
+import { send } from "@/api/client";
+import { ADDRESS_FIELDS, ADDRESS_MAX, type Address, type AddressField } from "@/lib/address-fields";
 import { useMessages } from "@/lib/i18n/client";
 import styles from "@/app/login/login.module.css";
-import { type AddressState, submitAddress } from "./actions";
+
+type AddressState = { values: Address; wrong: AddressField[]; failed: boolean };
 
 const INPUTS = {
   name: { autoComplete: "name" },
@@ -16,12 +20,26 @@ const INPUTS = {
 
 export function AddressForm({ address, plan }: { address: Address | null; plan: string | null }) {
   const m = useMessages().address;
-  const [state, action, pending] = useActionState<AddressState, FormData>(submitAddress, {
+  const router = useRouter();
+  async function submit(before: AddressState, form: FormData): Promise<AddressState> {
+    const values = Object.fromEntries(ADDRESS_FIELDS.map((field) => [field, String(form.get(field) ?? "")])) as Address;
+    try {
+      const { wrong } = await send("POST /address", { body: values });
+      if (wrong.length > 0) return { values, wrong, failed: false };
+    } catch (error) {
+      if (!(error instanceof ApiError && error.code === "login")) return { values, wrong: [], failed: true };
+      router.push(plan ? `/login?plan=${plan}` : "/login");
+      return { ...before, values };
+    }
+    router.push(plan ? `/checkout/${plan}` : "/me");
+    router.refresh();
+    return { values, wrong: [], failed: false };
+  }
+  const [state, action, pending] = useActionState<AddressState, FormData>(submit, {
     values: address ?? { name: "", postalCode: "", address: "", building: "", phone: "" }, wrong: [], failed: false,
   });
   return (
     <form className={styles.form} action={action} noValidate>
-      {plan && <input type="hidden" name="plan" value={plan} />}
       {ADDRESS_FIELDS.map((field) => {
         const wrong = state.wrong.includes(field);
         return (

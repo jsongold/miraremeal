@@ -2,14 +2,14 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { unstable_rethrow, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { sendInTurn, useAsk } from "@/api/use-ask";
 import { allergensPath } from "@/app/me/allergens/path";
 import { Icon } from "@/components/icon";
 import { isId } from "@/lib/ids";
 import { useMessages } from "@/lib/i18n/client";
 import type { PastSet, Reaction } from "@/lib/inbox";
-import { orderSet, readInbox, swapSet } from "./actions";
 import styles from "./chat.module.css";
 import { Reactions } from "./reactions";
 
@@ -42,6 +42,8 @@ type Props = {
   unread: number;
   /** When the dishes in Orders must be ordered. null if nothing there has a day */
   deadline: { key: string; at: string; reaction: Reaction | null } | null;
+  /** Reminders and what happened to orders, as text with a link */
+  notices: { key: string; text: string; href: string }[];
   mealBudget: number;
   /** What was chosen in Search, as in its address, and the names to show for it */
   conditions: string;
@@ -61,9 +63,10 @@ function Message({ children, reactions, ref }: { children: React.ReactNode; reac
 }
 
 /** An inbox in which only the app writes. The user reacts to a message with an emoji, and works on the set in it: takes it or asks for another one. What it follows is set in My page and Search */
-export function ChatLog({ set, reaction, past, unread, deadline, mealBudget, conditions, only, children }: Props) {
+export function ChatLog({ set, reaction, past, unread, deadline, notices, mealBudget, conditions, only, children }: Props) {
   const messages = useMessages();
   const m = messages.plan;
+  const ask = useAsk();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -85,8 +88,8 @@ export function ChatLog({ set, reaction, past, unread, deadline, mealBudget, con
   // Opening the inbox reads it. The number on the bar is only a hint, so a failure does not matter
   useEffect(() => {
     // Not in the transition of the buttons, which would disable them
-    if (unread > 0) readInbox().catch(() => {});
-  }, [unread]);
+    if (unread > 0) sendInTurn("POST /inbox/read").then(({ changed }) => changed && router.refresh()).catch(() => {});
+  }, [unread, router]);
 
   // Older links point to a plan with #<group>. The server cannot see that, so ask for the plan in the address
   useEffect(() => {
@@ -99,16 +102,11 @@ export function ChatLog({ set, reaction, past, unread, deadline, mealBudget, con
     return () => window.removeEventListener("hashchange", follow);
   }, [router]);
 
-  function run(work: () => Promise<string | null>) {
+  /** Does something with the set that is shown */
+  function run(key: "POST /inbox/order" | "POST /inbox/swap", then?: () => void) {
     startTransition(async () => {
       setError(null);
-      let message: string | null;
-      try {
-        message = await work();
-      } catch (thrown) {
-        unstable_rethrow(thrown);
-        message = messages.chat.networkError;
-      }
+      const message = await ask(key, { body: { shown: offerIds, conditions } }, { noOther: m.noOther, setChanged: m.setChanged, failed: messages.chat.changeFailed }, { then });
       startTransition(() => setError(message));
     });
   }
@@ -123,6 +121,11 @@ export function ChatLog({ set, reaction, past, unread, deadline, mealBudget, con
                 <span>{m.count(dishes.length)} {messages.yen(total)}</span>
                 <div>{dishes.map((dish) => dish.image && <Image key={dish.menuId} src={dish.image} alt={dish.name} width={40} height={30} />)}</div>
               </div>
+            </Message>
+          ))}
+          {notices.map(({ key, text, href }) => (
+            <Message key={key}>
+              <div className={styles.block}><Link className={styles.notice} href={href}><span>{text}</span><Icon name="next" /></Link></div>
             </Message>
           ))}
           {deadline && (
@@ -173,8 +176,8 @@ export function ChatLog({ set, reaction, past, unread, deadline, mealBudget, con
                   {set.items.length > 0 && (
                     <div className={styles.take}>
                       <button type="button" className={`button ${styles.order}`} disabled={pending}
-                        onClick={() => run(() => orderSet(offerIds, conditions))}>{m.order(set.items.length)}</button>
-                      <button type="button" className={styles.another} disabled={pending} onClick={() => run(() => swapSet(offerIds, conditions))}>
+                        onClick={() => run("POST /inbox/order", () => router.push("/orders"))}>{m.order(set.items.length)}</button>
+                      <button type="button" className={styles.another} disabled={pending} onClick={() => run("POST /inbox/swap")}>
                         <Icon name="change" size={18} />{m.another}
                       </button>
                     </div>

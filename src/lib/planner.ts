@@ -55,10 +55,10 @@ export function weekStock(offers: Offer[], weekStart: string): Offer[] {
  */
 export type Misfit = "excluded" | "unregistered" | "receive";
 export const misfitOf = (
-  { allergens, method }: Pick<Offer, "allergens" | "method">, { excludedAllergens, receive }: Pick<Preferences, "excludedAllergens" | "receive">,
+  { allergens, allergensKnown, method }: Pick<Offer, "allergens" | "allergensKnown" | "method">, { excludedAllergens, receive }: Pick<Preferences, "excludedAllergens" | "receive">,
 ): Misfit | null =>
   allergens.some((id) => excludedAllergens.includes(id)) ? "excluded"
-  : excludedAllergens.length > 0 && allergens.length === 0 ? "unregistered"
+  : excludedAllergens.length > 0 && allergens.length === 0 && !allergensKnown ? "unregistered"
   : receive.length > 0 && !receive.includes(method) ? "receive" : null;
 
 // Properties of a meal -----------------------------------------------------

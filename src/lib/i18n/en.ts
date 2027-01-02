@@ -109,6 +109,13 @@ export const en: Messages = {
 
   /** Messages from the app, and the answers to them */
   inbox: {
+    notices: {
+      pickup: (d, span) => `Pick up ${d.name} ${span} at ${d.provider}.`,
+      changed: (d) => `The allergens of ${d.name}, which you ordered, changed from ${d.before || "none"} to ${d.after || "none"}.`,
+      refunded: (d) => `${d.name} can no longer be provided. ${d.amount} yen was refunded.`,
+      sold: (d) => `${d.name} was resold. ${d.amount} yen was added to your credit.`,
+      unsold: (d) => `${d.name} was not resold.`,
+    },
     react: "React",
     reactions: { good: "Good", love: "Love it", yum: "Looks tasty", hmm: "Not sure", bad: "Not for me" },
     unread: (n) => `${n} new`,
@@ -275,6 +282,7 @@ export const en: Messages = {
       deadline: "Order by", receive: "How to get it", shipping: "Delivery fee", seller: "Seller", place: "Shop address",
     },
     noAllergens: "No information",
+    allergensNone: "None",
     effort: ({ level, homeMinutes, needsCooking }) =>
       level === 4 ? "None. Ready to eat" : `${needsCooking ? "Needs cooking" : "Reheat"}, ${homeMinutes} min`,
     storages: { ambient: "Room temperature", chilled: "Refrigerated", frozen: "Frozen" },
@@ -295,6 +303,17 @@ export const en: Messages = {
   },
 
   orders: {
+    number: (number) => `Order ${number}`,
+    pickup: {
+      open: "Show the pickup code", title: "Pick up", number: "Pickup number", show: "Show this screen at the shop.",
+      share: "Send to someone else", shared: "Link copied", shareNote: "Anyone with this link can pick it up for you.",
+      place: (shop, address) => `${shop}, ${address}`,
+      allergens: (names) => `Allergens: ${names || "none"}`, cook: "Cook it through before eating.",
+      states: {
+        received: "Already picked up.", sold: "It was resold, so this code no longer works.", refunded: "It was refunded, so this code no longer works.",
+        expired: "It has expired and can no longer be picked up.", on_sale: "It cannot be picked up while it is up for resale.",
+      },
+    },
     title: "Orders",
     views: { decide: "Choose days", ordered: "Ordered", calendar: "Calendar" },
     view: "View",
@@ -374,6 +393,15 @@ export const en: Messages = {
     closed: "Not ordered yet. Orders have closed.",
   },
 
+  resale: {
+    open: "See meals on resale", title: "Resale", intro: "Meals that other people can no longer eat, for the price they paid.", none: "There are no meals on resale now.",
+    credit: (amount) => `Resale credit: ${amount}. It cannot be used to pay yet.`,
+    offer: "Put up for resale", ask: (amount) => `If it sells, ${amount} is added to your credit after the fee. It stays yours until then, but you cannot pick it up meanwhile.`,
+    confirm: "Put up", cancel: "Cancel", withdraw: "Take back from resale",
+    closes: (at) => `Available until ${at}`, buy: "Review and buy",
+    failures: { off: "This meal cannot be resold.", closed: "It is too late to resell this meal.", gone: "This meal has changed. Please reload.", busy: "Someone is paying for it now. Please wait a moment.", failed: "That did not work. Please try again." },
+  },
+
   checkout: {
     title: "Review your order",
     back: "Back",
@@ -408,12 +436,26 @@ export const en: Messages = {
     subtotal: "Items",
     total: "Amount to pay",
     orderBy: (at) => `Order by ${at}. Prices and stock are not reserved yet.`,
-    payWhen: "You pay by card when you press “Agree and pay”.",
+    payWhen: "You pay when you press the button below.",
     noCancel: "Orders cannot be canceled or refunded after payment.",
     resale: (days) =>
-      `You can put a meal up for resale before you pick it up, or before the shop starts preparing the delivery. If it sells, you get the amount minus a fee as credit, valid for ${days} days. Meals not picked up at the shop go up for resale automatically, and expire if they do not sell.`,
+      `You can put a meal up for resale before you pick it up, or before the shop starts preparing the delivery. If it sells, you get the amount minus a fee as credit, valid for ${days} days. Credit cannot be used to pay yet.`,
+    expires: "Meals not picked up at the shop expire after their use-by time.",
+    outside: "Please pay with cash at the shop, or by the bank transfer the operator tells you about.",
     pay: (total) => `Agree and pay ${total}`,
-    payLater: "Payment is not available yet. Nothing has been ordered.",
+    mock: "No real payment is made.",
+    outcome: "Result of the payment (only shown locally)",
+    outcomes: { success: "Success", failure: "Failure", pending: "Pending" },
+    payFailures: {
+      changed: "Something changed. Please check your order again.", soldOut: "There is not enough stock left. Please check your order.",
+      failed: "The payment could not be started. Please try again.",
+    },
+    result: {
+      paid: "Your order is confirmed", failed: "The payment did not go through", pending: "Checking your payment",
+      paidNote: "See when to receive it under Ordered.", failedNote: "Nothing was ordered and you were not charged.",
+      pendingNote: "Your order is confirmed once the check is done. We keep the items for you until then.",
+      toOrdered: "See what you ordered", retry: "Pay again", notice: { success: "Receive a success notice", failure: "Receive a failure notice" },
+    },
     stale: "This plan was updated or skipped. Please check the current one in Orders.",
     noPreferences: "Please choose your preferences in My page first, so we can check the allergens you exclude.",
     failed: "Could not review again. Please try again.",

@@ -1,27 +1,12 @@
 import Link from "next/link";
 import { MealImage } from "@/components/cards/meal-row";
 import { LikeButton } from "@/components/like-button";
-import { jstDate, jstTime } from "@/lib/dates";
-import { getLocale, getMessages } from "@/lib/i18n/server";
-import { findOffers } from "@/lib/offers";
-import { getLikes } from "@/lib/saved";
-import { misfitOf } from "@/lib/planner";
-import type { Offer } from "@/lib/types";
-import { getViewer } from "@/lib/viewer";
+import { jstTime } from "@/lib/dates";
+import { getMessages } from "@/lib/i18n/server";
 import styles from "../items.module.css";
 import { loadItem } from "./load-item";
 
 const DAY = 24 * 60 * 60 * 1000;
-const EXTRAS_SHOWN = 3;
-
-/** Sides and staples that can be ordered now and received on the same day as the main */
-async function findExtras(item: Offer, prefs: Awaited<ReturnType<typeof getViewer>>["prefs"], now: Date): Promise<Offer[]> {
-  if (item.role !== "main") return [];
-  const until = new Date(item.pickupStart.getTime() + DAY);
-  const offers = await findOffers(prefs, prefs, item.pickupDate, jstDate(until), now, await getLocale());
-  const extras = new Map(offers.filter((o) => o.role === "side" || o.role === "staple").map((o) => [o.menuId, o]));
-  return [...extras.values()].slice(0, EXTRAS_SHOWN);
-}
 
 /** Item details, for the full page and for the sheet over another screen */
 export async function ItemDetails({ offerId, inSheet = false, children }: {
@@ -30,21 +15,12 @@ export async function ItemDetails({ offerId, inSheet = false, children }: {
   /** The way back, shown first */
   children: React.ReactNode;
 }) {
-  const item = await loadItem(offerId);
-  const [{ userId, prefs }, messages] = await Promise.all([getViewer(), getMessages()]);
+  const [{ item, extras, liked, problem }, messages] = await Promise.all([loadItem(offerId), getMessages()]);
   const m = messages.item;
-  const now = new Date();
-  const [extras, likes] = await Promise.all([findExtras(item, prefs, now), userId ? getLikes(userId) : ([] as string[])]);
-  const misfit = misfitOf(item, prefs);
-  const problem = misfit === "excluded" ? m.excluded
-    : misfit === "unregistered" ? m.unregistered
-    : item.orderDeadline <= now ? m.closed
-    : item.remaining <= 0 ? m.soldOut
-    : null;
   const span = [messages.dateTime(item.pickupStart), jstTime(item.pickupEnd)] as const;
   const daysLeft = Math.floor((item.consumeBy.getTime() - item.pickupEnd.getTime()) / DAY);
   const rows: [string, string][] = [
-    [m.names.allergens, messages.list(item.allergenNames) || m.noAllergens],
+    [m.names.allergens, messages.list(item.allergenNames) || (item.allergensKnown ? m.allergensNone : m.noAllergens)],
     [m.names.effort, m.effort(item)],
     [m.names.storage, m.storages[item.storageId]],
     // Orders is where the days are decided
@@ -106,8 +82,8 @@ export async function ItemDetails({ offerId, inSheet = false, children }: {
         <div className={styles.note}><b>{m.cancelTitle}</b><p className="muted">{m.cancelNote}</p></div>
       </main>
       <footer className={styles.footer}>
-        {problem && <p role="status">{problem}</p>}
-        <LikeButton menuId={item.menuId} name={item.name} liked={likes.includes(item.menuId)} className={`button ${styles.like}`} text={m.like} />
+        {problem && <p role="status">{m[problem]}</p>}
+        <LikeButton menuId={item.menuId} name={item.name} liked={liked} className={`button ${styles.like}`} text={m.like} />
       </footer>
     </>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePreferences } from "@/app/chat/parse-preferences";
+import { parsePreferences } from "@/lib/parse-preferences";
 import { NO_CONDITIONS, parseQuery, queryString, searchDates, searchOffers, type SearchSettings } from "@/lib/search";
 import type { Offer, Preferences } from "@/lib/types";
 

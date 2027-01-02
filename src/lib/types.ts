@@ -74,6 +74,8 @@ export type Offer = {
   carbs: number;
   salt: number;
   allergens: string[];
+  /** The shop says the list is complete, so an empty one means none */
+  allergensKnown?: boolean;
   providerId: string;
   providerName: string;
   pickupDate: DateString;
