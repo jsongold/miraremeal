@@ -59,6 +59,7 @@ export const ja = {
   app: {
     notFound: "ページが見つかりません",
     notFoundLead: "リンクが古いか、商品の提供が終わっています。",
+    forbidden: "このページを開けるアカウントではありません", forbiddenLead: "お店や運営として登録したアカウントでログインしてください。", otherLogin: "別のアカウントでログイン",
     toHome: "トップへ戻る",
     broken: "表示できませんでした",
     brokenLead: "少し待ってから、もう一度試してください。",

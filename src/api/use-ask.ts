@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMessages } from "@/lib/i18n/client";
+import { loginPath } from "@/lib/next-path";
 import { type Answer, ApiError, type Key, type Options } from "./call";
 import { send } from "./client";
 
@@ -18,19 +19,19 @@ export function sendInTurn<K extends Key & `POST ${string}`>(key: K, options?: O
 
 /**
  * Asks the API to change something and draws the screen again. Returns what to say when it did not work, or null.
- * then goes on to another screen, and login is where to go without a login. Call it in a transition.
+ * then goes on to another screen, and login is where to go without one, if not to the login for this page. Call it in a transition.
  */
 export function useAsk() {
   const router = useRouter();
   const offline = useMessages().chat.networkError;
-  return async (key: Key & `POST ${string}`, options: Options, words: Words, { then, login = "/login" }: { then?: () => void; login?: string } = {}): Promise<string | null> => {
+  return async (key: Key & `POST ${string}`, options: Options, words: Words, { then, login }: { then?: () => void; login?: string } = {}): Promise<string | null> => {
     try {
       await sendInTurn(key, options);
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       if (error.code === "offline") return offline;
       if (error.code === "login") {
-        router.push(login);
+        router.push(login ?? loginPath(location.pathname + location.search));
         return null;
       }
       // Something had changed, so show what there is now

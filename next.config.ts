@@ -18,6 +18,8 @@ const csp = [
 const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
+  // For forbidden()
+  experimental: { authInterrupts: true },
   headers: async () => [{
     source: "/(.*)",
     headers: [

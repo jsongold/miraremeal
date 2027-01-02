@@ -46,6 +46,7 @@ export const en: Messages = {
   app: {
     notFound: "Page not found",
     notFoundLead: "The link is old, or the item is no longer offered.",
+    forbidden: "This account cannot open this page", forbiddenLead: "Log in with an account that is registered as a shop or an operator.", otherLogin: "Log in with another account",
     toHome: "Back to the top",
     broken: "This page could not be shown",
     brokenLead: "Please wait a moment and try again.",

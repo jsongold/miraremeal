@@ -20,6 +20,13 @@ pnpm samples load    # optional, with the app running: more sample dishes and pl
 
 Log in with any email address. `shop@example.com` runs a sample shop, and `operator1@example.com` and `operator2@example.com` are operators. Their second login step shows its code on the screen.
 
+To add your own shop, or an operator with `scripts/add-operator.sql` and `-v email=...`:
+
+```sh
+docker compose exec -T db psql -U postgres -d miraremeal -1 -v ON_ERROR_STOP=1 -v area=sample -v area_name=Sample \
+  -v shop="My shop" -v address="1-1 Sample" -v contact="03-0000-0000" -v member=me@example.com -f - < scripts/add-shop.sql
+```
+
 Run `make db-reset` after pulling new migrations, or when the sample meals run out after 5 weeks. It deletes your local data.
 
 ## Check
