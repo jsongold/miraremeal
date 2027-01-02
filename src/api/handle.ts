@@ -1,5 +1,6 @@
 import "server-only";
 import { isProgram, readSession } from "@/lib/auth";
+import { isOperator } from "@/lib/operator";
 import { getShopOf } from "@/lib/shop";
 import { type Access, invalid, notFound, Refused, type Route } from "./route";
 import { routes } from "./routes";
@@ -47,19 +48,20 @@ function checkOrigin({ headers }: Request): void {
 }
 
 async function authorize(request: Request, access: Access) {
-  if (access === "anyone") return { user: null, shop: null };
+  const nobody = { user: null, shop: null, passedSecondStep: false };
+  if (access === "anyone") return nobody;
   if (access === "batch") {
     if (!isProgram(request.headers.get("authorization"))) throw new Refused(401, "key");
-    return { user: null, shop: null };
+    return nobody;
   }
   const session = await readSession(request.headers.get("cookie") ?? "");
-  if (access === "visitor") return { user: session?.user ?? null, shop: null };
+  if (access === "visitor") return { ...nobody, ...session };
   if (!session || (access !== "user" && !session.user.email)) throw new Refused(401, "login");
-  if (access !== "shop") return { user: session.user, shop: null };
-  const providerId = await getShopOf(session.user.id);
-  if (!providerId) throw new Refused(403, "notShop");
+  if (access !== "shop" && access !== "operator") return { ...session, shop: null };
+  const providerId = access === "shop" ? await getShopOf(session.user.id) : null;
+  if (access === "shop" ? !providerId : !(await isOperator(session.user.id))) throw new Refused(403, access === "shop" ? "notShop" : "notOperator");
   if (!session.passedSecondStep) throw new Refused(403, "secondStep");
-  return { user: session.user, shop: { userId: session.user.id, providerId } };
+  return { ...session, shop: providerId && { userId: session.user.id, providerId } };
 }
 
 async function readBody(request: Request, max = MAX_BODY): Promise<Record<string, unknown>> {

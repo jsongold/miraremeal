@@ -117,3 +117,49 @@ it("takes only small pictures, and closed days that exist", async () => {
   expect((await ask("POST /shop/closures", shop(), { body: { from: "2027-02-30", to: "2027-03-01" } })).body.error.fields).toEqual(["from", "to"]);
   expect((await ask("POST /shop/fees", shop(), { body: { fees: { sample: 300, other: 1 } } })).body.error.fields).toEqual(["other"]);
 });
+
+it("opens the operator routes only to operators who passed the second step", async () => {
+  const operator = "50000000-0000-4000-8000-000000000001";
+  expect(await ask("GET /operator", shop())).toEqual(refused(403, "notOperator"));
+  expect(await ask("GET /operator", member(operator))).toEqual(refused(403, "secondStep"));
+  expect(await ask("GET /shop/orders", shop(operator))).toEqual(refused(403, "notShop"));
+  expect(await ask("GET /second-step", member(await t.addBuyer()))).toEqual(refused(403, "notShop"));
+
+  const { rightIds, userId } = await t.addOrder([(await t.findLunch())[3]!]);
+  const [order] = await t.sql<{ number: string }[]>`select number from orders where user_id = ${userId}`;
+  const found = await ask("GET /operator", shop(operator), { query: { number: order!.number.toLowerCase() } });
+  expect(found.body.order.dishes).toMatchObject([{ rightId: rightIds[0] }]);
+  for (const hidden of [ADDRESS.name, ADDRESS.phone, userId]) expect(JSON.stringify(found.body)).not.toContain(hidden);
+
+  const params = { id: rightIds[0]! };
+  expect((await ask("POST /operator/rights/:id/refund", shop(), { params, body: { reason: "x" } })).status).toBe(403);
+  expect((await ask("POST /operator/rights/:id/refund", shop(operator), { params, body: {} })).status).toBe(400);
+  expect((await ask("POST /operator/rights/:id/refund", shop(operator), { params, body: { reason: "x" } })).status).toBe(200);
+  const [asked] = (await ask("GET /operator", shop(operator))).body.asked;
+  // Nobody approves what they asked for themselves
+  expect(await ask("POST /operator/adjustments/:id/approve", shop(operator), { params: { id: asked.id } })).toEqual(refused(409, "own"));
+});
+
+it("gives the key of the second step only until it is set up, and locks after wrong codes", async () => {
+  // As on a server. Local development also shows the code
+  process.env.AUTH_MODE = "";
+  const cookie = member(SHOP.userId);
+  expect((await ask("GET /second-step", cookie)).body.setup.uri).toMatch(/^otpauth:/);
+  await t.sql`update second_factors set confirmed_at = now() where user_id = ${SHOP.userId}`;
+  expect((await ask("GET /second-step", cookie)).body).toMatchObject({ setup: null, devCode: null });
+  const codes = [];
+  for (let i = 0; i < 6; i++) codes.push((await ask("POST /second-step", cookie, { body: { code: "abc" } })).body.error.code);
+  expect(codes).toEqual(["wrong", "wrong", "wrong", "wrong", "locked", "locked"]);
+});
+
+it("lets only the holder put a dish up for resale", async () => {
+  const { rightIds, userId } = await t.addOrder([(await t.findLunch())[4]!]);
+  const offer = (cookie: string) => ask("POST /rights/:id/resale", cookie, { params: { id: rightIds[0]! }, body: { offer: true } });
+  const buyer = member(await t.addBuyer());
+  expect((await offer(buyer)).body).toEqual({ failure: "gone" });
+  expect((await ask("GET /resale", buyer)).body).toEqual([]);
+  expect((await offer(member(userId))).body).toEqual({ failure: null });
+  const [listing] = (await ask("GET /resale", buyer)).body;
+  expect(JSON.stringify(listing)).not.toContain(userId);
+  expect((await ask("GET /resale/:id", buyer, { params: { id: listing.id } })).body).toMatchObject({ allergensAnswered: true, listing: { id: listing.id } });
+});

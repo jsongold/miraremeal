@@ -1,18 +1,21 @@
 "use client";
 
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { send } from "@/api/client";
 import { shopText } from "@/lib/i18n/shop-ja";
-import { type Result, verify } from "../actions";
 import styles from "../shop.module.css";
+import { useAsk } from "../use-ask";
 
 export function VerifyForm() {
   const t = shopText.verify;
-  const [state, action, pending] = useActionState<Result, FormData>(verify, { ok: true });
+  const router = useRouter();
+  const { ask, pending, result } = useAsk({}, { wrong: t.wrong, locked: t.locked });
+  const verify = (form: FormData) => ask(async () => { router.replace((await send("POST /second-step", { body: { code: form.get("code") } })).home); });
   return (
-    <form action={action} className={styles.stack}>
+    <form action={verify} className={styles.stack}>
       <label className={styles.field}>{t.code}
         <input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={8} required autoFocus /></label>
-      {!state.ok && <p className="error" role="alert">{state.message}</p>}
+      {result && !result.ok && <p className="error" role="alert">{result.message}</p>}
       <button className="button" disabled={pending}>{t.submit}</button>
     </form>
   );
